@@ -3,8 +3,9 @@
 (* Conflict footprints and the decision-context rule, around a decision.   *)
 (*                                                                         *)
 (* Models docs/format.md, "Conflicts" (footprints, the check against       *)
-(* `base`, own entries exempt), "Requests and operations" (`base`, the     *)
-(* operations, the decision-context rule), "The log" (`base`, `patch`),    *)
+(* `base`, own entries exempt, the undo of a decision), "Requests and      *)
+(* operations" (`base`, the operations, the decision-context rule), "Undo  *)
+(* and redo" (the user's undo of a decision), "The log" (`base`, `patch`), *)
 (* and docs/adr/0001-one-owner-and-a-log.md, "Decision".                   *)
 (*                                                                         *)
 (* The subject: fork f1 with branches to fork f2 and outcome o3; f2 with   *)
@@ -165,13 +166,15 @@ Footprint(op, s) ==
            IF Break = "decide-footprint-fork-only" THEN {op.x}
            ELSE {op.x} \cup Reach(op.x, s) \cup Attached({op.x} \cup Reach(op.x, s), s)
 
-(* Refused with `conflict`: an entry after `base`, by another actor, changed *)
-(* an item of the footprint. Variant own-entries-conflict counts the        *)
-(* actor's own entries too.                                                  *)
-Conflict(a, op, base) ==
-    \E i \in (base + 1)..Len(log) :
+(* Refused with `conflict`: an entry after `since`, by another actor,       *)
+(* changed an item of the footprint. Variant own-entries-conflict counts    *)
+(* the actor's own entries too.                                             *)
+ConflictSince(a, footprint, since) ==
+    \E i \in (since + 1)..Len(log) :
         /\ log[i].actor # a \/ Break = "own-entries-conflict"
-        /\ ItemsOf(log[i].patch) \cap Footprint(op, Subject) # {}
+        /\ ItemsOf(log[i].patch) \cap footprint # {}
+
+Conflict(a, op, base) == ConflictSince(a, Footprint(op, Subject), base)
 
 (* Refused with `forbidden`: while a fork is decided, an agent changes      *)
 (* something in its decision context. Notes and dangers are not in it, so   *)
@@ -198,7 +201,28 @@ Request(a) ==
         /\ ~Forbidden(a, op, Subject)
         /\ ~Conflict(a, op, base)
         /\ LET patch == Patch(op, Subject) IN
-           /\ log' = Append(log, [actor |-> a, base |-> base, op |-> op, patch |-> patch])
+           /\ log' = Append(log, [actor |-> a, base |-> base, op |-> op, undoes |-> 0, patch |-> patch])
+           /\ history' = Append(history, Apply(Subject, patch))
+
+(* `undo v` of one of the user's decisions ("Undo and redo"). v must be on  *)
+(* the user's undo stack: here, not undone yet, since this model has no     *)
+(* redo. The undo puts `chosen` back where it still holds the entry's `to`, *)
+(* else it is refused with `nothing-to-undo`. Its footprint is that of the  *)
+(* entry's operation, computed now, and every item in its patch, checked    *)
+(* against the entries after v ("Conflicts").                               *)
+UndoDecision ==
+    /\ Len(log) < MaxEntries
+    /\ \E v \in DOMAIN log :
+        LET e == log[v]
+            c == CHOOSE c \in e.patch : TRUE
+            patch == {[path |-> c.path, from |-> c.to, to |-> c.from]}
+        IN /\ e.actor = "user"
+           /\ e.op.type = "decide"
+           /\ ~\E u \in DOMAIN log : log[u].undoes = v
+           /\ Subject[c.path] = c.to
+           /\ ~ConflictSince("user", Footprint(e.op, Subject) \cup ItemsOf(e.patch), v)
+           /\ log' = Append(log, [actor |-> "user", base |-> LastBase("user"),
+                                  op |-> Op("undo", e.op.x, "chosen", c.from), undoes |-> v, patch |-> patch])
            /\ history' = Append(history, Apply(Subject, patch))
 
 (* The bound is reached: nothing more happens. *)
@@ -208,6 +232,7 @@ Done ==
 
 Next ==
     \/ \E a \in Actors : Request(a)
+    \/ UndoDecision
     \/ Done
 
 Spec == Init /\ [][Next]_vars
@@ -215,15 +240,17 @@ Spec == Init /\ [][Next]_vars
 -----------------------------------------------------------------------------
 (* Properties *)
 
-(* What actor a saw when it sent the request of entry i: the subject at its *)
-(* base, with its own entries since then, which its page applies without    *)
-(* waiting.                                                                 *)
-Seen(a, i) ==
-    LET base == log[i].base
-        F[k \in base..(i - 1)] ==
-            IF k = base THEN At(base)
+(* What actor a saw when it sent the request of entry i: the subject at     *)
+(* version `from`, with its own entries since then, which its page applies  *)
+(* without waiting. For a request, `from` is its base; for an undo, the     *)
+(* entry it reverts, since "Conflicts" checks an undo from there.           *)
+SeenFrom(a, from, i) ==
+    LET F[k \in from..(i - 1)] ==
+            IF k = from THEN At(from)
             ELSE IF log[k].actor = a THEN Apply(F[k - 1], log[k].patch) ELSE F[k - 1]
     IN F[i - 1]
+
+Seen(a, i) == SeenFrom(a, log[i].base, i)
 
 Restrict(s, xs) == [p \in {q \in Paths : q[1] \in xs} |-> s[p]]
 
@@ -233,19 +260,24 @@ ContextView(f, s) == Restrict(s, {f} \cup Reach(f, s))
 (* The notes and dangers attached to that context. *)
 DangerView(f, s) == Restrict(s, Attached({f} \cup Reach(f, s), s))
 
-UserDecisions == {i \in DOMAIN log : log[i].op.type = "decide" /\ log[i].op.value # "null"}
+(* Every entry that leaves a fork decided: a `decide` with a branch, or an  *)
+(* undo that puts a branch back.                                            *)
+UserDecisions == {i \in DOMAIN log : log[i].op.type \in {"decide", "undo"} /\ log[i].op.value # "null"}
+
+SeenByDecision(i) ==
+    SeenFrom("user", IF log[i].op.type = "undo" THEN log[i].undoes ELSE log[i].base, i)
 
 (* A decision lands only on the context the user saw: no branch, label,     *)
 (* text or part of the subtree differs from it, whoever changed it.         *)
 DecisionsLandOnWhatTheUserSaw ==
     \A i \in UserDecisions :
-        ContextView(log[i].op.x, At(i - 1)) = ContextView(log[i].op.x, Seen("user", i))
+        ContextView(log[i].op.x, At(i - 1)) = ContextView(log[i].op.x, SeenByDecision(i))
 
 (* A decision lands only with the dangers the user saw attached to that     *)
 (* context: "what the user saw to decide" (the footprint of `decide`).      *)
 DecisionsLandOnTheDangersTheUserSaw ==
     \A i \in UserDecisions :
-        DangerView(log[i].op.x, At(i - 1)) = DangerView(log[i].op.x, Seen("user", i))
+        DangerView(log[i].op.x, At(i - 1)) = DangerView(log[i].op.x, SeenByDecision(i))
 
 (* While a fork is decided, no agent entry changes its decision context.    *)
 DecidedContextFrozenForAgents ==
