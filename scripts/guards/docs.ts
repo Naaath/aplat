@@ -27,8 +27,9 @@ export function check(root: string): Violation[] {
   }
   const exists = (path: string, from: string[]) =>
     from.some((base) => {
-      const target = normalize(join(base, path)).replace(/\/$/, '')
-      return !target.startsWith('..') && (files.has(target) || folders.has(target) || isIgnored(target))
+      const cited = normalize(join(base, path))
+      const target = cited.replace(/\/$/, '')
+      return !target.startsWith('..') && (files.has(target) || folders.has(target) || isIgnored(cited))
     })
   const endsAPath = (word: string) => {
     const tail = word.replace(/\/$/, '')
