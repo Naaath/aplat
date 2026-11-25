@@ -3,14 +3,6 @@ import { readFileSync } from 'node:fs'
 import { dirname, join, normalize } from 'node:path'
 import { listFiles, type Violation } from './guard.ts'
 
-// The docs stay true: a path a Markdown file cites, as a relative link, between backquotes or in
-// a `[guard: <path>]` marker, exists; an AGENTS.md fits in MAX_LINES, since an agent loads it
-// whole every session. Ported from tcd_tracker's scripts/docs.ts.
-//
-// A cited path resolves from the Markdown file's folder or one of its parents; a guard marker
-// from the repository root. It exists if it is in the repository, file or folder, or ignored by
-// git (generated, local). Between backquotes it may also name a file by the end of its path
-// (`standards/tests.md`). Templates, absolute paths, URLs and git revisions are not checked.
 const MAX_LINES = 200
 const EXCLUDED = /^\.claude\//
 const EXTENSIONS = new Set('ts tsx js mjs cjs md sh json jsonc yaml yml toml html css txt lock'.split(' '))
@@ -67,7 +59,6 @@ export function check(root: string): Violation[] {
     }
     const from = [dirname(doc)]
     while (from.at(-1) !== '.') from.push(dirname(from.at(-1)!))
-    // Code blocks and comments are blanked, newlines kept, so line numbers stay true.
     const prose = text
       .replace(FENCE, (block) => block.replace(/[^\n]/g, ''))
       .replace(/<!--[^]*?-->/g, (c) => c.replace(/[^\n]/g, ''))

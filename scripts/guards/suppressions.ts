@@ -2,7 +2,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { listFiles, type Violation } from './guard.ts'
 
-// A comment that silences the linter or the type checker hides the problem instead of fixing it.
 const SOURCE = /\.(ts|tsx|js|mjs|cjs|jsx)$/
 const SUPPRESSION = /(?:oxlint|eslint)-disable|@ts-(?:ignore|expect-error|nocheck)/
 

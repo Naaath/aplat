@@ -1,4 +1,3 @@
-// The solution: `bun check -b` (mise run typecheck) checks every project below.
 {
   "files": [],
   "references": [

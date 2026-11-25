@@ -1,8 +1,6 @@
 import type { KnipConfig } from 'knip'
 
-// Each package's entry is its package.json `exports`; knip reads it, and the Vite, Playwright
-// and mise plugins add their own entries. Tests are entries too: `bun test` runs from mise,
-// where knip's Bun plugin does not look.
+// Tests are entries too: `bun test` runs from mise, where knip's Bun plugin does not look.
 const config: KnipConfig = {
   workspaces: {
     '.': {

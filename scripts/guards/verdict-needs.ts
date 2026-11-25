@@ -2,9 +2,6 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Violation } from './guard.ts'
 
-// `verdict` is the one check to require on main. A job missing from its `needs` could fail
-// without blocking a merge; without `if: always()`, a failed need skips the verdict, and
-// GitHub counts a skipped required check as passed.
 const WORKFLOW = '.github/workflows/ci.yml'
 
 const fields = (value: unknown): Record<string, unknown> =>

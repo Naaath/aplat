@@ -1,9 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import process from 'node:process'
 
-// `mise run pr-size <base>`: warn, without failing, when the diff against <base> changes more
-// than MAX_LINES lines, bun.lock aside. A small PR gets a real review. CI passes HEAD^1, the
-// base side of the pull request's merge commit; locally, pass origin/main.
 const MAX_LINES = 400
 
 const base = process.argv[2]

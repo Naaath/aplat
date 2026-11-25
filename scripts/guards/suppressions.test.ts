@@ -4,7 +4,6 @@ import { check } from './suppressions.ts'
 
 const fixture = (name: string) => join(import.meta.dir, 'fixtures/suppressions', name)
 
-// The fixture lines hold the comments; spelled out here, they would trip the guard on this file.
 test('flags every comment that silences the linter or the type checker', () => {
   expect(check(fixture('bad')).map(({ file, line }) => `${file}:${line}`)).toEqual([
     'silenced.ts:1',

@@ -5,10 +5,6 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { chromium } from '@playwright/test'
 
-// `mise run doctor`: is this machine and checkout ready for `mise run dev`, `check` and `e2e`?
-// One line per check, OK, ATTENTION or KO, and under each KO the command that fixes it, run
-// from the repository root. Exits 1 on a KO. Read-only: it installs, starts and stops nothing.
-// Modelled on tcd's scripts/doctor.sh.
 type Result = { level: 'OK' | 'ATTENTION' | 'KO'; label: string; fix?: string }
 
 const root = resolve(import.meta.dir, '..')
@@ -66,7 +62,6 @@ function hooks(): Result {
     : { level: 'KO', label: 'git hooks of .pre-commit-config.yaml missing', fix: 'pre-commit install --install-hooks' }
 }
 
-/** Whether something accepts connections on localhost:`port`, over IPv4 or IPv6. */
 const listening = (port: number) =>
   Promise.all(
     ['127.0.0.1', '::1'].map(
@@ -83,8 +78,6 @@ const listening = (port: number) =>
   ).then((answers) => answers.includes(true))
 
 async function ports(): Promise<Result[]> {
-  // vite dev moves to the next port when 5180 is taken; Playwright reuses whatever serves 5181
-  // locally, so e2e would test another checkout's page.
   const [dev, preview] = await Promise.all([listening(5180), listening(5181)])
   return [
     dev

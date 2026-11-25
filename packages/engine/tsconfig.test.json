@@ -1,4 +1,3 @@
-// Engine tests run under bun test, so they see Bun's types; the code they test does not.
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {

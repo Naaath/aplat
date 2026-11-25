@@ -3,12 +3,8 @@ import { isBuiltin } from 'node:module'
 import { dirname, join, normalize } from 'node:path'
 import { listFiles, type Violation } from './guard.ts'
 
-// Each workspace imports only what its policy row allows. Bun's isolated installs still resolve
-// packages declared at the root, and a Claude Code worktree resolves the main checkout's
-// node_modules: an undeclared import can work locally and break elsewhere.
-//
-// `true` allows the kind of import (a package only once declared in the workspace's
-// package.json); a string forbids it and is the fix.
+// Bun's isolated installs still resolve packages declared at the root, and a Claude Code worktree
+// resolves the main checkout's node_modules: an undeclared import can work locally and break elsewhere.
 type Policy = { packages: true | string; runtime: true | string }
 
 const POLICY: Record<string, Policy> = {
@@ -44,7 +40,6 @@ function declared(root: string, pkg: string): Set<string> {
   )
 }
 
-/** Why `spec`, imported by `file` of packages/`pkg`, breaks the policy, and the fix; undefined when allowed. */
 function breach(
   pkg: string,
   deps: Set<string>,
