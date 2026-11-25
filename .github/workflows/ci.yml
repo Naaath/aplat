@@ -1,6 +1,3 @@
-# One workflow, two jobs in parallel: the gates (`mise run check`, themselves parallel) and
-# the Playwright flows. Every job only calls mise tasks, so CI and a laptop run the same thing.
-# Actions are pinned by SHA.
 name: ci
 
 on:
@@ -28,6 +25,8 @@ jobs:
         with:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: bun install --frozen-lockfile
+      - if: github.event_name == 'pull_request'
+        run: mise run pr-size HEAD^1
       - run: mise run check
 
   e2e:
@@ -43,3 +42,17 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: mise run e2e
+
+  # `if: always()`: GitHub counts a skipped required check as passed.
+  verdict:
+    needs: [check, e2e]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Every needed job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null

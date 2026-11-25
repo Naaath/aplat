@@ -4,8 +4,9 @@
 minimumReleaseAge = "7d"
 
 [test]
-# bun test covers the engine; e2e/ belongs to Playwright.
-pathIgnorePatterns = ["e2e/**", "node_modules/**"]
+# bun test covers the packages and the guards; e2e/ belongs to Playwright, and guard fixtures
+# are inputs, not tests.
+pathIgnorePatterns = ["e2e/**", "node_modules/**", "scripts/guards/fixtures/**"]
 
 [fmt]
 printWidth = 120

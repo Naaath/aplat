@@ -18,6 +18,7 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
   webServer: {
     command: 'bunx vite build --logLevel warn && bunx vite preview --host 127.0.0.1 --strictPort',
+    cwd: 'packages/ui',
     url: 'http://127.0.0.1:5181',
     reuseExistingServer: !CI,
     timeout: 120_000,

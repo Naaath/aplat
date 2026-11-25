@@ -17,14 +17,19 @@ description = "Prepare the checkout: dependencies, test browser, git hooks"
 dir = "{{config_root}}"
 run = ["bun install --frozen-lockfile", "bunx playwright install chromium", "pre-commit install --install-hooks"]
 
+[tasks.doctor]
+description = "What this machine or checkout lacks, with the command that fixes each gap (read-only)"
+dir = "{{config_root}}"
+run = "bun scripts/doctor.ts"
+
 [tasks.dev]
 description = "Vite dev server for the UI"
-dir = "{{config_root}}"
+dir = "{{config_root}}/packages/ui"
 run = "bunx vite"
 
 [tasks.build]
-description = "Build the UI into dist/"
-dir = "{{config_root}}"
+description = "Build the UI into packages/ui/dist/"
+dir = "{{config_root}}/packages/ui"
 run = "bunx vite build --logLevel warn"
 
 [tasks.test]
@@ -34,9 +39,9 @@ dir = "{{config_root}}"
 run = "bun test --pass-with-no-tests"
 
 [tasks.typecheck]
-description = "Type-check the repository (bun check, TypeScript 7 semantics)"
+description = "Type-check every project of the tsconfig.json solution (bun check -b, TypeScript 7 semantics)"
 dir = "{{config_root}}"
-run = "bun check"
+run = "bun check -b"
 
 [tasks.lint]
 description = "Lint, type-aware rules included (oxlint)"
@@ -63,6 +68,16 @@ description = "Playwright flows on the built UI, with a real mouse (specs and ar
 dir = "{{config_root}}"
 run = "bunx playwright test"
 
+[tasks."pr-size"]
+description = "Warn when the diff against a base (the argument, e.g. origin/main) passes 400 lines"
+dir = "{{config_root}}"
+run = "bun scripts/ci/pr-size.ts"
+
+[tasks.guards]
+description = "The repository's own rules (scripts/guards): workspace imports, suppressions, docs, CI verdict"
+dir = "{{config_root}}"
+run = "bun scripts/guards/run.ts"
+
 [tasks.check]
-description = "The CI gates, in parallel: lint, format, types, dead code, tests, build"
-depends = ["lint", "fmt:check", "typecheck", "knip", "test", "build"]
+description = "The CI gates, in parallel: lint, format, types, dead code, guards, tests, build"
+depends = ["lint", "fmt:check", "typecheck", "knip", "guards", "test", "build"]

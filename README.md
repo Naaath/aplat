@@ -6,7 +6,7 @@ Private for now.
 
 ## Status
 
-The prototype is validated: a Figma-like canvas in three columns. It lives in the obelisk repository, branch `worktree-prototype-mets-a-plat-compendium`, file `claude/skills/mets-a-plat/prototype-toile.html`. It established:
+The prototype is validated: a Figma-like canvas in three columns. It lives in the obelisk repository at `worktree-prototype-mets-a-plat-compendium:claude/skills/mets-a-plat/prototype-toile.html` (branch:file). It established:
 
 - squares for forks you decide, circles for forks the world decides (Raiffa's decision analysis);
 - a graph, not a tree: several branches can lead to one outcome, and a fork whose branches lead to the same place is flagged (Bryant's binary decision diagrams);
@@ -18,10 +18,10 @@ The prototype is validated: a Figma-like canvas in three columns. It lives in th
 
 ## Stack
 
-- **Engine** (`src/engine/`): pure TypeScript. Types, the subject file format, and the computations (what is live, the projection, the ranking, what changes nothing, the verdict).
-- **UI** (`src/ui/`): React, React Flow (`@xyflow/react`), built by Vite into a static page.
-- **CLI** (`src/cli/`): `aplat open subject.json`, a small dependency-free server that serves the page, reads and writes the file, and tells the page when the file changes.
-- **Toolchain**: Bun installs, tests (`bun test`), type-checks (`bun check`) and formats (`bun fmt`). oxlint lints, type-aware. knip finds dead code. Playwright plays the flows with a real mouse. mise is the single entry point.
+- **Engine** (`packages/engine/`, `@aplat/engine`): pure TypeScript. Types, the subject file format, and the computations (what is live, the projection, the ranking, what changes nothing, the verdict).
+- **UI** (`packages/ui/`, `@aplat/ui`): React, React Flow (`@xyflow/react`), built by Vite into a static page.
+- **CLI** (`packages/cli/`, `@aplat/cli`): `aplat open subject.json`, a small dependency-free server that serves the page, reads and writes the file, and tells the page when the file changes.
+- **Toolchain**: Bun workspaces. Bun installs, tests (`bun test`), type-checks (`bun check`) and formats (`bun fmt`). oxlint lints, type-aware. knip finds dead code. Playwright plays the flows with a real mouse. mise is the single entry point.
 
 ## Develop
 

@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "node_modules/.cache/tsc/tooling",
+    "lib": ["ESNext"],
+    "types": ["bun"]
+  },
+  "include": ["*.ts", "e2e", "scripts"],
+  "exclude": ["scripts/guards/fixtures"]
+}

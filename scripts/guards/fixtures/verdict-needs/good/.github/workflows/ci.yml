@@ -1,0 +1,17 @@
+name: ci
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: mise run check
+  e2e:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: mise run e2e
+  verdict:
+    needs: [check, e2e]
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: 'true'

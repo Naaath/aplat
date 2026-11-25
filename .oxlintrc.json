@@ -11,7 +11,59 @@
   },
   "rules": {
     "react/react-in-jsx-scope": "off",
-    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }]
+    "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
+    "import/no-cycle": "error",
+    "typescript/switch-exhaustiveness-check": "error"
   },
-  "ignorePatterns": ["dist", "playwright-report", "test-results"]
+  "overrides": [
+    {
+      "files": ["packages/engine/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/cli/src/**", "**/ui/src/**", "@aplat/*", "@aplat/*/**"],
+                "message": "The engine imports nothing outside packages/engine: move the code into the engine, or let its caller pass the value in."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/cli/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/engine/src/**", "**/ui/src/**", "@aplat/*/**"],
+                "message": "Import another package by its name (@aplat/engine), declared in packages/cli/package.json; never by path into its src/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/ui/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/engine/src/**", "**/cli/src/**", "@aplat/*/**"],
+                "message": "Import another package by its name (@aplat/engine), declared in packages/ui/package.json; never by path into its src/."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "ignorePatterns": ["dist", "playwright-report", "test-results", "scripts/guards/fixtures"]
 }
