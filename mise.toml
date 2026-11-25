@@ -17,6 +17,11 @@ description = "Prepare the checkout: dependencies, test browser, git hooks"
 dir = "{{config_root}}"
 run = ["bun install --frozen-lockfile", "bunx playwright install chromium", "pre-commit install --install-hooks"]
 
+[tasks.doctor]
+description = "What this machine or checkout lacks, with the command that fixes each gap (read-only)"
+dir = "{{config_root}}"
+run = "bun scripts/doctor.ts"
+
 [tasks.dev]
 description = "Vite dev server for the UI"
 dir = "{{config_root}}/packages/ui"

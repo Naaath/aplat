@@ -84,7 +84,7 @@ export function check(root: string): Violation[] {
         }
       }
       for (const [, path] of line.matchAll(/\[guard: ([^\]]+)\]/g)) {
-        if (!files.has(path!))
+        if (!TEMPLATE.test(path!) && !files.has(path!))
           violation(index + 1, `guard ${path} does not exist`, 'point the marker at the file that enforces the rule')
       }
     })
