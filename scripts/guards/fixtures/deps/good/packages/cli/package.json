@@ -1,0 +1,6 @@
+{
+  "name": "@aplat/cli",
+  "dependencies": {
+    "@aplat/engine": "workspace:*"
+  }
+}

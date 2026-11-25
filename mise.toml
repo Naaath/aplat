@@ -63,6 +63,11 @@ description = "Playwright flows on the built UI, with a real mouse (specs and ar
 dir = "{{config_root}}"
 run = "bunx playwright test"
 
+[tasks.guards]
+description = "The repository's own rules (scripts/guards): workspace imports, suppressions, docs"
+dir = "{{config_root}}"
+run = "bun scripts/guards/run.ts"
+
 [tasks.check]
-description = "The CI gates, in parallel: lint, format, types, dead code, tests, build"
-depends = ["lint", "fmt:check", "typecheck", "knip", "test", "build"]
+description = "The CI gates, in parallel: lint, format, types, dead code, guards, tests, build"
+depends = ["lint", "fmt:check", "typecheck", "knip", "guards", "test", "build"]

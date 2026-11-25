@@ -6,7 +6,7 @@ Private for now.
 
 ## Status
 
-The prototype is validated: a Figma-like canvas in three columns. It lives in the obelisk repository, branch `worktree-prototype-mets-a-plat-compendium`, file `claude/skills/mets-a-plat/prototype-toile.html`. It established:
+The prototype is validated: a Figma-like canvas in three columns. It lives in the obelisk repository at `worktree-prototype-mets-a-plat-compendium:claude/skills/mets-a-plat/prototype-toile.html` (branch:file). It established:
 
 - squares for forks you decide, circles for forks the world decides (Raiffa's decision analysis);
 - a graph, not a tree: several branches can lead to one outcome, and a fork whose branches lead to the same place is flagged (Bryant's binary decision diagrams);

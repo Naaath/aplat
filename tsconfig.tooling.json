@@ -1,4 +1,4 @@
-// Repository tooling: configs at the root, Playwright flows. Runs under Bun or Node.
+// Repository tooling: configs at the root, Playwright flows, scripts. Runs under Bun or Node.
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
@@ -6,5 +6,7 @@
     "lib": ["ESNext"],
     "types": ["bun"]
   },
-  "include": ["*.ts", "e2e"]
+  "include": ["*.ts", "e2e", "scripts"],
+  // Guard fixtures break rules on purpose.
+  "exclude": ["scripts/guards/fixtures"]
 }

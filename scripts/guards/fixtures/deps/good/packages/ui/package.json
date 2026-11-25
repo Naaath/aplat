@@ -1,0 +1,7 @@
+{
+  "name": "@aplat/ui",
+  "dependencies": {
+    "@aplat/engine": "workspace:*",
+    "react": "^19.3.1"
+  }
+}

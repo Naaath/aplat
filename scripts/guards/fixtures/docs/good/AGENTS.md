@@ -1,0 +1,11 @@
+# Good
+
+See [the standards](docs/standards.md#rules), `docs/standards.md`, `standards.md` and [the web](https://example.com).
+
+- A rule a tool enforces [guard: scripts/check.ts]
+- Templates are not checked: `docs/<page>.md`, `packages/*/src/`.
+- Generated files count once ignored by git: `dist/index.html`.
+
+```sh
+cat docs/not-checked-in-code.md
+```
