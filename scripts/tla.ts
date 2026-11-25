@@ -28,6 +28,16 @@ const MODULES: Record<string, Module> = {
       'no-key-lookup': 'KeyCommittedOnce',
     },
   },
+  UndoRedo: {
+    findings: ['UndoKeepsOthersPaths'],
+    breaks: {
+      'no-undo-conflict': 'UndoKeepsOthersMeaningfulPaths',
+      'redo-original-patch': 'RedoReappliesOnlyReverted',
+      'redo-pushes-itself': 'StacksFollowTheRules',
+      'top-only': 'StuckNeverBlocks',
+      'log-refusals': 'RefusalsWriteNothing',
+    },
+  },
 }
 
 const TLA2TOOLS = {
