@@ -12,7 +12,6 @@ pre-commit = "4.7.0"
 [settings]
 lockfile = true
 
-
 [tasks.setup]
 description = "Prepare the checkout: dependencies, test browser, git hooks"
 dir = "{{config_root}}"
@@ -79,7 +78,7 @@ description = "The repository's own rules (scripts/guards): workspace imports, s
 dir = "{{config_root}}"
 run = "bun scripts/guards/run.ts"
 
-# Java is a tool of this task only, so `mise install` and CI never download it.
+# Java is a tool of this task only: `mise install`, which CI runs, installs [tools] but not task tools.
 [tasks.tla]
 description = "Model-check the subject protocol in formal/ with TLC (names filter the checks)"
 dir = "{{config_root}}"

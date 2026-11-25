@@ -1,7 +1,3 @@
-// Model-checks the subject protocol in formal/ with TLC. Each module must hold every invariant of
-// its .cfg on the spec (Break = "none"), except the findings listed below, which must still fail;
-// each broken variant must fail the invariant it targets, which proves the invariant can fail.
-// `bun scripts/tla.ts [name...]` runs only the checks whose module or variant contains a name.
 import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
@@ -9,9 +5,7 @@ import { join, resolve } from 'node:path'
 import process from 'node:process'
 
 type Module = {
-  // Invariants the spec breaks: findings reported in .claude/skills/subject-protocol/SKILL.md.
   findings: string[]
-  // Each broken variant (a value of the module's Break constant) and the invariant it must fail.
   breaks: Record<string, string>
 }
 
@@ -157,7 +151,6 @@ await fetchTlc()
 const scratch = mkdtempSync(join(cache, 'run-'))
 const queue = [...checks]
 const outcomes: Outcome[] = []
-// One TLC per core, each taking the next check when it finishes.
 const worker = async (): Promise<void> => {
   const check = queue.shift()
   if (!check) return
