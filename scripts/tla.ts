@@ -38,6 +38,16 @@ const MODULES: Record<string, Module> = {
       'log-refusals': 'RefusalsWriteNothing',
     },
   },
+  Conflicts: {
+    findings: ['DecisionsLandOnTheDangersTheUserSaw'],
+    breaks: {
+      'decide-footprint-fork-only': 'DecisionsLandOnWhatTheUserSaw',
+      'agent-changes-decided': 'DecidedContextFrozenForAgents',
+      'context-stops-one-level': 'DecidedContextFrozenForAgents',
+      'own-entries-conflict': 'OwnEntriesNeverConflict',
+      'footprint-without-parents': 'EditsKeepTheirQuestion',
+    },
+  },
 }
 
 const TLA2TOOLS = {
