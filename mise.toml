@@ -63,8 +63,13 @@ description = "Playwright flows on the built UI, with a real mouse (specs and ar
 dir = "{{config_root}}"
 run = "bunx playwright test"
 
+[tasks."pr-size"]
+description = "Warn when the diff against a base (the argument, e.g. origin/main) passes 400 lines"
+dir = "{{config_root}}"
+run = "bun scripts/ci/pr-size.ts"
+
 [tasks.guards]
-description = "The repository's own rules (scripts/guards): workspace imports, suppressions, docs"
+description = "The repository's own rules (scripts/guards): workspace imports, suppressions, docs, CI verdict"
 dir = "{{config_root}}"
 run = "bun scripts/guards/run.ts"
 

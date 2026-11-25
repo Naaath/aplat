@@ -24,10 +24,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # On a pull request HEAD is the merge commit; its first parent, the base, is one deeper.
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - uses: jdx/mise-action@d5574b52816a478f9d4e6529a3f6ff17a8a36785 # v5.2.8
         with:
           cache_save: ${{ github.ref == 'refs/heads/main' }}
       - run: bun install --frozen-lockfile
+      - if: github.event_name == 'pull_request'
+        run: mise run pr-size HEAD^1
       - run: mise run check
 
   e2e:
@@ -43,3 +47,19 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
       - run: mise run e2e
+
+  # The one check to require on main: it fails unless every job it needs succeeded.
+  # scripts/guards/verdict-needs.ts keeps every job in its needs, and `if: always()` keeps it
+  # from being skipped, which GitHub would count as passed.
+  verdict:
+    needs: [check, e2e]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Every needed job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null
