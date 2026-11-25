@@ -1,0 +1,13 @@
+[install]
+# Skip versions published less than 7 days ago: time for a compromised release to be pulled
+# before it reaches us (https://bun.com/docs/pm/cli/install).
+minimumReleaseAge = "7d"
+
+[test]
+# bun test covers the engine; e2e/ belongs to Playwright.
+pathIgnorePatterns = ["e2e/**", "node_modules/**"]
+
+[fmt]
+printWidth = 120
+semi = false
+singleQuote = true

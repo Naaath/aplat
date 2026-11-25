@@ -1,0 +1,68 @@
+# The single entry point: machine tools and tasks. `mise tasks` lists them; every task runs
+# from the repository root, wherever it is started.
+#
+# Bun installs, tests, type-checks and formats. oxlint lints (bun lint reads the same
+# .oxlintrc.json once it ships in a stable Bun). Vite builds the UI, Playwright plays the
+# flows under Node.
+[tools]
+bun = "1.4.5"
+node = "24"
+pre-commit = "4.7.0"
+
+[settings]
+lockfile = true
+
+[tasks.setup]
+description = "Prepare the checkout: dependencies, test browser, git hooks"
+dir = "{{config_root}}"
+run = ["bun install --frozen-lockfile", "bunx playwright install chromium", "pre-commit install --install-hooks"]
+
+[tasks.dev]
+description = "Vite dev server for the UI"
+dir = "{{config_root}}"
+run = "bunx vite"
+
+[tasks.build]
+description = "Build the UI into dist/"
+dir = "{{config_root}}"
+run = "bunx vite build --logLevel warn"
+
+[tasks.test]
+description = "bun test on a path; the whole suite without one"
+dir = "{{config_root}}"
+# The engine has no code yet: an empty suite must not fail CI.
+run = "bun test --pass-with-no-tests"
+
+[tasks.typecheck]
+description = "Type-check the repository (bun check, TypeScript 7 semantics)"
+dir = "{{config_root}}"
+run = "bun check"
+
+[tasks.lint]
+description = "Lint, type-aware rules included (oxlint)"
+dir = "{{config_root}}"
+run = "bunx oxlint --deny-warnings"
+
+[tasks.fmt]
+description = "Format the repository (bun fmt)"
+dir = "{{config_root}}"
+run = "bun fmt"
+
+[tasks."fmt:check"]
+description = "Fail when a file is not formatted"
+dir = "{{config_root}}"
+run = "bun fmt --check"
+
+[tasks.knip]
+description = "No dead package, export or file"
+dir = "{{config_root}}"
+run = "bunx knip --no-progress"
+
+[tasks.e2e]
+description = "Playwright flows on the built UI, with a real mouse (specs and arguments go to playwright test)"
+dir = "{{config_root}}"
+run = "bunx playwright test"
+
+[tasks.check]
+description = "The CI gates, in parallel: lint, format, types, dead code, tests, build"
+depends = ["lint", "fmt:check", "typecheck", "knip", "test", "build"]

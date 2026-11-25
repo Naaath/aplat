@@ -1,0 +1,16 @@
+# Commit-time fixes on staged files, installed by `mise run setup`. The full gates run with
+# `mise run check`, which CI runs too.
+repos:
+  - repo: local
+    hooks:
+      - id: fmt
+        name: bun fmt (staged files)
+        entry: bun fmt
+        language: system
+        files: \.(ts|tsx|js|mjs|json|jsonc)$
+
+      - id: lint
+        name: oxlint --fix (staged files)
+        entry: bunx oxlint --fix --deny-warnings
+        language: system
+        files: \.(ts|tsx|js|mjs)$

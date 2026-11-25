@@ -1,37 +1,45 @@
 # Aplat
 
-Mettre un sujet à plat et le trancher. Aplat pose un sujet en graphe de décision binaire sur une toile : chaque fourche est une question à deux branches, les issues sont au bout des chemins, les notes et les dangers sont posés à côté. On voit tout d'un coup, on tranche branche par branche, et ce qui est écarté se grise.
+Lay a subject flat and decide it. Aplat draws a subject as a binary decision graph on a canvas: each fork is a question with two branches, outcomes sit at the end of the paths, notes and dangers sit next to what they annotate. You see everything at once, decide branch by branch, and whatever is rejected greys out.
 
-Outil perso, dépôt privé.
+Private for now.
 
-## Où on en est
+## Status
 
-Le prototype est validé : la variante E, une toile à la Figma en trois colonnes.
+The prototype is validated: a Figma-like canvas in three columns. It lives in the obelisk repository, branch `worktree-prototype-mets-a-plat-compendium`, file `claude/skills/mets-a-plat/prototype-toile.html`. It established:
 
-- Code du prototype : dépôt obelisk, branche `worktree-prototype-mets-a-plat-compendium`, fichier `claude/skills/mets-a-plat/prototype-toile.html`. Les variantes A à D, écartées, sont sur la même branche.
-- Ce que le prototype a validé :
-  - un carré pour une fourche que l'on tranche, un cercle pour une fourche que le monde tranche, d'après l'analyse de décision de Raiffa ;
-  - un graphe plutôt qu'un arbre : plusieurs branches peuvent mener à la même issue, et une fourche qui ne change rien est signalée, comme dans les diagrammes de décision binaires de Bryant ;
-  - au survol d'une branche, ce qui tomberait se grise ;
-  - l'ordre conseillé : l'irréversible d'abord, puis ce qui fait tomber le plus d'issues ;
-  - un frein sur l'irréversible : pré-mortem exigé, puis confirmation ;
-  - le texte qui reste lisible quand on dézoome ;
-  - la destination ancrée sur la toile, et un verdict quand tout est tranché.
+- squares for forks you decide, circles for forks the world decides (Raiffa's decision analysis);
+- a graph, not a tree: several branches can lead to one outcome, and a fork whose branches lead to the same place is flagged (Bryant's binary decision diagrams);
+- hovering a branch greys out what would fall;
+- the suggested order: irreversible first, then what eliminates the most outcomes;
+- a brake on irreversible decisions: a pre-mortem is required, then a confirmation;
+- text that stays readable when zoomed out;
+- the destination anchored on the canvas, and a verdict once everything is decided.
 
-## Stack retenue
+## Stack
 
-- **Moteur** : TypeScript pur. Types, format du fichier décrit par un schéma `zod`, calculs (ce qui est en jeu, la projection, le classement, ce qui ne change rien, le verdict). Testé avec `vitest`.
-- **Page** : Vite, React, `@xyflow/react` (React Flow), `elkjs` pour le rangement automatique. Testée avec `playwright`, à la vraie souris.
-- **Commande** : un petit serveur Node sans dépendance, `aplat ouvrir sujet.json`. Il sert la page, lit et écrit le fichier, et prévient la page quand le fichier change. Le modèle est le `serve.mjs` de floorplan.
-- **Contrat avec l'agent** : le fichier `sujet.json`. Le skill mets-a-plat d'obelisk l'écrit, la page l'enregistre, l'agent le relit.
+- **Engine** (`src/engine/`): pure TypeScript. Types, the subject file format, and the computations (what is live, the projection, the ranking, what changes nothing, the verdict).
+- **UI** (`src/ui/`): React, React Flow (`@xyflow/react`), built by Vite into a static page.
+- **CLI** (`src/cli/`): `aplat open subject.json`, a small dependency-free server that serves the page, reads and writes the file, and tells the page when the file changes.
+- **Toolchain**: Bun installs, tests (`bun test`), type-checks (`bun check`) and formats (`bun fmt`). oxlint lints, type-aware. knip finds dead code. Playwright plays the flows with a real mouse. mise is the single entry point.
 
-## Reste à trancher avant de coder
+## Develop
 
-- React ou Vue. La recommandation est React, parce que React Flow y est maintenu par ses auteurs.
-- Le format du fichier, en partant de JSON Canvas, le format ouvert des toiles d'Obsidian. Il doit être attaqué par des relecteurs indépendants avant d'être figé.
-- Deux auteurs sur un même fichier : un numéro de version, une écriture périmée refusée puis fusionnée, l'historique gardé.
-- Qui a changé quoi, toi ou l'agent, pour que le compte rendu sache ce que tu as touché.
-- Le moteur refuse les boucles, une fourche qui n'a pas deux branches, une branche qui pointe vers une boîte disparue.
-- Ranger les nœuds de l'agent sans bouger ceux que tu as placés.
-- Le serveur local : jeton, écoute réservée à la machine, parade contre le rebond DNS.
-- L'installation sur le VPS, et un bouton « J'ai fini » qui remplace « je suis repassé ».
+```sh
+mise run setup   # once per checkout
+mise run dev     # Vite dev server
+mise run check   # the CI gates, in parallel
+mise run e2e     # Playwright flows
+```
+
+`mise tasks` lists everything.
+
+## To decide before coding the engine
+
+- The subject file format, starting from JSON Canvas (Obsidian's open canvas format). It gets attacked by independent reviewers before it is frozen.
+- Two writers on one file (the agent and you): a version number, a stale write refused then merged, history kept.
+- Who changed what, so the report knows what you touched.
+- The engine refuses cycles, forks without two branches, branches pointing to a missing box.
+- Placing the agent's new nodes without moving the ones you placed.
+- The local server: token, loopback only, DNS-rebinding guard.
+- Installing on the VPS, and a "Done" button that replaces "je suis repassé".
