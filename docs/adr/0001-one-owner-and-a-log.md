@@ -21,16 +21,16 @@ The same problem is solved the same way by collaborative editors (Figma's multip
 
 - While a subject is open, one process owns it: the server started by `aplat open`. The page and the agent send it operations; neither writes the files.
 - The log is the record. An operation is appended to `<slug>/log.jsonl` and flushed before it counts. `<slug>/subject.json` is a snapshot that replaying the log reproduces; on start, entries newer than the snapshot are replayed.
-- When no server runs, `aplat apply` owns the subject for the duration of one call, behind a lock that names its process; a lock whose process is dead is taken over.
-- Every request names the version its actor last saw. The owner computes what each operation depends on (for a decision, the fork and everything reachable from it) and refuses the request with a named conflict if the other actor changed any of it since. Clients do not choose what to protect, so an actor cannot forget to.
+- Ownership is a kernel lock: the owner holds `flock(2)` on the subject's `lock` file for its whole life, through `bun:ffi` since Bun has no `flock`. The kernel releases it however the process ends, in any PID namespace. When no server runs, `aplat apply` holds it for one call.
+- Every request names the version its actor last saw. The owner computes each operation's footprint, the items whose meaning it depends on (for a decision, the fork, everything reachable from it and what is attached to them; for any change, the forks above it), and refuses the request with a named conflict if another actor changed one of them since. Clients do not choose what to protect, so an actor cannot forget to.
 - Every request carries an idempotency key, stored with a hash of its operations and its result.
 - Undo and redo are per actor and path by path, and are themselves logged operations. An undo that would change nothing or break an invariant is refused without being logged, so the stack never sticks.
-- The server answers only requests that carry one of its two tokens, name it in `Host`, and come from its own origin. The page's token makes the actor `user`, the CLI's makes it `agent`: the actor comes from the credential, never from the request.
-- A subject's files are working state, ignored by git. What a subject decided is kept by exporting its report.
+- The actor comes from the credential, never from the request: the page trades a one-time code for an `HttpOnly` cookie that makes it the user; the CLI's token, with its session name, makes it one agent session. Only the user decides and closes a round. The server also checks `Host` and `Origin`.
+- A subject lives in the repository's git directory, shared by its worktrees and never committed. What a subject decided is kept by exporting its report.
 
 The details are in [the subject format](../format.md).
 
-A second adversarial review, run against a prototype of the first draft of this format, found 33 more failures (undo after redo, cascades past conflict checks, a torn log line left in place, a worktree seeing an empty subject, a shared token letting anyone act as the user, log merges in git…). The rules above and in the format are the ones that removed them.
+Two more adversarial reviews ran against prototypes of drafts of this format. The first found 33 failures (undo after redo, cascades past client-chosen checks, a torn log line left in place, a worktree seeing an empty subject, one shared token letting anyone act as the user, log merges in git…). The second found 21 in the revision, including two that made a lock based on a process id unsound: a race between two takers, and a live owner looking dead from another PID namespace. A probe then showed that `bun:sqlite` takes no lock other processes see, while `flock(2)` through `bun:ffi` gave one owner among 20 concurrent takers, refused a taker from another PID namespace, and freed itself when its owner was killed. The rules above and in the format are the ones that removed these failures.
 
 ## Consequences
 
