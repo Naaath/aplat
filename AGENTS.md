@@ -12,6 +12,7 @@ Bun workspaces under `packages/`. A package imports another only by its name (`@
 - `e2e/`: Playwright flows against the built page.
 - `scripts/guards/`: the repository's own rules, one module each, run by `mise run guards`.
 - `scripts/ci/`: helpers CI runs; `scripts/doctor.ts`: what this machine lacks.
+- `formal/`: TLA+ models of the subject protocol, checked by `mise run tla` (`scripts/tla.ts`), outside CI.
 - `docs/standards/`: pages to load on demand, below. `docs/adr/`: decisions that are hard to undo.
 
 ## Commands
@@ -35,6 +36,7 @@ Before a PR, `mise run check` and `mise run e2e` are green.
 - [docs/standards/guards.md](docs/standards/guards.md): adding or changing a lint rule, a guard or a CI gate, or when a review comment repeats.
 - [docs/standards/git.md](docs/standards/git.md): committing, opening a PR, or splitting work into PRs.
 - [docs/adr/README.md](docs/adr/README.md): making a decision that is hard to undo.
+- [.claude/skills/subject-protocol/SKILL.md](.claude/skills/subject-protocol/SKILL.md): changing `docs/format.md` or ADR 0001, or code that writes the log, starts the owner, undoes, redoes, or computes conflicts.
 
 ## Rules
 
