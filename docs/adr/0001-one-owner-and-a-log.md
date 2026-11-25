@@ -22,12 +22,15 @@ The same problem is solved the same way by collaborative editors (Figma's multip
 - While a subject is open, one process owns it: the server started by `aplat open`. The page and the agent send it operations; neither writes the files.
 - The log is the record. An operation is appended to `<slug>/log.jsonl` and flushed before it counts. `<slug>/subject.json` is a snapshot that replaying the log reproduces; on start, entries newer than the snapshot are replayed.
 - When no server runs, `aplat apply` owns the subject for the duration of one call, behind a lock that names its process; a lock whose process is dead is taken over.
-- Every operation carries what its actor saw (`expect`). If any of it changed, the operation is refused with a named conflict.
+- Every request names the version its actor last saw. The owner computes what each operation depends on (for a decision, the fork and everything reachable from it) and refuses the request with a named conflict if the other actor changed any of it since. Clients do not choose what to protect, so an actor cannot forget to.
 - Every request carries an idempotency key, stored with a hash of its operations and its result.
-- Undo is per actor and field by field. It is itself an operation that names the entry it undoes.
-- The server answers only requests that carry its token, name it in `Host`, and come from its own origin.
+- Undo and redo are per actor and path by path, and are themselves logged operations. An undo that would change nothing or break an invariant is refused without being logged, so the stack never sticks.
+- The server answers only requests that carry one of its two tokens, name it in `Host`, and come from its own origin. The page's token makes the actor `user`, the CLI's makes it `agent`: the actor comes from the credential, never from the request.
+- A subject's files are working state, ignored by git. What a subject decided is kept by exporting its report.
 
 The details are in [the subject format](../format.md).
+
+A second adversarial review, run against a prototype of the first draft of this format, found 33 more failures (undo after redo, cascades past conflict checks, a torn log line left in place, a worktree seeing an empty subject, a shared token letting anyone act as the user, log merges in git…). The rules above and in the format are the ones that removed them.
 
 ## Consequences
 
