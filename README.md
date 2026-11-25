@@ -20,7 +20,7 @@ The prototype is validated: a Figma-like canvas in three columns. It lives in th
 
 - **Engine** (`packages/engine/`, `@aplat/engine`): pure TypeScript. Types, the subject file format, and the computations (what is live, the projection, the ranking, what changes nothing, the verdict).
 - **UI** (`packages/ui/`, `@aplat/ui`): React, React Flow (`@xyflow/react`), built by Vite into a static page.
-- **CLI** (`packages/cli/`, `@aplat/cli`): `aplat open subject.json`, a small dependency-free server that serves the page, reads and writes the file, and tells the page when the file changes.
+- **CLI** (`packages/cli/`, `@aplat/cli`): `aplat new`, `open`, `apply`, `wait`, `report`. While a subject is open, its server is the only process that writes it; the page and the agent send it operations.
 - **Toolchain**: Bun workspaces. Bun installs, tests (`bun test`), type-checks (`bun check`) and formats (`bun fmt`). oxlint lints, type-aware. knip finds dead code. Playwright plays the flows with a real mouse. mise is the single entry point.
 
 ## Develop
@@ -34,12 +34,12 @@ mise run e2e     # Playwright flows
 
 `mise tasks` lists everything.
 
-## To decide before coding the engine
+## Decided
 
-- The subject file format, starting from JSON Canvas (Obsidian's open canvas format). It gets attacked by independent reviewers before it is frozen.
-- Two writers on one file (the agent and you): a version number, a stale write refused then merged, history kept.
-- Who changed what, so the report knows what you touched.
-- The engine refuses cycles, forks without two branches, branches pointing to a missing box.
-- Placing the agent's new nodes without moving the ones you placed.
-- The local server: token, loopback only, DNS-rebinding guard.
-- Installing on the VPS, and a "Done" button that replaces "je suis repassé".
+- How two actors share a subject, and why: [ADR 0001](docs/adr/0001-one-owner-and-a-log.md). One owner per open subject, the log as the record, conflicts refused instead of overwritten, per-actor undo.
+- The files, operations, server and CLI: [the subject format](docs/format.md). A subject lives in `.aplat/` at the root of the repository you work in, else in your home directory.
+
+## Next
+
+- A thin version end to end: a minimal engine, the CLI and its server, a canvas showing forks and outcomes with a "Done" button, and the skill that drives them. Proven by one real session from `/aplat` to the report.
+- Then the full engine and the full canvas from the prototype, access from the VPS, and replacing mets-a-plat in obelisk.
