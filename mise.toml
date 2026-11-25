@@ -19,12 +19,12 @@ run = ["bun install --frozen-lockfile", "bunx playwright install chromium", "pre
 
 [tasks.dev]
 description = "Vite dev server for the UI"
-dir = "{{config_root}}"
+dir = "{{config_root}}/packages/ui"
 run = "bunx vite"
 
 [tasks.build]
-description = "Build the UI into dist/"
-dir = "{{config_root}}"
+description = "Build the UI into packages/ui/dist/"
+dir = "{{config_root}}/packages/ui"
 run = "bunx vite build --logLevel warn"
 
 [tasks.test]
@@ -34,9 +34,9 @@ dir = "{{config_root}}"
 run = "bun test --pass-with-no-tests"
 
 [tasks.typecheck]
-description = "Type-check the repository (bun check, TypeScript 7 semantics)"
+description = "Type-check every project of the tsconfig.json solution (bun check -b, TypeScript 7 semantics)"
 dir = "{{config_root}}"
-run = "bun check"
+run = "bun check -b"
 
 [tasks.lint]
 description = "Lint, type-aware rules included (oxlint)"

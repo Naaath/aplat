@@ -1,0 +1,27 @@
+// Compiler options every project shares. Each project names its own lib, types and files.
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "moduleDetection": "force",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    // Project references need composite projects that emit. Only declarations are emitted,
+    // under node_modules/.cache, so nothing lands in the tree.
+    "composite": true,
+    "emitDeclarationOnly": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    // No enum, namespace or <T> cast: erasable syntax only, which Node 24 and Bun run as is.
+    "erasableSyntaxOnly": true,
+    "skipLibCheck": true
+  }
+}

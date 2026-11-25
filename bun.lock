@@ -4,26 +4,46 @@
   "workspaces": {
     "": {
       "name": "aplat",
+      "devDependencies": {
+        "@playwright/test": "^1.65.1",
+        "@types/bun": "^1.4.4",
+        "knip": "^6.46.0",
+        "oxlint": "^1.94.0",
+        "oxlint-tsgolint": "^7.0.2007",
+        "typescript": "7.0.2",
+      },
+    },
+    "packages/cli": {
+      "name": "@aplat/cli",
+      "version": "0.0.0",
+    },
+    "packages/engine": {
+      "name": "@aplat/engine",
+      "version": "0.0.0",
+    },
+    "packages/ui": {
+      "name": "@aplat/ui",
+      "version": "0.0.0",
       "dependencies": {
         "@xyflow/react": "^13.0.2",
         "react": "^19.3.1",
         "react-dom": "^19.3.1",
       },
       "devDependencies": {
-        "@playwright/test": "^1.65.1",
-        "@types/bun": "^1.4.4",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.3.0",
-        "knip": "^6.46.0",
-        "oxlint": "^1.94.0",
-        "oxlint-tsgolint": "^7.0.2007",
-        "typescript": "7.0.2",
         "vite": "^8.3.8",
       },
     },
   },
   "packages": {
+    "@aplat/cli": ["@aplat/cli@workspace:packages/cli"],
+
+    "@aplat/engine": ["@aplat/engine@workspace:packages/engine"],
+
+    "@aplat/ui": ["@aplat/ui@workspace:packages/ui"],
+
     "@emnapi/core": ["@emnapi/core@1.11.2", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.2", "tslib": "^2.4.0" } }, "sha512-TC8MkTuZUtcTSiFeuC0ksCh9QIJ5+F21MvZ4Wn4ORfYaFJ/0dsiudv5tVkejgwZlwQ39jL9WWDe2lz8x0WglOA=="],
 
     "@emnapi/runtime": ["@emnapi/runtime@1.11.2", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-kyOl3X0DuTiT1h2ft8r2fYO8JYtU9a9Xis/zBSiGArNaagCOWx90N1k2wxp18czFDH+OgcWGb5ZP/XMt3dcyPA=="],
