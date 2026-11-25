@@ -16,7 +16,7 @@ A subject's files are working state. What a subject decided is kept by exporting
   log.jsonl      the record: one committed entry per line
   subject.json   the snapshot: the subject after entry `version`
   lock           held with flock(2) by the owning process for its whole life
-  server.json    the running server: { pid, port, agentToken }, mode 0600
+  server.json    the running server: { pid, port, pageToken, agentToken }, mode 0600
 ```
 
 ## The snapshot
@@ -99,54 +99,57 @@ One JSON object per line, appended, each line ending with a newline, never rewri
 
 - `v` counts entries from 1, without gaps.
 - `actor` is `user` or `agent:<session>`, set by the owner from the request's credential and the agent's session name, never from the request's body. Two agent sessions are two actors.
-- `key` is the request's idempotency key and `hash` the SHA-256 of the canonical JSON (RFC 8785: sorted keys, no whitespace) of `{ base, ops }`.
+- `key` is the request's idempotency key and `hash` the SHA-256 of the canonical JSON (RFC 8785: sorted keys, no whitespace) of `{ base, head, ops }`, `head` being the `v` of the actor's own latest entry when it sent the request.
 - `patch` lists every path the entry changed, in the order it changed them. A created item is `{ path: "<id>.$item", from: null, to: <item> }`, a deleted one the reverse.
 - `kept` lists the paths an undo or a redo left alone. The stored entry is the whole answer a retry gets back.
 - An undo entry carries `undoes: <v>`, a redo entry `redoes: <v>`. An entry whose only operation is `done` closes a round.
 
 ## Requests and operations
 
-A request is `{ key, base, ops }`, applied entirely or not at all. `base` is the version of the subject the actor last saw; a `base` greater than the current version is refused with `invalid`.
+A request is `{ key, base, head, ops }`, applied entirely or not at all. `base` is the version of the subject the actor last saw, `head` the `v` of its own latest entry (0 if none); either one greater than the current version is refused with `invalid`.
 
 | `type`    | Fields                 | Effect                                                                                                                                                          |
 | --------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create`  | `item` (with its `id`) | adds an item; the id must be new                                                                                                                                |
+| `create`  | `item` (with its `id`) | adds an item; the id must be new, and a fork is created undecided (`chosen: null`)                                                                              |
 | `delete`  | `id`                   | removes the item and, transitively, every note and danger attached to it or to anything removed with it; branches pointing to a removed item become empty ports |
 | `set`     | `path`, `value`        | changes one field (not `$item`, not `chosen`, not a branch's `to`)                                                                                              |
 | `connect` | `fork`, `branch`, `to` | points a branch at an item, or empties it with `to: null`                                                                                                       |
 | `decide`  | `fork`, `branch`       | sets `chosen`; `branch: null` reopens the fork. Only the user decides                                                                                           |
 | `undo`    | `v`                    | reverts entry `v`, which must be on the actor's undo stack                                                                                                      |
-| `redo`    | `v`                    | re-applies what undo entry `v` reverted; `v` must be on the actor's redo stack                                                                                  |
+| `redo`    | `v`                    | re-applies what undo entry `v` reverted; the undo entry `v` must be on the actor's redo stack                                                                   |
 | `done`    | none                   | closes the user's round. Only the user sends it                                                                                                                 |
 
-An `undo` or a `redo` is alone in its request. `decide` and `done` from an agent are refused with `forbidden`.
+An `undo` or a `redo` is alone in its request; one whose `v` is not on the right stack is refused with `not-on-stack`. `decide` and `done` from an agent are refused with `forbidden`.
+
+A decision belongs to the user. While a fork is decided, an agent may not change, re-point, delete or replace anything in its decision context: the fork, every item reachable from it through branches, and every branch and label on the way. Such a request is refused with `forbidden` and the fork's id; the agent can still attach notes and dangers there, and the user can reopen the fork.
 
 ## Conflicts
 
 Each operation has a footprint: the items whose meaning it depends on, computed by the owner on the current subject, never chosen by the client.
 
-| Operation       | Footprint                                                                                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `create X`      | the item X attaches to, if any                                                                                                  |
-| `delete X`      | X, everything its cascade removes, and every fork with a branch to any of them                                                  |
-| `set X.p`       | X, the item X attaches to if X is a note or a danger, and every fork with a branch to X                                         |
-| `connect F b T` | F, T, the item the branch pointed to before, and every fork with a branch to F                                                  |
-| `decide F b`    | F, every item reachable from F through branches, and every note and danger attached to any of them: what the user saw to decide |
-| `undo`, `redo`  | the footprint of the operations of the entry they revert, computed now, and every item in its patch                             |
-| `done`          | nothing                                                                                                                         |
+| Operation                    | Footprint                                                                                                                       |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `create X`                   | the item X attaches to, if any                                                                                                  |
+| `delete X`                   | X, everything its cascade removes, and every fork with a branch to any of them                                                  |
+| `set title`, `set framing.*` | that path                                                                                                                       |
+| `set X.p`                    | X, the item X attaches to if X is a note or a danger (before and after a change of `on`), and every fork with a branch to X     |
+| `connect F b T`              | F, T, the item the branch pointed to before, and every fork with a branch to F                                                  |
+| `decide F b`                 | F, every item reachable from F through branches, and every note and danger attached to any of them: what the user saw to decide |
+| `undo`, `redo`               | the footprint of the operations of the entry they revert, computed now, and every item in its patch, checked since that entry   |
+| `done`                       | nothing                                                                                                                         |
 
-Before applying a request, the owner looks at the entries written after `base` by any **other** actor. If one of them changed an item in the request's footprint (any path other than `at` and `size`), the request is refused with `conflict`, naming the item, the entry that changed it and that entry's actor. An actor's own entries never conflict with it, so the page can send gestures one after another without waiting. A fork's parents are in every footprint that touches the fork, so a stale agent cannot reword, relabel, re-point or delete what sits under a decision the user just took.
+Before applying a request, the owner looks at the entries written after `base` by any **other** actor (after the reverted entry, for `undo` and `redo`). If one of them changed an item in the request's footprint (any path other than `at` and `size`), the request is refused with `conflict` and `detail: { item, v, actor }`: the item, the entry that changed it and that entry's actor. An actor's own entries never conflict with it, so the page can send gestures one after another without waiting. An undo or a redo of a decision therefore never lands on a branch someone re-pointed since.
 
 ## Idempotency
 
-- The key is chosen by the client. The CLI's default key is the SHA-256 of the slug and the canonical `{ base, ops }`: running the same `aplat apply` twice is one request. To repeat a change on purpose, the agent re-reads the subject and sends the new `base`, or passes another `--key`.
+- The key is chosen by the client. The CLI's default key is the SHA-256 of the slug, the session and the canonical `{ base, head, ops }`. A retry after a lost answer has the same `head`, so it is one request; the same change sent again after the agent committed anything has a new `head`, so it is a new one.
 - A key already in the log with the same `hash` returns the stored entry, marked `replayed: true`, without appending.
 - A key already in the log with a different `hash` is refused with `key-reused`.
 - A refused request stores nothing, so the same key can be retried once the cause is fixed.
 
 ## Undo and redo
 
-Each actor has an undo stack and a redo stack, derived by replaying its own entries in order: a new entry (other than `done`) goes on the undo stack and empties the redo stack; an undo entry moves its target to the redo stack; a redo entry moves it back to the undo stack.
+Each actor has an undo stack of entries and a redo stack of undo entries, derived by replaying its own entries in order: a new entry (other than `done`) goes on the undo stack and empties the redo stack; an undo entry takes its target off the undo stack and goes on the redo stack; a redo entry takes its undo entry off the redo stack and puts the original entry back on the undo stack.
 
 - `undo v` reverts the patch of entry `v`, newest change first: each path goes back to `from` only where it still holds `to`. The paths it leaves alone are listed in `kept`.
 - `redo v` reverts the patch of undo entry `v`, which holds only what the undo actually reverted, newest change first, again only where each path still holds the undo's `to`.
@@ -156,7 +159,10 @@ Each actor has an undo stack and a redo stack, derived by replaying its own entr
 
 - A round is the entries after one `done` up to and including the next. The agent keeps the `v` of the last `done` it handled, its cursor, which starts at 0.
 - `aplat wait <slug> --after <cursor>` returns at once if a `done` exists after the cursor, else when the user clicks "Done". It prints that `done`'s `v`, the agent's next cursor.
-- `aplat report <slug> --round <v>` describes what the user did in the round that ends at `done` `v`, path by path: the value just before the user's first change of the path in the round, the value the user left, and the current value when someone changed it since. A path the user left as they found it does not appear, so undone changes cancel out. A deletion lists what its cascade removed. Decisions come first.
+- `aplat report <slug> --round <v>` describes what the user did in the round that ends at `done` `v` (another `v` is refused with `not-a-round`): `{ round, decisions, changes, removed }`.
+  - `decisions`: every fork the user decided or reopened, as it stands at the end of the round: `{ fork, chosen, label }`.
+  - `changes`: every path the user wrote, as `{ path, found, left, now }`: the value the user found at their first write in the round, the value they left, and `now` when someone changed it since. A path appears even when the user put back the value it had before another actor's edit. It is left out only when every write the user made to it in the round was undone, or when it belongs to an item the user created and deleted in the same round.
+  - `removed`: every item the user deleted, with what its cascade took: `{ id, cascade }`.
 
 ## Commit protocol
 
@@ -172,17 +178,19 @@ The owner (the server, or `aplat apply` when no server runs) handles one request
 
 On start the owner:
 
-1. Opens `lock` and takes `flock(LOCK_EX | LOCK_NB)` on it. The kernel holds this lock for the life of the process and releases it however the process ends, in any PID namespace; there is nothing to clean up. If the lock is held, an owner already runs: the CLI talks to it through `<slug>/server.json`, or answers `locked` when it has no server.
+1. Opens `lock` and takes `flock(LOCK_EX | LOCK_NB)` on it. The kernel holds this lock for the life of the process and releases it however the process ends, in any PID namespace; there is nothing to clean up. If the lock is held, an owner already runs: the CLI talks to it through `<slug>/server.json`; when there is no server (another `aplat apply` holds it for one call), the CLI retries for two seconds, then answers `locked`.
 2. Cuts `<slug>/log.jsonl` after its last newline: a partial last line is a write that crashed before step 5 finished, so it was never answered.
 3. Reads `<slug>/subject.json`. If it is missing or not valid JSON, it is rebuilt from the log. If it is valid but replaying the log up to its `version` gives something else, it was edited outside aplat: the owner refuses to start with `edited` and prints the paths that differ.
 4. Replays the entries after the snapshot's `version`.
 
 ## The server
 
-`aplat open <slug>` starts the owner on `127.0.0.1`, on a free port, writes `<slug>/server.json`, and prints the page's URL with a one-time code.
+`aplat open <slug>` starts the owner on `127.0.0.1`, on a free port, writes `<slug>/server.json` with two random tokens, and prints the page's URL with the page token in its fragment: `http://127.0.0.1:<port>/#token=<pageToken>`. Running it again while the owner runs prints the same URL.
 
-- The page's first request trades the code for a cookie (`HttpOnly`, `SameSite=Strict`) that makes the actor `user`; the code is burned. The agent token in `<slug>/server.json` makes the actor `agent:<session>`. A restarted owner forgets both: the agent reads the new `<slug>/server.json`, and the user opens the new URL.
-- `GET /` and the page's assets are served to anyone who passes the `Host` check: they hold no subject data. Every other route requires the cookie or `Authorization: Bearer <agentToken>`, with `X-Aplat-Session: <session>`.
+What the tokens protect: they keep the agent's tools from acting as the user by mistake, since the CLI only ever sends the agent token. They do not stop a hostile process running as the same OS user, which could read any file and the browser's storage; the agent relays the URL, so it sees the page token. The agent is trusted to cooperate.
+
+- The page reads the token from the fragment, which browsers never send to the server, keeps it in `sessionStorage` (scoped to this origin, port included, so no other local server ever receives it) and sends it as `Authorization: Bearer <pageToken>`; the server events are read with `fetch`, which can send that header. The page token makes the actor `user`; the agent token makes it `agent:<session>`, with the session named in `X-Aplat-Session`. A restarted owner has new tokens and a new port: the user opens the URL `aplat open` prints again.
+- `GET /` and the page's assets are served to anyone who passes the `Host` check: they hold no subject data. Every other route requires one of the two tokens.
 - `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; a present `Origin` must be `http://` followed by that same `Host`.
 - Request bodies are `application/json`, at most 1 MB. Routes held open (`/events`, `/done`) disable the server's idle timeout.
 
@@ -196,7 +204,7 @@ On start the owner:
 
 ## The CLI
 
-Every command but `report --markdown` prints one JSON object on stdout and nothing else. That output is a public interface: it changes only with a test that shows the new form. The agent names its session with `--session <name>` or `APLAT_SESSION`; the skill sets it.
+Every command but `report --markdown` prints one JSON object on stdout and nothing else. That output is a public interface: it changes only with a test that shows the new form. The agent names its session with `--session <name>` or `APLAT_SESSION`; the skill sets it to the Claude Code session id, and without one the session is `default`.
 
 | Command                                                | Prints                                                                                        | Exit         |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------------- | ------------ |
@@ -209,4 +217,4 @@ Every command but `report --markdown` prints one JSON object on stdout and nothi
 | `aplat report <slug> --round <v> [--markdown]`         | the report, or its Markdown with `--markdown`                                                 | 0, 2, 3      |
 | `aplat close <slug>`                                   | `{ closed: true }`                                                                            | 0, 3, 4      |
 
-Exit codes: 0 success; 1 usage error; 2 refused, with `{ error, detail }` where `error` is one of `conflict`, `key-reused`, `invalid`, `forbidden`, `nothing-to-undo`, `cannot-undo`, `exists`, `locked`, `edited`, `io`; 3 no such subject; 4 no owner answers (none started, or it stopped); 124 `wait` timed out.
+Exit codes: 0 success; 1 usage error; 2 refused, with `{ error, detail }` where `error` is one of `conflict`, `key-reused`, `invalid`, `forbidden`, `not-on-stack`, `nothing-to-undo`, `cannot-undo`, `not-a-round`, `exists`, `locked`, `edited`, `io`; 3 no such subject; 4 no owner answers (none started, or it stopped); 124 `wait` timed out.
