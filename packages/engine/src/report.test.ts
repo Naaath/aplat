@@ -52,6 +52,26 @@ test('describes what the user decided, wrote and deleted in the round', () => {
   })
 })
 
+test('leaves the boxes the user moved or resized out of the changes', () => {
+  const s = session([...FILING, create('fr1', { kind: 'frame', text: 'Track', at: null, size: null })])
+  s.send('user', [
+    { type: 'set', path: path('o3.at'), value: { x: 290, y: 76 } },
+    { type: 'set', path: path('f1.at'), value: { x: 0, y: 0 } },
+  ])
+  s.send('user', [{ type: 'set', path: path('fr1.size'), value: { w: 520, h: 300 } }])
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])
+  s.send('user', [done])
+  expect(report(s.log, 5)).toEqual<unknown>({
+    ok: true,
+    report: {
+      round: 5,
+      decisions: [{ fork: 'f1', chosen: 0, label: 'Yes' }],
+      changes: [{ path: 'f1.chosen', found: null, left: 0 }],
+      removed: [],
+    },
+  })
+})
+
 test('a deletion lists what its cascade took', () => {
   const s = session(FILING)
   s.send('user', [{ type: 'delete', id: id('f1') }])

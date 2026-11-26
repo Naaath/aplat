@@ -132,6 +132,17 @@ test('wait stops at --timeout with 124, and exits 4 with a hint when its owner i
   expect(next).toMatchObject({ code: 0, json: { v: 2 } })
 })
 
+test('wait without --timeout outlasts the idle timeout of its own HTTP client', async () => {
+  const w = opening()
+  const open = w.aplat(['open', 'filing'])
+  // Bun's fetch drops a request idle past BUN_CONFIG_HTTP_IDLE_TIMEOUT (360 s measured by default) on a timer that
+  // ticks every few seconds: at 1 s, it drops it at about 8 s. The user clicks Done after 10.
+  const waiting = w.spawn(['wait', 'filing', '--after', '0'], { BUN_CONFIG_HTTP_IDLE_TIMEOUT: '1' })
+  await Bun.sleep(10_000)
+  expect(await page(String(open.json.url)).send(1, [{ type: 'done' }])).toMatchObject({ v: 2 })
+  expect(await waiting).toMatchObject({ code: 0, json: { done: 2 } })
+})
+
 test.skipIf(process.platform !== 'linux')(
   'open launches the browser on a private file that leads to the page, so no process list shows the token',
   async () => {
