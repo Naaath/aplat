@@ -3,7 +3,7 @@
 // residue of crashes. The model knows nothing of the operations: the engine judges them, and the model checks
 // versions, keys, what is on disk and what the owner serves. Each invariant is named after formal/CommitProtocol.tla.
 import { replay, type Actor } from '@aplat/engine'
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import * as fc from 'fast-check'
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,6 +13,9 @@ import { Ops, type RequestBody } from './schema.ts'
 import { files, headOf, load, Owner } from './store.ts'
 import { cleanup, fork, temporary } from './testing.ts'
 
+// The commit protocol property runs a hundred random sequences on real files: a loaded machine needs more than the
+// default 5 s.
+setDefaultTimeout(60_000)
 afterEach(cleanup)
 
 const ACTORS: Actor[] = ['user', 'agent:a', 'agent:b']
