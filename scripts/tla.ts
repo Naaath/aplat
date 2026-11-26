@@ -15,6 +15,7 @@ const MODULES: Record<string, Record<string, string>> = {
     'no-key-lookup': 'KeyCommittedOnce',
     'key-ignores-actor': 'AnswersAreOwn',
     'write-after-failed-cut': 'NoGapNoDuplicate',
+    'close-in-flight': 'OneOwner',
   },
   UndoRedo: {
     'no-undo-conflict': 'UndoLandsOnlyOnUntouchedItems',

@@ -138,7 +138,7 @@ test('the same apply sent twice is one request; a key reused for other operation
 
 const ops = (index: number) => json(FILING.slice(index, index + 1))
 
-// A user's entry, as the owner writes it: the server, which takes the user's requests, lands in the next PR.
+// A user's entry, as the owner writes it, so report is tested without a server.
 const user = (v: number, operations: unknown[], patch: unknown[]) =>
   json({
     formatVersion: 1,

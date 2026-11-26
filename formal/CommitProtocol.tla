@@ -22,7 +22,7 @@ CONSTANTS
 
 Breaks == {"none", "swap-5-6", "no-cut-on-start", "no-cut-back",
            "snapshot-first", "trust-snapshot", "pid-lock", "no-key-lookup",
-           "key-ignores-actor", "write-after-failed-cut"}
+           "key-ignores-actor", "write-after-failed-cut", "close-in-flight"}
 ASSUME Break \in Breaks
 
 VARIABLES
@@ -132,28 +132,42 @@ Load(p) ==
 -----------------------------------------------------------------------------
 (* Commit protocol: the owner handles one request at a time. *)
 
+(* A request arrives: its body is still on its way, and `POST /close` may  *)
+(* run before it is read ("The server").                                   *)
+Arrive(p) ==
+    /\ pc[p] = "idle"
+    /\ pc' = [pc EXCEPT ![p] = "reading"]
+    /\ UNCHANGED <<log, snap, lock, mem, pending, answered, outside, crashes>>
+
 (* Steps 1 to 4 only read and compute in memory, so they are one step.      *)
 (* Step 2: a key already in the log, from the same actor, answers the       *)
 (* stored entry, marked replayed, without appending ("Idempotency"); from  *)
 (* another actor it is refused with `key-reused`. Variant                  *)
 (* key-ignores-actor: the lookup answers the stored entry whoever asks.     *)
-(* Steps 3 and 4 refuse requests without writing anything; a refusal is a  *)
-(* step that changes nothing, so it is left out. Any actor may send or      *)
-(* resend any key at any time: a retry after a lost answer is the same      *)
-(* request.                                                                 *)
+(* Steps 3 and 4 refuse requests without writing anything (Refuse). Any   *)
+(* actor may send or resend any key at any time: a retry after a lost       *)
+(* answer is the same request.                                              *)
 Receive(p, a, k) ==
-    /\ pc[p] = "idle"
+    /\ pc[p] = "reading"
     /\ IF k \in {r.key : r \in Range(mem[p])} /\ Break # "no-key-lookup"
        THEN LET i == CHOOSE i \in DOMAIN mem[p] : mem[p][i].key = k
             IN /\ mem[p][i].actor = a \/ Break = "key-ignores-actor"
                /\ answered' = answered \cup {[to |-> a, entry |-> Entry(i, k, mem[p][i].actor)]}
-               /\ UNCHANGED <<pc, pending>>
+               /\ pc' = [pc EXCEPT ![p] = "idle"]
+               /\ UNCHANGED pending
        ELSE /\ pending' = [pending EXCEPT ![p] = [v |-> Len(mem[p]) + 1, key |-> k, actor |-> a, len |-> Len(log)]]
             /\ pc' = [pc EXCEPT ![p] = CASE Break = "swap-5-6" -> "replace"
                                          [] Break = "snapshot-first" -> "early-snapshot"
                                          [] OTHER -> "append"]
             /\ UNCHANGED answered
     /\ UNCHANGED <<log, snap, lock, mem, outside, crashes>>
+
+(* Steps 1 to 4 refuse the request: `key-reused`, `conflict`, `invalid`,   *)
+(* `forbidden`. A refusal writes nothing and answers no entry.             *)
+Refuse(p) ==
+    /\ pc[p] = "reading"
+    /\ pc' = [pc EXCEPT ![p] = "idle"]
+    /\ UNCHANGED <<log, snap, lock, mem, pending, answered, outside, crashes>>
 
 (* Step 5: append the entry to log.jsonl and flush it. One atomic step: the *)
 (* line is on disk, whole, when the step ends.                              *)
@@ -228,13 +242,18 @@ EarlySnapshot(p) ==
     /\ UNCHANGED <<log, lock, mem, pending, answered, outside, crashes>>
 
 (* `POST /close`: the owner writes the snapshot and exits; the kernel frees *)
-(* the lock ("The server"). An owner that stopped writing may close too.    *)
+(* the lock ("The server"). An owner that stopped writing may close too. A  *)
+(* request still being read is refused with `no-owner` and writes nothing.  *)
+(* Variant close-in-flight: that request goes on and commits after the lock *)
+(* is free.                                                                 *)
 Close(p) ==
-    /\ pc[p] \in {"idle", "stopped"}
+    /\ pc[p] \in {"idle", "reading", "stopped"}
     /\ snap' = Json(Len(mem[p]), mem[p])
-    /\ pc' = [pc EXCEPT ![p] = "down"]
     /\ lock' = IF lock = p THEN "nobody" ELSE lock
-    /\ mem' = [mem EXCEPT ![p] = <<>>]
+    /\ IF pc[p] = "reading" /\ Break = "close-in-flight"
+       THEN UNCHANGED <<pc, mem>>
+       ELSE /\ pc' = [pc EXCEPT ![p] = "down"]
+            /\ mem' = [mem EXCEPT ![p] = <<>>]
     /\ UNCHANGED <<log, pending, answered, outside, crashes>>
 
 -----------------------------------------------------------------------------
@@ -278,7 +297,9 @@ Next ==
         \/ TakeLock(p)
         \/ CutAfterLastNewline(p)
         \/ Load(p)
+        \/ Arrive(p)
         \/ \E a \in Actors, k \in Keys : Receive(p, a, k)
+        \/ Refuse(p)
         \/ AppendAndFlush(p)
         \/ AppendFails(p)
         \/ CutBack(p)

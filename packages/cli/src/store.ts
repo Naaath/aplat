@@ -20,6 +20,7 @@ import {
   openSync,
   readFileSync,
   renameSync,
+  rmSync,
   truncateSync,
   writeSync,
 } from 'node:fs'
@@ -35,6 +36,8 @@ export const files = (dir: string) => ({
   snapshot: join(dir, 'subject.json'),
   lock: join(dir, 'lock'),
   requests: join(dir, 'requests.jsonl'),
+  server: join(dir, 'server.json'),
+  opener: join(dir, 'open.html'),
 })
 
 /**
@@ -131,8 +134,15 @@ export function headOf(log: readonly Stored[], actor: Actor, base: number): numb
   return log.findLast((entry) => entry.actor === actor && entry.v <= base)?.v ?? 0
 }
 
-export const lastDone = (log: readonly Stored[]): number =>
-  log.findLast((entry) => entry.ops.length === 1 && entry.ops[0]?.type === 'done')?.v ?? 0
+/** An entry whose only operation is `done` closes a round. */
+export const closesRound = (entry: Stored): boolean => entry.ops.length === 1 && entry.ops[0]?.type === 'done'
+
+export const lastDone = (log: readonly Stored[]): number => log.findLast(closesRound)?.v ?? 0
+
+/** An accepted answer as `aplat apply` prints it and `POST /ops` sends it. */
+export function answered(answer: Extract<Answer, { ok: true }>) {
+  return { ...answer.entry, ...(answer.replayed ? { replayed: true } : {}), warnings: answer.warnings }
+}
 
 /** The first invariant the log's subject breaks, as `invalid` would name it. */
 export function invariantBroken(subject: Subject, slug: string): Refused | null {
@@ -173,6 +183,9 @@ export class Owner {
         },
       }
     }
+    // What a server left when it died: no server runs while this process holds the lock.
+    rmSync(files(dir).server, { force: true })
+    rmSync(files(dir).opener, { force: true })
     const log = readFileSync(files(dir).log)
     const cut = log.lastIndexOf(0x0a) + 1
     if (cut !== log.length) truncateSync(files(dir).log, cut)
@@ -194,9 +207,13 @@ export class Owner {
 
   /**
    * "Commit protocol", steps 1 to 6, for a request as it arrived: the one place a request is parsed, whoever sent
-   * it. Step 7 is `save`, which may lag.
+   * it. Step 7 is `save`, which may lag. Once `close` ran, it refuses every request and writes nothing.
    */
   handle(actor: Actor, body: unknown): Answer {
+    if (this.lock === null) {
+      const hint = `The owner of ${this.slug} stopped: send the request again; the next owner takes it.`
+      return { ok: false, refused: { error: 'no-owner', detail: { slug: this.slug }, hint } }
+    }
     const started = performance.now()
     const deep = tooDeep(body)
     const parsed = deep === null ? RequestBody.safeParse(body) : null

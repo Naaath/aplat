@@ -15,6 +15,8 @@ export const ERRORS = {
   edited: 2,
   io: 2,
   'no-such-subject': 3,
+  'no-owner': 4,
+  timeout: 124,
 } as const
 
 type ErrorCode = keyof typeof ERRORS
@@ -31,7 +33,27 @@ export const ANSWERS: Record<string, readonly ErrorCode[]> = {
   apply: ['no-such-subject', 'edited', 'locked', 'io', 'invalid', 'conflict', 'forbidden', 'key-reused'],
   report: ['no-such-subject', 'edited', 'not-a-round'],
   schema: [],
+  open: ['no-such-subject', 'locked', 'edited'],
+  wait: ['no-such-subject', 'edited', 'locked', 'no-owner', 'timeout'],
+  close: ['no-such-subject', 'locked', 'no-owner'],
 }
+
+/**
+ * The HTTP status of each kind of answer the server sends that is not a success, with its error, as "The server"
+ * lists them [guard: scripts/guards/errors.ts]. `null`: any refusal of `POST /ops` the others leave.
+ */
+export const STATUSES = {
+  malformed: { status: 400, error: 'invalid' },
+  token: { status: 401, error: 'forbidden' },
+  foreign: { status: 403, error: 'forbidden' },
+  missing: { status: 404, error: 'usage' },
+  refused: { status: 409, error: null },
+  'too-large': { status: 413, error: 'invalid' },
+  crashed: { status: 500, error: 'internal' },
+  stopped: { status: 503, error: 'no-owner' },
+} as const satisfies Record<string, { status: number; error: ErrorCode | null }>
+
+export const isErrorCode = (code: string): code is ErrorCode => Object.hasOwn(ERRORS, code)
 
 export type Refused = { error: ErrorCode; detail: Json; hint: string }
 
@@ -39,6 +61,7 @@ export type Refused = { error: ErrorCode; detail: Json; hint: string }
 export type Malformed =
   | { reason: 'malformed'; issues: { at: string; problem: string }[] }
   | { reason: 'head-ahead'; head: number; version: number }
+  | { reason: 'too-large'; limit: number }
 
 type EngineRefusal = Extract<Evaluation, { ok: false }>
 
@@ -48,6 +71,8 @@ function invalidHint(detail: Invalid | Malformed, ops: readonly Op[], slug: stri
   switch (detail.reason) {
     case 'malformed':
       return `Fix the request where each issue points, then send it again; aplat schema prints the operations' JSON Schema.`
+    case 'too-large':
+      return `The request is over ${detail.limit / (1 << 20)} MB: send its operations in several requests.`
     case 'head-ahead':
       return `head ${detail.head} is past version ${detail.version}: send the v of your own latest entry, or 0.`
     case 'base-ahead':

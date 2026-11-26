@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { z } from 'zod'
 import { ANSWERS } from './errors.ts'
 
 export const MAIN = join(import.meta.dir, 'main.ts')
@@ -36,7 +37,7 @@ function environment(home: string, extra: Record<string, string>): Record<string
       ? []
       : [[key, value]],
   )
-  return { ...Object.fromEntries(inherited), HOME: home, CLAUDE_CODE_SESSION_ID: 'a', ...extra }
+  return { ...Object.fromEntries(inherited), HOME: home, CLAUDE_CODE_SESSION_ID: 'a', APLAT_NO_BROWSER: '1', ...extra }
 }
 
 const signalOf = (signal: number | string | null | undefined) =>
@@ -121,6 +122,9 @@ export function fork(text: string, yes: string | null, no: string | null) {
 }
 
 export const json = (value: unknown) => JSON.stringify(value)
+
+/** The `v` of an entry the server answered. */
+export const versionOf = (answer: unknown): number => z.object({ v: z.number() }).parse(answer).v
 
 const outcomeItem = { kind: 'outcome', text: 'Manual filing', at: null }
 const forkItem = fork('Without a manual step?', null, null)
