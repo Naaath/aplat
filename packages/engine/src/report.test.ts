@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { newSinceDone, report } from './report.ts'
+import { canClose, newSinceDone, report } from './report.ts'
 import { create, danger, FILING, fork, id, note, outcome, path, session } from './testing.ts'
 
 const done = { type: 'done' } as const
@@ -8,6 +8,26 @@ test('a v that is not a done entry is not a round', () => {
   const s = session(FILING)
   s.send('user', [done])
   expect(report(s.log, 1)).toEqual({ ok: false, error: 'not-a-round', detail: { round: 1 } })
+})
+
+test('a done among other operations does not close a round', () => {
+  const s = session(FILING)
+  expect(s.send('user', [{ type: 'set', path: path('o3.text'), value: 'Portal' }, done]).ok).toBe(true)
+  expect(report(s.log, 2)).toEqual({ ok: false, error: 'not-a-round', detail: { round: 2 } })
+  expect(canClose(s.log)).toBe(true)
+})
+
+test('Done can close a round once anyone wrote since the last done, and not before', () => {
+  const s = session(FILING)
+  expect(canClose(s.log)).toBe(true)
+  s.send('user', [done])
+  expect(canClose(s.log)).toBe(false)
+  s.send('agent:a', [{ type: 'set', path: path('o3.text'), value: 'Portal' }])
+  expect(canClose(s.log)).toBe(true)
+  s.send('user', [done])
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 1 }])
+  expect(canClose(s.log)).toBe(true)
+  expect(canClose([])).toBe(false)
 })
 
 test('describes what the user decided, wrote and deleted in the round', () => {

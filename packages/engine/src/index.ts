@@ -33,6 +33,7 @@ export { applyOps, OPERATIONS, type OpProblem } from './operations.ts'
 export { replay } from './patch.ts'
 export { place } from './place.ts'
 export {
+  canClose,
   closes,
   newSinceDone,
   report,
