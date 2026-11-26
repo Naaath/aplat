@@ -16,6 +16,9 @@ test('flags every import a workspace policy forbids, with its fix', () => {
     'packages/engine/src/model.ts:5 fast-check imported in packages/engine',
     'packages/ui/src/Canvas.tsx:2 @aplat/engine is not declared in packages/ui/package.json',
     'packages/ui/src/Canvas.tsx:3 bun imported in packages/ui',
+    'packages/ui/src/canvas/Fork.tsx:1 packages/ui/src/canvas/ imports app/',
+    'packages/ui/src/canvas/Fork.tsx:2 packages/ui/src/canvas/ imports panels/',
+    'packages/ui/src/sync/store.ts:1 packages/ui/src/sync/ imports canvas/',
   ])
 })
 
@@ -27,6 +30,11 @@ test('names the package to import by name when a relative import crosses package
 test('tells an engine test to declare the package it imports as a devDependency', () => {
   const undeclared = check(fixture('bad')).find((violation) => violation.file === 'packages/engine/src/model.test.ts')
   expect(undeclared?.fix).toBe('declare zod in the devDependencies of packages/engine/package.json, or test without it')
+})
+
+test('tells a page feature that imports another to move the shared code to sync/ or compose in app/', () => {
+  const crossing = check(fixture('bad')).find((violation) => violation.message.endsWith('imports panels/'))
+  expect(crossing?.fix).toBe('features never import each other: move what both need to sync/, or compose them in app/')
 })
 
 test('accepts declared packages, runtime modules in the cli, and bun:test and devDependencies in engine tests', () => {

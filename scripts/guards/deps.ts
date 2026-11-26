@@ -43,6 +43,25 @@ function declared(root: string, pkg: string): Declared {
   }
 }
 
+// The page's folders: a feature imports only itself and sync/, the one module that talks to the server; app/
+// composes the features. So a feature can be read, changed or deleted without opening another.
+const FOLDER = /^packages\/ui\/src\/([^/]+)\//
+const SHARED = 'sync'
+const COMPOSER = 'app'
+
+function crossesFeatures(file: string, target: string): { message: string; fix: string } | undefined {
+  const from = FOLDER.exec(file)?.[1]
+  const to = FOLDER.exec(target)?.[1]
+  if (!from || !to || from === to || from === COMPOSER || to === SHARED) return undefined
+  return {
+    message: `packages/ui/src/${from}/ imports ${to}/`,
+    fix:
+      to === COMPOSER
+        ? `app/ composes the features and nothing imports it: pass the value down from app/ as a prop`
+        : `features never import each other: move what both need to sync/, or compose them in app/`,
+  }
+}
+
 function breach(
   pkg: string,
   policy: Policy,
@@ -52,7 +71,7 @@ function breach(
 ): { message: string; fix: string } | undefined {
   if (spec.startsWith('.')) {
     const target = normalize(join(dirname(file), spec))
-    if (target.startsWith(`packages/${pkg}/`)) return undefined
+    if (target.startsWith(`packages/${pkg}/`)) return crossesFeatures(file, target)
     const other = /^packages\/([^/]+)\//.exec(target)?.[1]
     return {
       message: `${spec} leaves packages/${pkg}`,
