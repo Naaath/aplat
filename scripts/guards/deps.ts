@@ -20,6 +20,7 @@ const POLICY: Record<string, Policy> = {
   },
 }
 
+const MANIFEST = /^packages\/([^/]+)\/package\.json$/
 const SOURCE = /^packages\/([^/]+)\/src\/.+\.(ts|tsx|js|mjs)$/
 const TEST = /\.test\.tsx?$/
 const transpiler = new Bun.Transpiler({ loader: 'tsx' })
@@ -42,11 +43,11 @@ function declared(root: string, pkg: string): Set<string> {
 
 function breach(
   pkg: string,
+  policy: Policy,
   deps: Set<string>,
   file: string,
   spec: string,
 ): { message: string; fix: string } | undefined {
-  const policy = POLICY[pkg]!
   if (spec.startsWith('.')) {
     const target = normalize(join(dirname(file), spec))
     if (target.startsWith(`packages/${pkg}/`)) return undefined
@@ -79,9 +80,9 @@ function breach(
 export function check(root: string): Violation[] {
   const files = listFiles(root)
   const violations: Violation[] = []
-  for (const manifest of files.filter((file) => /^packages\/[^/]+\/package\.json$/.test(file))) {
-    const pkg = manifest.split('/')[1]!
-    if (!POLICY[pkg]) {
+  for (const manifest of files) {
+    const pkg = MANIFEST.exec(manifest)?.[1]
+    if (pkg && !POLICY[pkg]) {
       violations.push({
         file: manifest,
         rule: 'deps',
@@ -92,12 +93,13 @@ export function check(root: string): Violation[] {
   }
   for (const file of files) {
     const pkg = SOURCE.exec(file)?.[1]
-    if (!pkg || !POLICY[pkg]) continue
+    const policy = pkg && POLICY[pkg]
+    if (!pkg || !policy) continue
     const source = readFileSync(join(root, file), 'utf8')
     const lines = source.split('\n')
     const deps = declared(root, pkg)
     for (const { path: spec } of transpiler.scanImports(source)) {
-      const found = breach(pkg, deps, file, spec)
+      const found = breach(pkg, policy, deps, file, spec)
       if (!found) continue
       const index = lines.findIndex((line) => line.includes(`'${spec}'`) || line.includes(`"${spec}"`))
       violations.push({ file, line: index + 1 || undefined, rule: 'deps', ...found })
