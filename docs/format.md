@@ -236,7 +236,7 @@ What the tokens protect: they keep the agent's tools from acting as the user by 
 
 ## The CLI
 
-`packages/cli/src/main.ts` implements this section; `packages/cli/src/cli.test.ts` runs it as an agent does.
+`packages/cli/src/main.ts` implements this section; `packages/cli/src/cli.test.ts` runs it as an agent does. The commands of the table below, of `packages/cli/src/commands.ts` and of the aplat skill (`plugin/skills/aplat/`) are the same [guard: scripts/guards/cli-surface.ts].
 
 Every command but `report --markdown` prints one JSON object on stdout and nothing else. That output is a public interface: it changes only with a test that shows the new form. The agent's session is `--session <name>`, else `CLAUDE_CODE_SESSION_ID`, which Claude Code sets in every Bash command it runs (an `export` does not survive from one Bash call to the next), else `default`.
 
