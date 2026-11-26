@@ -43,6 +43,8 @@ Before a PR, `mise run check` and `mise run e2e` are green.
 
 A rule a tool enforces cites it; `[convention]` marks the rules review holds.
 
+- Executable where deterministic. A rule that can answer true or false lives in code: a type, a test, a guard, a TLA+ model in `formal/`. Markdown carries the intent, the trade-offs and what needs judgment. A Markdown table that restates code is checked against the code by a guard. Once code implements a section of `docs/format.md`, the code and its tests are the source of truth, and the section explains them. [convention]
+
 - Everything in this repository is in English: names, code, comments, docs, commits, PRs. [convention]
 - The engine imports nothing outside itself [guard: scripts/guards/deps.ts] and sees no DOM, Bun or Node types [guard: packages/engine/tsconfig.json].
 - A package imports another by its name, declared in its `package.json`, never by a path into it [guard: scripts/guards/deps.ts] [guard: .oxlintrc.json].
