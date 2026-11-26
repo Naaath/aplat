@@ -14,7 +14,8 @@ The words of the domain. Use them in code, UI labels, docs and commits, and avoi
 - **destination**: what the subject aims at, from its framing. Anchored on the canvas; every path is measured against it. Avoid: goal, objective.
 - **decide**: pick one branch of a fork, which rejects the other. A decision can be reopened. Avoid: choose, resolve, settle.
 - **live**: reachable from the top through branches still in play: both branches of a world fork or an open fork, the picked branch of a decided fork. Avoid: active, valid, open.
-- **rejected**: no longer live. Greyed out on the canvas. Avoid: dead, pruned, eliminated.
+- **rejected**: no longer live. Greyed out on the canvas. A note or a danger falls with the box it is attached to. Avoid: dead, pruned, eliminated.
+- **new**: what an agent created or changed since the user's last Done and that still exists; a move alone is not new. Marked "New" on the canvas. Avoid: updated, unread.
 - **projection**: what would stop being live if a fork were decided one way: the forks and outcomes that would fall. Shown when hovering a branch. Avoid: preview, simulation.
 - **ranking**: the suggested order of the open live forks: irreversible first, then the fork that rejects the most outcomes whichever branch is picked. Avoid: priority, sort.
 - **changes nothing**: said of a live fork whose two branches lead to the same thing. Flagged, and left out of the ranking. Avoid: useless, redundant.

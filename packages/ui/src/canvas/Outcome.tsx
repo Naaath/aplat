@@ -7,10 +7,7 @@ import { useBox } from './useBox.ts'
 /** An outcome: a box with a triangle, where a path ends; filled once it is the only one still possible. */
 export function Outcome({ data, selected }: NodeProps<BoxNode>) {
   const { item, rejected, fresh } = useBox(data.id)
-  const only = useSync((state) => {
-    const outcomes = [...state.live].filter((id) => state.display.items[id]?.kind === 'outcome')
-    return outcomes.length === 1 && outcomes[0] === data.id
-  })
+  const only = useSync((state) => state.reached === data.id)
   if (item?.kind !== 'outcome') return null
   const state = rejected ? styles.rejected : only ? styles.reached : ''
   return (

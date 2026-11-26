@@ -4,7 +4,11 @@ import styles from './boxes.module.css'
 import { BranchLabel } from './Branch.tsx'
 import { useBox } from './useBox.ts'
 
-/** A fork: a square the user decides, or a circle the world decides; an empty branch shows its label here. */
+/**
+ * A fork: a square the user decides, or a circle the world decides. Each branch label sits at its port, where it
+ * never meets a neighbour: the two ports are further apart than a label is tall, and the next column further off
+ * than a label is wide.
+ */
 export function Fork({ data, selected }: NodeProps<BoxNode>) {
   const { item: fork, rejected, fresh } = useBox(data.id)
   if (fork?.kind !== 'fork') return null
@@ -36,11 +40,9 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
               style={{ top: PORTS[b] }}
               isConnectable={false}
             />
-            {branch.to === null && (
-              <div className={styles.port} style={{ top: PORTS[b] }}>
-                <BranchLabel label={branch.label} state={branchState(fork, b)} dim={rejected} />
-              </div>
-            )}
+            <div className={`${styles.port} ${branch.to === null ? styles.stub : ''}`} style={{ top: PORTS[b] }}>
+              <BranchLabel label={branch.label} state={branchState(fork, b)} dim={rejected} />
+            </div>
           </div>
         )
       })}

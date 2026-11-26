@@ -1,5 +1,5 @@
-// A branch: its wire from the fork to the box it leads to, and its label.
-import { BaseEdge, EdgeLabelRenderer, getBezierPath, type EdgeProps } from '@xyflow/react'
+// A branch: its wire from the fork to the box it leads to, and its label, which the fork draws at its port.
+import { BaseEdge, getBezierPath, type EdgeProps } from '@xyflow/react'
 import type { BranchEdge, BranchState } from './boxes.ts'
 import styles from './branch.module.css'
 
@@ -33,21 +33,8 @@ export function Branch({
   data,
   markerEnd,
 }: EdgeProps<BranchEdge>) {
-  const [path, x, y] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
+  const [path] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
   if (!data) return null
-  const offset = data.shared ? (data.branch === 0 ? -15 : 15) : 0
-  return (
-    <>
-      <BaseEdge
-        path={path}
-        markerEnd={markerEnd}
-        className={`${styles.wire} ${styles[data.state]} ${data.dim ? styles.dim : ''}`}
-      />
-      <EdgeLabelRenderer>
-        <div className={styles.at} style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y + offset}px)` }}>
-          <BranchLabel {...data} />
-        </div>
-      </EdgeLabelRenderer>
-    </>
-  )
+  const className = `${styles.wire} ${styles[data.state]} ${data.dim ? styles.dim : ''}`
+  return <BaseEdge path={path} markerEnd={markerEnd} className={className} />
 }

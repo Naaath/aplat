@@ -1,6 +1,7 @@
 // The canvas as the user looks at it: legible when framed, and never moved by the agent.
 import { expect, test, type Page } from '@playwright/test'
 import { agent, fork, outcome } from './owner.ts'
+import { box, settled } from './page.ts'
 
 /** A subject too wide to show whole at a legible zoom: eight forks in a row, each with an outcome below. */
 const SUBJECT = [
@@ -13,25 +14,107 @@ const SUBJECT = [
   ...Array.from({ length: 8 }, (_, i) => 8 - i).map((n) => ({
     type: 'create',
     id: `f${n}`,
-    item: fork(`Go on past step ${n}?`, n === 8 ? 'o9' : `f${n + 1}`, `o${n}`),
+    item: fork(`Go on past step ${n}?`, n === 8 ? 'o9' : `f${n + 1}`, `o${n}`, n === 1 ? { irreversible: true } : {}),
   })),
+  { type: 'create', id: 'n1', item: { kind: 'note', text: 'Two funders out of five publish an API.', on: 'f1' } },
+  { type: 'create', id: 'd1', item: { kind: 'danger', text: 'A filing cannot be recalled.', on: 'f2' } },
+]
+
+/** A fork whose labels are longer than the room between it and the next column. */
+const LONG = [
+  { type: 'create', id: 'o1', item: outcome('Cases run on demand, locally') },
+  { type: 'create', id: 'o2', item: outcome('Cases gate every PR') },
+  { type: 'create', id: 'o3', item: outcome('No automatic check for now') },
+  {
+    type: 'create',
+    id: 'f2',
+    item: {
+      ...fork('How are drafts checked meanwhile?', 'o2', 'o3'),
+      branches: [
+        { label: 'Graders read the operations sent', to: 'o2' },
+        { label: 'Wait for a fixed Claude version', to: 'o3' },
+      ],
+    },
+  },
+  {
+    type: 'create',
+    id: 'f1',
+    item: {
+      ...fork('Where do the cases run?', 'o1', 'f2'),
+      branches: [
+        { label: 'On the laptop, before each release', to: 'o1' },
+        { label: 'In CI on every PR', to: 'f2' },
+      ],
+    },
+  },
 ]
 
 const zoom = (page: Page) =>
   page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a)
-const box = (page: Page, name: string) => page.getByRole('group', { name: new RegExp(`^${name}`) })
 
-test('framing a subject too wide to show whole stops where fork text is still 12 px on screen', async ({ page }) => {
+test('framing a subject too wide to show whole stops where every text is 12 px on screen, tags 11', async ({
+  page,
+}) => {
   const owner = agent()
   try {
     await page.goto(owner.start('Deep subject', SUBJECT))
-    const first = box(page, 'Fork: Go on past step 1')
-    await expect(first).toBeInViewport()
-    const size = await first
-      .locator('span')
-      .first()
-      .evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize))
-    expect(size * (await zoom(page))).toBeGreaterThanOrEqual(11.99)
+    await expect(box(page, 'Fork: Go on past step 1')).toBeInViewport()
+    await settled(page)
+    expect(await zoom(page)).toBeLessThan(1)
+    const scale = await zoom(page)
+    // Every element that writes text of its own, at its size on screen; tags are the uppercase monospace ones.
+    const sizes = await page.locator('.react-flow__viewport').evaluate((viewport, z) => {
+      const own = [...viewport.querySelectorAll('*')].filter((el) =>
+        [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim()),
+      )
+      return own.map((el) => {
+        const style = getComputedStyle(el)
+        return {
+          text: el.textContent,
+          px: Number.parseFloat(style.fontSize) * z,
+          tag: style.textTransform === 'uppercase' || style.fontFamily.includes('JetBrains'),
+        }
+      })
+    }, scale)
+    expect(sizes.filter((one) => one.tag).length).toBeGreaterThan(0)
+    expect(sizes.filter((one) => one.px < (one.tag ? 11 : 12) - 0.01)).toEqual([])
+  } finally {
+    owner.stop()
+  }
+})
+
+test('long branch labels never overlap a box or each other, and read in full on hover', async ({ page }) => {
+  const owner = agent()
+  try {
+    await page.goto(owner.start('Long labels', LONG))
+    await expect(box(page, 'Fork: Where do the cases run?')).toBeVisible()
+    await settled(page)
+    const rects = (selector: string) =>
+      page.locator(selector).evaluateAll((all) =>
+        all.map((el) => {
+          const r = el.getBoundingClientRect()
+          return { name: el.textContent ?? '', left: r.left, right: r.right, top: r.top, bottom: r.bottom }
+        }),
+      )
+    const labels = await rects('.react-flow__node [title]')
+    const boxes = await rects('.react-flow__node > div')
+    expect(labels).toHaveLength(4)
+    type Rect = (typeof labels)[number]
+    const meet = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+    const overlaps = labels.flatMap((label, i) =>
+      labels
+        .slice(i + 1)
+        .concat(boxes)
+        .filter((other) => meet(label, other)),
+    )
+    expect(overlaps).toEqual([])
+
+    const long = page.locator('.react-flow__node [title]').filter({ hasText: 'On the laptop' })
+    await expect(long).toHaveAttribute('title', /On the laptop, before each release/)
+    await long.hover()
+    await expect
+      .poll(() => long.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1))
+      .toBe(true)
   } finally {
     owner.stop()
   }

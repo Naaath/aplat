@@ -10,32 +10,40 @@ import {
 } from '@xyflow/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { send, useSync } from '../sync/page.ts'
-import { layout, toEdges, toNodes, type AttachmentEdge, type BoxNode, type BranchEdge } from './boxes.ts'
+import { itemsOf, layout, toEdges, toNodes, type AttachmentEdge, type BoxNode, type BranchEdge } from './boxes.ts'
 import styles from './canvas.module.css'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 
-/** Fit view stops where fork text, 14 px at zoom 1, is about 12 px on screen. */
-const FLOOR = 12 / 14
+/** Fit view stops where the smallest text a box writes, 13 px at zoom 1, is 12 px on screen. */
+const FLOOR = 12 / 13
 const PAD = 40
+
+const set = (id: Id, { x, y }: Point): Op => ({
+  type: 'set',
+  path: `${id}.at`,
+  value: { x: Math.round(x), y: Math.round(y) },
+})
 
 const motion = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
 
 function Board() {
   const display = useSync((state) => state.display)
-  const live = useSync((state) => state.live)
+  const rejected = useSync((state) => state.rejected)
   const fresh = useSync((state) => state.fresh)
   const link = useSync((state) => state.link)
   const flow = useReactFlow<BoxNode, BranchEdge | AttachmentEdge>()
   const [nodes, setNodes] = useState<BoxNode[]>([])
   const drawn = useRef(new Map<Id, Point>())
+  const where = useRef(new Map<Id, Point>())
   const wrapper = useRef<HTMLElement>(null)
-  const edges = useMemo(() => toEdges(display, live), [display, live])
+  const edges = useMemo(() => toEdges(display, rejected), [display, rejected])
 
   useEffect(() => {
-    drawn.current = layout(display, drawn.current)
-    const at = drawn.current
-    setNodes((previous) => toNodes(display, { live, fresh, at }, previous))
-  }, [display, live, fresh])
+    const { at, drawn: remembered } = layout(display, drawn.current)
+    drawn.current = remembered
+    where.current = at
+    setNodes((previous) => toNodes(display, { rejected, fresh, at }, previous))
+  }, [display, rejected, fresh])
 
   // The whole subject when it fits at a legible zoom; else its top, from the left, at the floor.
   const fit = () => {
@@ -63,14 +71,21 @@ function Board() {
     requestAnimationFrame(fit)
   })
 
-  // A drag commits once, on release: one request for every box it moved.
+  // A drag commits once, on release, in one request: every box it moved, and every box still unplaced where it is
+  // drawn, since the user arranged the canvas they see. Nothing moves on the next load.
   const dropped: OnNodeDrag<BoxNode> = (_event, _node, moved) => {
-    const ops = moved.flatMap((node): Op[] => {
-      const before = drawn.current.get(node.data.id)
+    const ops = moved.flatMap((node) => {
+      const before = where.current.get(node.data.id)
       const at = { x: Math.round(node.position.x), y: Math.round(node.position.y) }
-      return before?.x === at.x && before.y === at.y ? [] : [{ type: 'set', path: `${node.data.id}.at`, value: at }]
+      return before?.x === at.x && before.y === at.y ? [] : [set(node.data.id, at)]
     })
-    if (ops.length > 0) send(ops)
+    if (ops.length === 0) return
+    const dragged = new Set(moved.map((node) => node.data.id))
+    const unplaced = itemsOf(display).flatMap(([id, item]) => {
+      const at = where.current.get(id)
+      return item.at === null && !dragged.has(id) && at ? [set(id, at)] : []
+    })
+    void send([...ops, ...unplaced])
   }
 
   const empty = link !== 'connecting' && nodes.length === 0
@@ -83,6 +98,7 @@ function Board() {
         edgeTypes={edgeTypes}
         onNodesChange={(changes: NodeChangeset<BoxNode>) => setNodes((all) => changes.applyTo(all))}
         onNodeDragStop={dropped}
+        nodesDraggable={link !== 'stopped'}
         disableKeyboardA11y
         nodesConnectable={false}
         edgesFocusable={false}
