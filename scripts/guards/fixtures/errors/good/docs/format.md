@@ -33,6 +33,7 @@
 | `aplat open <slug>`               | a URL     | 0, 2, 3         |
 | `aplat wait <slug>`               | a done    | 0, 2, 3, 4, 124 |
 | `aplat close <slug>`              | closed    | 0, 2, 3, 4      |
+| `aplat --version`                 | a version | 0               |
 
 ## The server
 

@@ -33,6 +33,7 @@ export const ANSWERS: Record<string, readonly ErrorCode[]> = {
   apply: ['no-such-subject', 'edited', 'locked', 'io', 'invalid', 'conflict', 'forbidden', 'key-reused'],
   report: ['no-such-subject', 'edited', 'not-a-round'],
   schema: [],
+  '--version': [],
   open: ['no-such-subject', 'locked', 'edited'],
   wait: ['no-such-subject', 'edited', 'locked', 'no-owner', 'timeout'],
   close: ['no-such-subject', 'locked', 'no-owner'],

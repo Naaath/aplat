@@ -10,6 +10,7 @@ import process from 'node:process'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import { canonical, sha256 } from './canonical.ts'
+import { COMMANDS, isCommand, VERSION } from './commands.ts'
 import { ERRORS, isErrorCode, malformed, type Refused } from './errors.ts'
 import { tryLock, unlock } from './flock.ts'
 import { SLUG, subjectsRoot } from './location.ts'
@@ -18,17 +19,11 @@ import { deepIssue, Ops, SESSION, Stored, tooDeep } from './schema.ts'
 import { serve } from './server.ts'
 import { answered, exists, files, headOf, invariantBroken, lastDone, load, Owner, PRIVATE } from './store.ts'
 
-const USAGE = `aplat <command> <slug> [options]
-  new <slug> [--title <t>]                           create a subject
-  show <slug>                                        the subject, its version and the last done
-  validate <slug>                                    check the log, the snapshot and the invariants
-  open <slug>                                        start the owner and open the page
-  apply <slug> <ops.json | -> --base <v> [--key <k>] apply operations, from a file or stdin
-  wait <slug> --after <cursor> [--timeout <s>]       wait for the user's next Done
-  report <slug> --round <v> [--markdown]             what the user did in a round
-  close <slug>                                       stop the owner
-  schema                                             the JSON Schema of the operations apply reads
-Options: --session <name> (default: CLAUDE_CODE_SESSION_ID, else "default")`
+const USAGE = [
+  'aplat <command> <slug> [options]',
+  ...Object.entries(COMMANDS).map(([name, [args, what]]) => `  ${`${name} ${args}`.padEnd(51)}${what}`),
+  'Options: --session <name> (default: CLAUDE_CODE_SESSION_ID, else "default")',
+].join('\n')
 
 class Exit extends Error {
   readonly output: unknown
@@ -54,6 +49,7 @@ const OPTIONS = {
   after: { type: 'string' },
   timeout: { type: 'string' },
   markdown: { type: 'boolean' },
+  version: { type: 'boolean' },
 } as const
 
 // A bad flag is a usage error, answered like any other once `run` starts.
@@ -428,7 +424,10 @@ async function close(): Promise<unknown> {
 
 function run(): unknown {
   if (badFlag) return usage(badFlag)
-  switch (command) {
+  // `serve` is the owner `aplat open` starts in the background; nobody types it.
+  const name = values.version ? '--version' : command === 'serve' || isCommand(command) ? command : null
+  if (name === null) return usage(command ? `unknown command ${command}` : 'no command')
+  switch (name) {
     case 'new':
       return create()
     case 'show': {
@@ -468,9 +467,10 @@ function run(): unknown {
       return background()
     case 'schema':
       return z.toJSONSchema(Ops, { io: 'input' })
-    default:
-      return usage(command ? `unknown command ${command}` : 'no command')
+    case '--version':
+      break
   }
+  return { version: VERSION }
 }
 
 // An unexpected error leaves its stack in a crash file next to the subject, and nowhere else (no telemetry).
