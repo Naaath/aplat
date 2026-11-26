@@ -86,7 +86,7 @@ Checked after the last of a request's operations is applied, before anything is 
 2. `no-dangling`: every `to` names an existing fork or outcome, and every `on` an existing item.
 3. `no-cycle`: no path through branches returns to a fork it left.
 4. `world-undecided`: a world fork has `chosen` and `recommended` equal to `null`.
-5. `premortem`: a decided irreversible fork has a non-empty `premortem`; spaces alone are empty.
+5. `premortem`: a decided irreversible fork has a `premortem` that is not blank (whitespace alone is none).
 
 ## The log
 
@@ -158,7 +158,7 @@ Each operation has a footprint: the items whose meaning it depends on, computed 
 | `undo`, `redo`               | the footprint of the operations of the entry they revert, computed after that entry and now, and every item in its patch, checked since that entry               |
 | `done`                       | nothing                                                                                                                                                          |
 
-Before applying a request, the owner looks at the entries written after `base` by any **other** actor (after the reverted entry, for `undo` and `redo`). If one of them changed an item in the request's footprint (any path other than `at` and `size`), the request is refused with `conflict` and `detail: { item, v, actor }`: the item (or `title`, `framing.*`), the entry that changed it and that entry's actor. An actor's own entries never conflict with it, so the page can send gestures one after another without waiting. An undo or a redo of a decision therefore never lands on a branch someone re-pointed since.
+Before applying a request, the owner looks at the entries written after `base` by any **other** actor (after the reverted entry, for `undo` and `redo`). If one of them changed an item in the request's footprint (any path other than `at` and `size`), the request is refused with `conflict` and `detail: { item, v, actor }`: the item (or `title`, `framing.*`), the entry that changed it and that entry's actor. An actor's own entries never conflict with it, so the page sends the user's gestures one at a time, in the order they were made, each with the `base` the user saw when making it, and its own earlier entries never conflict with it. An undo or a redo of a decision therefore never lands on a branch someone re-pointed since.
 
 ## Idempotency
 
@@ -219,7 +219,7 @@ The owner appends one line per request it handles, answered or refused, to `<slu
 What the tokens protect: they keep the agent's tools from acting as the user by mistake, since the CLI only ever sends the agent token. They do not stop a hostile process running as the same OS user, which could read any file and the browser's storage; the agent relays the URL, so it sees the page token. The agent is trusted to cooperate.
 
 - The page reads the token from the fragment, which browsers never send to the server, keeps it in `sessionStorage` (scoped to this origin, port included, so no other local server ever receives it) and sends it as `Authorization: Bearer <pageToken>`; the server events are read with `fetch`, which can send that header. The page token makes the actor `user`; the agent token makes it `agent:<session>`, with the session named in `X-Aplat-Session`. A restarted owner has new tokens and a new port: the user opens the URL `aplat open` prints again.
-- The page sends the user's gestures one at a time, in the order they were made, each after the answer to the one before. When the owner answers 401, or stays out of reach through five retries (about 8 seconds), the page stops for good: it says to run `aplat open` again, lists the gestures the owner never confirmed, and takes no more.
+- The page sends the user's gestures one at a time, in the order they were made, each after the answer to the one before. A gesture the owner leaves unanswered for 10 seconds counts as out of reach and is sent again with the same key. When the owner answers 401, or stays out of reach through five retries, the page stops for good: it says to run `aplat open` again, lists the gestures the owner never confirmed, and takes no more.
 - `GET /` and the page's assets are served to anyone who passes the `Host` check: they hold no subject data. Every other route requires one of the two tokens.
 - `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; a present `Origin` must be `http://` followed by that same `Host`.
 - Request bodies are `application/json`, at most 1 MB. Routes held open (`/events`, `/done`) disable the server's idle timeout.

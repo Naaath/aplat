@@ -63,10 +63,10 @@ test('premortem: refuses deciding an irreversible fork without a premortem', () 
   expect(s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])).toEqual(refused('premortem', 'f1'))
 })
 
-test('premortem: a premortem of only spaces is empty', () => {
+test('premortem: a blank premortem is none', () => {
   const s = session(FILING, [
     { type: 'set', path: path('f1.irreversible'), value: true },
-    { type: 'set', path: path('f1.premortem'), value: '   ' },
+    { type: 'set', path: path('f1.premortem'), value: '  \n ' },
   ])
   expect(s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])).toEqual(refused('premortem', 'f1'))
 })

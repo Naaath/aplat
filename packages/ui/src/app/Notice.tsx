@@ -1,5 +1,5 @@
 // What went wrong, in plain words, with the CLI's hint underneath; the connection when it drops; and the page
-// stopped for good, with what it could not save.
+// stopped for good, with what it could not save, above the canvas so it hides no box.
 import { parseId, type Id, type Op, type Subject } from '@aplat/engine'
 import { dismiss, useSync } from '../sync/page.ts'
 import { field, type Refused } from '../sync/store.ts'
@@ -48,16 +48,20 @@ function gesture(ops: Op[], subject: Subject): string {
   return 'A change to the subject'
 }
 
-/** The page reaches no owner any more: say how to get back, and what was not saved. */
-function Stopped() {
+/**
+ * The page reaches no owner any more: say how to get back, and what was not saved. A reload the owner refused never
+ * learned the slug, so the command then names what it takes.
+ */
+export function Stopped() {
   const unsaved = useSync((state) => state.unsaved)
   const subject = useSync((state) => state.display)
   const slug = useSync((state) => state.slug)
   return (
-    <div className={`${styles.notice} ${styles.stopped}`} role="alert">
+    <div className={styles.stopped} role="alert">
       <p>
-        <strong>aplat stopped or restarted.</strong> Run <code>aplat open {slug}</code> again and open the new URL it
-        prints. This page can no longer change the subject.
+        <strong>aplat stopped or restarted.</strong> Run <code>{slug ? `aplat open ${slug}` : 'aplat open'}</code>
+        {slug ? '' : ' with the name of this subject'} again and open the new URL it prints. This page can no longer
+        change the subject.
       </p>
       {unsaved.length > 0 ? (
         <>
@@ -82,7 +86,6 @@ export function Notice() {
   const waiting = useSync((state) => state.pending.filter((one) => one.v === null).length)
   return (
     <div className={styles.notices}>
-      {link === 'stopped' && <Stopped />}
       {link === 'lost' && (
         <p className={styles.notice} role="status">
           The connection to aplat dropped. Trying again…

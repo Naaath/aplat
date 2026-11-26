@@ -11,6 +11,9 @@ export type ReportAnswer = { ok: true; report: Report } | { ok: false; error: 'n
 /** An entry whose only operation is `done` closes a round. */
 export const closes = (entry: Entry): boolean => entry.ops.length === 1 && entry.ops[0]?.type === 'done'
 
+/** Done has a round to close once anyone wrote since the last `done`, or since the start when there is none. */
+export const canClose = (log: readonly Entry[]): boolean => log.findLastIndex(closes) < log.length - 1
+
 const POSITION = /\.(at|size)$/
 
 /**

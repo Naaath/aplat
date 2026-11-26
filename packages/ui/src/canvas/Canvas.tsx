@@ -1,5 +1,5 @@
-// The canvas: React Flow, controlled from the sync, its arrow keys off so a key press never moves a box.
-import type { Id, Op, Point } from '@aplat/engine'
+// The canvas: React Flow, controlled from the sync, with aplat's keys in place of React Flow's.
+import { parseId, type Id, type Op, type Point } from '@aplat/engine'
 import {
   Background,
   ReactFlow,
@@ -8,11 +8,14 @@ import {
   type NodeChangeset,
   type OnNodeDrag,
 } from '@xyflow/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { send, useSync } from '../sync/page.ts'
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { send, syncState, useSync } from '../sync/page.ts'
 import { itemsOf, layout, toEdges, toNodes, type AttachmentEdge, type BoxNode, type BranchEdge } from './boxes.ts'
 import styles from './canvas.module.css'
+import { Confirm } from './Confirm.tsx'
+import { cancel, decide, useGestures } from './gestures.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
+import { isArrow, step } from './navigate.ts'
 
 /** Fit view stops where the smallest text a box writes, 13 px at zoom 1, is 12 px on screen. */
 const FLOOR = 12 / 13
@@ -31,10 +34,12 @@ function Board() {
   const rejected = useSync((state) => state.rejected)
   const fresh = useSync((state) => state.fresh)
   const link = useSync((state) => state.link)
+  const said = useGestures((state) => state.said)
   const flow = useReactFlow<BoxNode, BranchEdge | AttachmentEdge>()
   const [nodes, setNodes] = useState<BoxNode[]>([])
   const drawn = useRef(new Map<Id, Point>())
   const where = useRef(new Map<Id, Point>())
+  const cameFrom = useRef(new Map<Id, Id>())
   const wrapper = useRef<HTMLElement>(null)
   const edges = useMemo(() => toEdges(display, rejected), [display, rejected])
 
@@ -71,6 +76,63 @@ function Board() {
     requestAnimationFrame(fit)
   })
 
+  const element = (id: Id) => wrapper.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)
+
+  const focusBox = (id: Id) => {
+    const target = element(id)
+    if (!target || !wrapper.current) return
+    target.focus({ preventScroll: true })
+    setNodes((all) => all.map((node) => ({ ...node, selected: node.id === id })))
+    const seen = wrapper.current.getBoundingClientRect()
+    const box = target.getBoundingClientRect()
+    if (box.left < seen.left || box.right > seen.right || box.top < seen.top || box.bottom > seen.bottom) {
+      const node = flow.getNode(id)
+      if (node) {
+        const x = node.position.x + (node.width ?? 0) / 2
+        void flow.setCenter(x, node.position.y + (node.height ?? 0) / 2, { zoom: flow.getZoom(), duration: motion() })
+      }
+    }
+  }
+
+  // A box reached with Tab is selected, as a click selects it: the keys act on it and its Reopen shows.
+  const focused = (event: FocusEvent) => {
+    const target = event.target instanceof Element && event.target.matches('.react-flow__node') ? event.target : null
+    const id = target ? parseId(target.getAttribute('data-id') ?? '') : null
+    if (id) setNodes((all) => all.map((node) => ({ ...node, selected: node.id === id })))
+  }
+
+  const keys = (event: KeyboardEvent) => {
+    if (event.shiftKey && (event.code === 'Digit1' || event.code === 'Digit2')) {
+      event.preventDefault()
+      const chosen = flow.getNodes().filter((node) => node.selected)
+      if (event.code === 'Digit1' || chosen.length === 0) fit()
+      else void flow.fitView({ nodes: chosen, maxZoom: 1.5, padding: 0.3, duration: motion() })
+      return
+    }
+    if (event.key === 'Escape') {
+      const { confirming } = useGestures.getState()
+      if (confirming) {
+        cancel()
+        focusBox(confirming.fork)
+      } else setNodes((all) => all.map((node) => ({ ...node, selected: false })))
+      return
+    }
+    const at =
+      event.target instanceof Element ? event.target.closest('.react-flow__node')?.getAttribute('data-id') : null
+    const id = at ? parseId(at) : null
+    if (!id) return
+    if (event.key === '1' || event.key === '2') {
+      event.preventDefault()
+      decide(id, event.key === '1' ? 0 : 1)
+    } else if (isArrow(event.key)) {
+      event.preventDefault()
+      const next = step(syncState().display, id, event.key, cameFrom.current.get(id))
+      if (!next) return
+      if (next.through) cameFrom.current.set(next.to, next.through)
+      focusBox(next.to)
+    }
+  }
+
   // A drag commits once, on release, in one request: every box it moved, and every box still unplaced where it is
   // drawn, since the user arranged the canvas they see. Nothing moves on the next load.
   const dropped: OnNodeDrag<BoxNode> = (_event, _node, moved) => {
@@ -90,7 +152,7 @@ function Board() {
 
   const empty = link !== 'connecting' && nodes.length === 0
   return (
-    <main ref={wrapper} className={styles.canvas} aria-label="Canvas">
+    <main ref={wrapper} className={styles.canvas} aria-label="Canvas" tabIndex={-1} onKeyDown={keys} onFocus={focused}>
       <ReactFlow<BoxNode, BranchEdge | AttachmentEdge>
         nodes={nodes}
         edges={edges}
@@ -99,6 +161,7 @@ function Board() {
         onNodesChange={(changes: NodeChangeset<BoxNode>) => setNodes((all) => changes.applyTo(all))}
         onNodeDragStop={dropped}
         nodesDraggable={link !== 'stopped'}
+        onPaneClick={() => wrapper.current?.focus({ preventScroll: true })}
         disableKeyboardA11y
         nodesConnectable={false}
         edgesFocusable={false}
@@ -117,6 +180,10 @@ function Board() {
           {display.framing.destination && <p className={styles.destination}>{display.framing.destination}</p>}
         </div>
       )}
+      <Confirm settled={focusBox} />
+      <div className="visually-hidden" role="status" aria-live="polite">
+        {said}
+      </div>
     </main>
   )
 }

@@ -1,4 +1,4 @@
-// The canvas as the user looks at it: legible when framed, and never moved by the agent.
+// The canvas as the user looks at it: legible when framed, driven from the keyboard, and never moved by the agent.
 import { expect, test, type Page } from '@playwright/test'
 import { agent, fork, outcome } from './owner.ts'
 import { box, settled } from './page.ts'
@@ -14,7 +14,7 @@ const SUBJECT = [
   ...Array.from({ length: 8 }, (_, i) => 8 - i).map((n) => ({
     type: 'create',
     id: `f${n}`,
-    item: fork(`Go on past step ${n}?`, n === 8 ? 'o9' : `f${n + 1}`, `o${n}`, n === 1 ? { irreversible: true } : {}),
+    item: fork(`Go on past step ${n}?`, n === 8 ? 'o9' : `f${n + 1}`, `o${n}`, n === 8 ? { irreversible: true } : {}),
   })),
   { type: 'create', id: 'n1', item: { kind: 'note', text: 'Two funders out of five publish an API.', on: 'f1' } },
   { type: 'create', id: 'd1', item: { kind: 'danger', text: 'A filing cannot be recalled.', on: 'f2' } },
@@ -51,6 +51,8 @@ const LONG = [
 
 const zoom = (page: Page) =>
   page.locator('.react-flow__viewport').evaluate((el) => new DOMMatrixReadOnly(getComputedStyle(el).transform).a)
+const focused = (page: Page) =>
+  page.evaluate(() => document.activeElement?.closest('.react-flow__node')?.getAttribute('data-id'))
 
 test('framing a subject too wide to show whole stops where every text is 12 px on screen, tags 11', async ({
   page,
@@ -78,6 +80,15 @@ test('framing a subject too wide to show whole stops where every text is 12 px o
     }, scale)
     expect(sizes.filter((one) => one.tag).length).toBeGreaterThan(0)
     expect(sizes.filter((one) => one.px < (one.tag ? 11 : 12) - 0.01)).toEqual([])
+
+    // Zoomed far out by hand, the fit shortcut comes back to the same floor, not to a view of everything.
+    await page.mouse.move(700, 450)
+    await page.mouse.wheel(0, 4000)
+    await expect.poll(() => zoom(page)).toBeLessThan(0.5)
+    await page.getByRole('main', { name: 'Canvas' }).focus()
+    await page.keyboard.press('Shift+Digit1')
+    await expect.poll(() => zoom(page)).toBeCloseTo(scale, 3)
+    await expect(box(page, 'Fork: Go on past step 1')).toBeInViewport()
   } finally {
     owner.stop()
   }
@@ -120,7 +131,41 @@ test('long branch labels never overlap a box or each other, and read in full on 
   }
 })
 
-test('an agent change arrives without moving the view, the selection or a box', async ({ page }) => {
+test('the arrow keys follow the branches without moving a box, 2 decides, and shift+2 zooms to the selection', async ({
+  page,
+}) => {
+  const owner = agent()
+  try {
+    await page.goto(owner.start('Deep subject', SUBJECT))
+    const first = box(page, 'Fork: Go on past step 1')
+    await first.click()
+    const before = await first.boundingBox()
+    await page.keyboard.press('ArrowRight')
+    expect(await focused(page)).toBe('f2')
+    await page.keyboard.press('ArrowDown')
+    expect(await focused(page)).toBe('o1')
+    await page.keyboard.press('ArrowUp')
+    expect(await focused(page)).toBe('f2')
+    await page.keyboard.press('ArrowLeft')
+    expect(await focused(page)).toBe('f1')
+    expect(await first.boundingBox()).toEqual(before)
+
+    await page.keyboard.press('2')
+    await expect(first).toHaveAccessibleName(/decided: No/)
+    await expect(box(page, 'Fork: Go on past step 2')).toHaveAccessibleName(/rejected/)
+    await expect(page.getByRole('status').filter({ hasText: 'Decided' })).toHaveText(
+      'Decided “Go on past step 1?”: No. 8 outcomes rejected.',
+    )
+
+    await page.keyboard.press('Shift+Digit2')
+    await expect.poll(() => zoom(page)).toBeCloseTo(1.5, 2)
+    await expect(first).toBeInViewport()
+  } finally {
+    owner.stop()
+  }
+})
+
+test('an agent change arrives marked new, without moving the view, the selection or a box', async ({ page }) => {
   const owner = agent()
   try {
     await page.goto(
@@ -130,6 +175,8 @@ test('an agent change arrives without moving the view, the selection or a box', 
         { type: 'create', id: 'f1', item: fork('Does every funder have an API?', 'o1', 'o2') },
       ]),
     )
+    await page.getByRole('button', { name: 'Done · send this round to the agent' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Sent' })).toBeVisible()
     const f1 = box(page, 'Fork: Does every funder have an API?')
     await f1.click()
     const view = await page.locator('.react-flow__viewport').getAttribute('style')
@@ -141,8 +188,9 @@ test('an agent change arrives without moving the view, the selection or a box', 
         { type: 'set', path: 'o2.text', value: 'Manual filing on the portal' },
       ]).code,
     ).toBe(0)
-    await expect(box(page, 'Outcome: Batch filing')).toBeVisible()
-    await expect(box(page, 'Outcome: Manual filing on the portal')).toBeVisible()
+    await expect(box(page, 'Outcome: Batch filing')).toHaveAccessibleName(/new since your last Done/)
+    await expect(box(page, 'Outcome: Manual filing on the portal')).toHaveAccessibleName(/new since your last Done/)
+    await expect(f1).not.toHaveAccessibleName(/new/)
     expect(await page.locator('.react-flow__viewport').getAttribute('style')).toBe(view)
     expect(await Promise.all([f1, box(page, 'Outcome: API filing')].map((one) => one.boundingBox()))).toEqual(where)
     await expect(page.locator('.react-flow__node.selected')).toHaveAttribute('data-id', 'f1')

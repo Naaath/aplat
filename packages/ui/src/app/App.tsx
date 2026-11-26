@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { Canvas } from '../canvas/Canvas.tsx'
 import { useSync } from '../sync/page.ts'
 import styles from './app.module.css'
-import { Notice } from './Notice.tsx'
+import { Notice, Stopped } from './Notice.tsx'
 import { TopBar } from './TopBar.tsx'
 
 export function App() {
@@ -31,8 +31,9 @@ export function App() {
     )
   }
   return (
-    <div className={styles.app}>
+    <div className={`${styles.app} ${link === 'stopped' ? styles.halted : ''}`}>
       <TopBar />
+      {link === 'stopped' && <Stopped />}
       <Canvas />
       <Notice />
     </div>
