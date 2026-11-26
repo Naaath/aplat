@@ -13,9 +13,18 @@
     "react/react-in-jsx-scope": "off",
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
     "import/no-cycle": "error",
-    "typescript/switch-exhaustiveness-check": "error"
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/only-throw-error": "error",
+    "typescript/no-non-null-assertion": "error",
+    "import/no-mutable-exports": "error",
+    "import/no-default-export": "error"
   },
   "overrides": [
+    {
+      "files": ["knip.ts", "playwright.config.ts", "packages/ui/vite.config.ts"],
+      "rules": { "import/no-default-export": "off" }
+    },
     {
       "files": ["packages/engine/**"],
       "rules": {

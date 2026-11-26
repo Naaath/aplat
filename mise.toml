@@ -73,6 +73,11 @@ description = "Warn when the diff against a base (the argument, e.g. origin/main
 dir = "{{config_root}}"
 run = "bun scripts/ci/pr-size.ts"
 
+[tasks."pr-title"]
+description = "Fail unless a PR title (the argument) is type(scope): summary"
+dir = "{{config_root}}"
+run = "bun scripts/ci/pr-title.ts"
+
 [tasks.guards]
 description = "The repository's own rules (scripts/guards): workspace imports, suppressions, docs, CI verdict"
 dir = "{{config_root}}"

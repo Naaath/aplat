@@ -31,11 +31,18 @@ The same problem is solved the same way by collaborative editors (Figma's multip
 
 The details are in [the subject format](../format.md).
 
+Each rule is an established pattern, cited in [the sources](../sources.md#protocol-and-engine):
+
+- The version plus footprint check is optimistic concurrency control with backward validation (Kung and Robinson, 1981). The footprint is the read set, checked against the writes committed since the actor's version. That is why the owner computes it and why an actor's own writes never conflict with it.
+- A log entry's patch holds the before and after image of each path, as a write-ahead log does, so the subject at an older version comes from rewinding the current one.
+- Per-actor undo that leaves other actors' later writes in place is selective undo (Prakash and Knister, 1994).
+- No CRDT. A CRDT always merges, so it has nowhere to put a refusal: measured, Yjs accepted an agent deleting a fork the user had just decided. The decision-context rule needs an authority that can say no.
+
 Two more adversarial reviews ran against prototypes of drafts of this format. The first found 33 failures (undo after redo, cascades past client-chosen checks, a torn log line left in place, a worktree seeing an empty subject, one shared token letting anyone act as the user, log merges in git…). The second found 21 in the revision, including two that made a lock based on a process id unsound: a race between two takers, and a live owner looking dead from another PID namespace. A probe then showed that `bun:sqlite` takes no lock other processes see, while `flock(2)` through `bun:ffi` gave one owner among 20 concurrent takers, refused a taker from another PID namespace, and freed itself when its owner was killed. A third review confirmed those fixes and found the last holes: an agent able to recreate a fork already decided, stale edits of the title, and protection that stopped one level under a decision. It also showed that no credential can separate the user from an agent that relays the user's URL, which is why the threat model above is stated. The rules above and in the format are the ones that removed these failures; the probes of the three reviews become the engine's first tests.
 
 ## Consequences
 
 - Authorship, the report of what the user touched, history and undo are all reads of one log.
 - A crash at any point leaves a state that replays to the same result.
-- Two actors on one machine are covered; editing the same subject from two machines is not. That would need a CRDT (Yjs is the fallback named by the research), at the cost of a binary canonical file.
+- Two actors on one machine are covered; editing the same subject from two machines is not. That would need a CRDT (Yjs is the fallback named by the research), at the cost of a binary canonical file and of the refusals above.
 - The log grows with every committed gesture. Drags commit on release only, so a subject's log stays small (about 900 KB after 2,000 drags in the review's probe). Compaction waits until a real log passes 10 MB.
