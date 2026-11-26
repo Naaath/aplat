@@ -1,0 +1,130 @@
+/* The validated prototype's tokens. React Flow reads [data-theme] too, and its own CSS sits in @layer xyflow,
+   so these unlayered rules win without a specificity fight. */
+:root {
+  --bg: #eef1f4;
+  --canvas: #f7f9fa;
+  --surface: #ffffff;
+  --ink: #16202a;
+  --muted: #586776;
+  --line: #d2dae2;
+  --grid: #dfe5ea;
+  --accent: #1f62d6;
+  --accent-soft: #e3ecfb;
+  --open: #a3640c;
+  --open-soft: #fcefd6;
+  --chosen: #237a48;
+  --chosen-soft: #ddf1e4;
+  --danger: #b5352a;
+  --danger-soft: #fae0dc;
+  --note: #6b5710;
+  --note-soft: #fff3b8;
+  --frame: #6a5acd;
+  --frame-soft: rgba(106, 90, 205, 0.06);
+  --shadow: 0 1px 2px rgba(22, 32, 42, 0.08), 0 3px 10px rgba(22, 32, 42, 0.06);
+  --pop: 0 8px 28px rgba(22, 32, 42, 0.18);
+  --f-ui: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --f-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --t: 120ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0f1419;
+    --canvas: #151b22;
+    --surface: #1c242d;
+    --ink: #e4ebf1;
+    --muted: #93a1af;
+    --line: #2d3946;
+    --grid: #222b35;
+    --accent: #6f9ff0;
+    --accent-soft: #1d2d47;
+    --open: #e2a447;
+    --open-soft: #3a2c15;
+    --chosen: #5ec184;
+    --chosen-soft: #173523;
+    --danger: #e66e60;
+    --danger-soft: #3d201c;
+    --note: #e8d27a;
+    --note-soft: #3a3417;
+    --frame: #a99cf0;
+    --frame-soft: rgba(169, 156, 240, 0.07);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 3px 10px rgba(0, 0, 0, 0.3);
+    --pop: 0 8px 28px rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #0f1419;
+  --canvas: #151b22;
+  --surface: #1c242d;
+  --ink: #e4ebf1;
+  --muted: #93a1af;
+  --line: #2d3946;
+  --grid: #222b35;
+  --accent: #6f9ff0;
+  --accent-soft: #1d2d47;
+  --open: #e2a447;
+  --open-soft: #3a2c15;
+  --chosen: #5ec184;
+  --chosen-soft: #173523;
+  --danger: #e66e60;
+  --danger-soft: #3d201c;
+  --note: #e8d27a;
+  --note-soft: #3a3417;
+  --frame: #a99cf0;
+  --frame-soft: rgba(169, 156, 240, 0.07);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 3px 10px rgba(0, 0, 0, 0.3);
+  --pop: 0 8px 28px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t: 0ms;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--f-ui);
+  font-size: 13px;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Read by screen readers, not drawn. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -5,6 +5,7 @@
     { "path": "packages/engine/tsconfig.test.json" },
     { "path": "packages/cli" },
     { "path": "packages/ui" },
+    { "path": "packages/ui/tsconfig.test.json" },
     { "path": "tsconfig.tooling.json" }
   ]
 }

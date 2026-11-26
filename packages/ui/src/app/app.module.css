@@ -1,0 +1,119 @@
+.app {
+  position: relative;
+  display: grid;
+  grid-template-rows: 48px minmax(0, 1fr);
+  height: 100%;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 0 max(12px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px));
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.top h1 {
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chips {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.chip {
+  padding: 1px 9px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip.open {
+  border-color: var(--open);
+  background: var(--open-soft);
+  color: var(--open);
+}
+.chip.decided {
+  border-color: var(--chosen);
+  background: var(--chosen-soft);
+  color: var(--chosen);
+}
+
+.notices {
+  position: absolute;
+  left: 50%;
+  top: 60px;
+  z-index: 20;
+  display: grid;
+  gap: 8px;
+  width: min(560px, calc(100% - 32px));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.notice {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--pop);
+  font-size: 13px;
+  line-height: 1.45;
+  pointer-events: auto;
+}
+.refused {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+.refused p {
+  margin: 0;
+  grid-column: 1;
+}
+.refused button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: start;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+.hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.locked {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  height: 100%;
+  padding: 16px;
+  text-align: center;
+}
+.locked h1 {
+  margin: 0;
+  font-size: 18px;
+}
+.locked p {
+  max-width: 460px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+@media (max-width: 720px) {
+  .chips {
+    display: none;
+  }
+}
