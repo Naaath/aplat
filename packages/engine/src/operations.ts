@@ -11,7 +11,7 @@ import {
   type Path,
   type Subject,
 } from './model.ts'
-import { clone, read, same, write } from './patch.ts'
+import { read, same, writable, write } from './patch.ts'
 
 /** Each operation and its fields, as the table of docs/format.md lists them [guard: scripts/guards/operations.ts]. */
 export const OPERATIONS = {
@@ -149,7 +149,7 @@ export function applyOps(
   subject: Subject,
   ops: readonly Op[],
 ): { subject: Subject; patch: Change[] } | { reason: OpProblem; op: number } {
-  const draft = draftOf(clone(subject))
+  const draft = draftOf(writable(subject))
   for (const [index, op] of ops.entries()) {
     const reason = apply(draft, op)
     if (reason) return { reason, op: index }

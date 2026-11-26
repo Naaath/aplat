@@ -6,10 +6,9 @@ type Node = Tree[] | { [key: string]: Tree }
 
 const isNode = (tree: Tree | undefined): tree is Node => typeof tree === 'object' && tree !== null
 
-/** A deep copy of the subject (the engine sees no `structuredClone`). */
-export function clone(subject: Subject): Subject {
-  const copy: Subject = JSON.parse(JSON.stringify(subject))
-  return copy
+/** A copy of the subject to `write` into: its own object and item record, every item still shared. */
+export function writable(subject: Subject): Subject {
+  return { ...subject, items: { ...subject.items } }
 }
 
 // `f1.branches.0.to` lives at items.f1.branches.0.to; `f1.$item` is items.f1 itself.
@@ -28,13 +27,24 @@ export function read(subject: Subject, path: Path): Json {
   return tree ?? null
 }
 
-/** Writes a value at a path, in place; `null` on `$item` removes the item. */
+const copyOf = (node: Node): Node => (Array.isArray(node) ? [...node] : { ...node })
+
+/**
+ * Writes a value at a path into a `writable` subject; `null` on `$item` removes the item. Each node on the way below
+ * the item record is copied before it changes, so nothing another subject shares is touched.
+ */
 export function write(subject: Subject, path: Path, value: Json): void {
   const all = keys(path)
   const last = all.pop() ?? ''
-  let tree: Tree | undefined = subject
-  for (const key of all) tree = isNode(tree) ? child(tree, key) : undefined
-  if (!isNode(tree)) return
+  let tree: Node = subject
+  for (const key of all) {
+    const inner = child(tree, key)
+    if (!isNode(inner)) return
+    const own: Node = tree === subject && key === 'items' ? inner : copyOf(inner)
+    if (Array.isArray(tree)) tree[Number(key)] = own
+    else tree[key] = own
+    tree = own
+  }
   const copy: Tree = JSON.parse(JSON.stringify(value))
   if (Array.isArray(tree)) tree[Number(last)] = copy
   else if (value === null && path.endsWith('.$item')) delete tree[last]
@@ -55,7 +65,7 @@ export function same(a: Json, b: Json): boolean {
 }
 
 export function applyPatch(subject: Subject, patch: readonly Change[]): Subject {
-  const next = clone(subject)
+  const next = writable(subject)
   for (const change of patch) write(next, change.path, change.to)
   return next
 }
