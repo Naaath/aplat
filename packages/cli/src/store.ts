@@ -321,27 +321,40 @@ export class Owner {
     }
   }
 
-  /** Step 7: the snapshot, through a temporary file renamed over the old one. */
-  save(): void {
+  /**
+   * Step 7: the snapshot, through a temporary file renamed over the old one. It may lag and never decides anything:
+   * a failure fails no request, so it is said on stderr and returned, and the next save catches the snapshot up.
+   */
+  save(): string | null {
     reached('before-snapshot')
     const temporary = `${files(this.dir).snapshot}.${process.pid}.tmp`
-    const fd = openSync(temporary, 'w', PRIVATE)
     try {
-      writeSync(fd, `${JSON.stringify(this.current, null, 2)}\n`)
-      fsyncSync(fd)
-    } finally {
-      closeSync(fd)
+      const fd = openSync(temporary, 'w', PRIVATE)
+      try {
+        writeSync(fd, `${JSON.stringify(this.current, null, 2)}\n`)
+        fsyncSync(fd)
+      } finally {
+        closeSync(fd)
+      }
+      reached('mid-snapshot')
+      renameSync(temporary, files(this.dir).snapshot)
+      return null
+    } catch (error) {
+      const failure = `${files(this.dir).snapshot} was not written (${messageOf(error)}); the log holds every entry, and the next save writes it`
+      process.stderr.write(`aplat: ${failure}\n`)
+      return failure
     }
-    reached('mid-snapshot')
-    renameSync(temporary, files(this.dir).snapshot)
   }
 
-  /** Writes the snapshot and releases the lock. */
-  close(): void {
-    if (this.lock === null) return
-    this.save()
+  /** Writes the snapshot, then releases the lock and removes what told others a server runs, whatever the save did. */
+  close(): string | null {
+    if (this.lock === null) return null
+    const failure = this.save()
     unlock(this.lock)
     this.lock = null
+    rmSync(files(this.dir).server, { force: true })
+    rmSync(files(this.dir).opener, { force: true })
+    return failure
   }
 }
 

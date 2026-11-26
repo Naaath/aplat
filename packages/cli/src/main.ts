@@ -141,7 +141,7 @@ const Probed = z.strictObject({
 })
 const Entry = Stored.extend({ replayed: z.literal(true).optional(), warnings: z.array(z.json()) })
 const Done = z.strictObject({ done: z.number().int().positive() })
-const Closed = z.strictObject({ closed: z.literal(true) })
+const Closed = z.strictObject({ closed: z.literal(true), snapshot: z.string().optional() })
 
 /** An answer as it came back, `null` when the connection failed, `timeout` when `signal` ran out. */
 type Sent = { status: number; json: unknown; text: string } | null | 'timeout'
@@ -276,8 +276,23 @@ function apply(): Promise<unknown> {
       const answer = owner.handle(actor, request)
       return answer.ok ? answered(answer) : refuse(answer.refused)
     },
-    async (server) => answerOf(await send(server, '/ops', { body: request }), Entry),
+    async (server) => committed(dir, server, answerOf(await send(server, '/ops', { body: request }), Entry)),
   )
+}
+
+/**
+ * The entry a server answered, once the log holds it: a program that took a dead owner's port could answer the probe
+ * and echo an entry it never wrote.
+ */
+function committed(dir: string, server: Running, answer: unknown): unknown {
+  const entry = Entry.safeParse(answer)
+  if (!entry.success || loaded(dir).log[entry.data.v - 1]?.key === entry.data.key) return answer
+  const { v, key } = entry.data
+  return refuse({
+    error: 'internal',
+    detail: { port: server.port, v, key },
+    hint: `The program on port ${server.port} answered entry ${v}, which ${files(dir).log} lacks: it is not the owner of ${slug}, and nothing was applied. Stop it, then apply again.`,
+  })
 }
 
 function create(): Promise<unknown> {
@@ -374,7 +389,6 @@ function background(): unknown {
   if (!started.ok) return refuse(started.refused)
   const tokens = { page: randomBytes(32).toString('hex'), agent: randomBytes(32).toString('hex') }
   const listening = serve({
-    dir,
     slug,
     owner: started.owner,
     tokens,

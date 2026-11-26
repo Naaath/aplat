@@ -10,7 +10,7 @@ const found = (prefix: RegExp) =>
     .map(({ line, message }) => `${line ?? ''} ${message}`)
 
 test('flags every row of the error table that differs from the CLI, with its fix', () => {
-  expect(found(/^(?!aplat |the statuses)/)).toEqual([
+  expect(found(/^(?!aplat |the statuses|packages\/)/)).toEqual([
     '9 conflict exits 3 in docs/format.md, 2 in the CLI',
     '16 stale is in docs/format.md, not in the CLI',
     ' edited is in the CLI, not in docs/format.md',
@@ -44,4 +44,15 @@ test('flags the statuses of "The server" when they differ from STATUSES, with it
   expect(found(/^the statuses/)).toEqual([
     '34 the statuses of "The server" are 400 invalid, 401 forbidden, 403 forbidden, 404 usage, 409 *, 500 internal, 503 no-owner; STATUSES gives 400 invalid, 401 forbidden, 403 forbidden, 404 usage, 409 *, 413 invalid, 500 internal, 503 no-owner',
   ])
+})
+
+test('flags every HTTP status the server writes as a number instead of through STATUSES, with its fix', () => {
+  const literal = check(fixture('bad')).filter(({ file }) => file.endsWith('server.ts'))
+  expect(literal.map(({ line, message }) => `${line} ${message}`)).toEqual([
+    '2 packages/cli/src/server.ts writes the HTTP status 200 as a number',
+    '4 packages/cli/src/server.ts writes the HTTP status 418 as a number',
+  ])
+  expect(literal[0]?.fix).toBe(
+    'give the status a kind in STATUSES of packages/cli/src/errors.ts, with its error, and pass the kind to json',
+  )
 })
