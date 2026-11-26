@@ -13,6 +13,15 @@ export function App() {
   useEffect(() => {
     document.title = title ? `${title} · Aplat` : 'Aplat'
   }, [title])
+  // Leaving the page while a gesture is unsent loses it: the browser asks first.
+  const unsent = useSync((state) => state.unsaved.length > 0 || state.pending.some((one) => one.v === null))
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsent) event.preventDefault()
+    }
+    addEventListener('beforeunload', warn)
+    return () => removeEventListener('beforeunload', warn)
+  }, [unsent])
   if (link === 'refused') {
     return (
       <main className={styles.locked} aria-label="Canvas">
