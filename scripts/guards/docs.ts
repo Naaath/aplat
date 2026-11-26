@@ -33,6 +33,14 @@ function anchorsOf(prose: string): Set<string> {
   return ids
 }
 
+const decoded = (decode: (text: string) => string, text: string) => {
+  try {
+    return decode(text)
+  } catch {
+    return undefined
+  }
+}
+
 export function check(root: string): Violation[] {
   const files = new Set(listFiles(root))
   const folders = new Set(
@@ -102,19 +110,19 @@ export function check(root: string): Violation[] {
     prose.split('\n').forEach((line, index) => {
       for (const [, target = ''] of line.matchAll(/\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g)) {
         const [link = '', anchor] = target.split('#')
-        const path = decodeURI(link)
+        const path = decoded(decodeURI, link)
+        const heading = anchor === undefined ? undefined : decoded(decodeURIComponent, anchor)
+        if (path === undefined || (anchor !== undefined && heading === undefined)) {
+          violation(index + 1, `malformed link ${target}`, 'escape a literal % as %25, or fix the link')
+          continue
+        }
         if (/^[a-z]+:/.test(path) || path.startsWith('/') || TEMPLATE.test(path)) continue
         if (path && !exists(path, [dirname(doc)])) {
           violation(index + 1, `dead link ${target}`, 'fix the link, or the doc')
           continue
         }
         const linked = path ? normalize(join(dirname(doc), path)) : doc
-        if (
-          anchor &&
-          linked.endsWith('.md') &&
-          files.has(linked) &&
-          !anchorsIn(linked).has(decodeURIComponent(anchor))
-        ) {
+        if (heading && linked.endsWith('.md') && files.has(linked) && !anchorsIn(linked).has(heading)) {
           violation(index + 1, `dead anchor ${target}`, `link to a heading of ${linked}, or restore the heading`)
         }
       }
