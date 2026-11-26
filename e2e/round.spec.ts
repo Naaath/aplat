@@ -58,18 +58,17 @@ test('the user decides, sees what falls grey, reopens, decides again and hands t
       `Decided “${F1}”: No. 2 outcomes rejected.`,
     )
 
-    // What falls recedes by shape and fill, and its text stays readable.
+    // What falls recedes by shape and fill, and its text stays readable. Polled: the fill eases over 120 ms.
     const api = box(page, 'Outcome: API filing')
     await expect(api).toHaveAccessibleName(/rejected/)
-    const rejected = await look(page, api)
-    expect(rejected).toMatchObject({ fill: 'rgba(0, 0, 0, 0)', border: 'dashed' })
-    expect(rejected.contrast).toBeGreaterThanOrEqual(4.5)
-    expect(await look(page, box(page, 'Outcome: Manual filing'))).toMatchObject({ border: 'solid' })
+    await expect.poll(() => look(page, api)).toMatchObject({ fill: 'rgba(0, 0, 0, 0)', border: 'dashed' })
+    expect((await look(page, api)).contrast).toBeGreaterThanOrEqual(4.5)
+    await expect.poll(() => look(page, box(page, 'Outcome: Manual filing'))).toMatchObject({ border: 'solid' })
 
     await box(page, `Fork: ${F1}`).hover()
     await page.getByRole('button', { name: `Reopen “${F1}”` }).click()
     await expect(api).not.toHaveAccessibleName(/rejected/)
-    expect(await look(page, api)).toMatchObject({ border: 'solid' })
+    await expect.poll(() => look(page, api)).toMatchObject({ border: 'solid' })
 
     await decideOn(page, 'Yes', F1).click()
     await confirm.getByRole('button', { name: 'Decide “Yes”' }).click()
