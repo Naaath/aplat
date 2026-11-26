@@ -1,0 +1,55 @@
+// The user's decisions as the canvas takes them: an irreversible fork asks a second gesture that quotes its
+// pre-mortem, and each decision is announced with what it rejected.
+import type { BranchIndex, Id, Subject } from '@aplat/engine'
+import { create } from 'zustand'
+import { send, syncState } from '../sync/page.ts'
+
+type Gestures = {
+  /** The irreversible decision waiting for its second gesture. */
+  confirming: { fork: Id; branch: BranchIndex } | null
+  /** The last announcement, read out by the canvas's live region. */
+  said: string
+}
+
+export const useGestures = create<Gestures>(() => ({ confirming: null, said: '' }))
+
+const outcomes = (subject: Subject, ids: Iterable<Id>) =>
+  [...ids].filter((id) => subject.items[id]?.kind === 'outcome').length
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
+/** Decides a fork; on an irreversible one, the first call asks and the second, with `confirmed`, decides. */
+export function decide(id: Id, branch: BranchIndex, confirmed = false): void {
+  const { display, live: before } = syncState()
+  const fork = display.items[id]
+  if (fork?.kind !== 'fork' || fork.decidedBy === 'world' || fork.chosen === branch) return
+  if (fork.irreversible && !confirmed) {
+    useGestures.setState({ confirming: { fork: id, branch } })
+    return
+  }
+  useGestures.setState({ confirming: null })
+  void send([{ type: 'decide', fork: id, branch }])
+  const after = syncState().live
+  const fell = outcomes(
+    display,
+    [...before].filter((one) => !after.has(one)),
+  )
+  useGestures.setState({
+    said: `Decided “${fork.text}”: ${fork.branches[branch].label}. ${plural(fell, 'outcome')} rejected.`,
+  })
+}
+
+export function reopen(id: Id): void {
+  const { display, live: before } = syncState()
+  const fork = display.items[id]
+  if (fork?.kind !== 'fork' || fork.chosen === null) return
+  void send([{ type: 'reopen', fork: id }])
+  const after = syncState()
+  const back = outcomes(
+    after.display,
+    [...after.live].filter((one) => !before.has(one)),
+  )
+  useGestures.setState({ said: `Reopened “${fork.text}”. ${plural(back, 'outcome')} back in play.` })
+}
+
+export const cancel = () => useGestures.setState({ confirming: null })

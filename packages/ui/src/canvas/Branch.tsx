@@ -1,25 +1,51 @@
-// A branch: its wire from the fork to the box it leads to, and its label, which the fork draws at its port.
+// A branch: its wire from the fork to the box it leads to, and its label, which the fork draws at its port and
+// which decides the branch.
+import type { BranchIndex, Id } from '@aplat/engine'
 import { BaseEdge, getBezierPath, type EdgeProps } from '@xyflow/react'
+import { useSync } from '../sync/page.ts'
 import type { BranchEdge, BranchState } from './boxes.ts'
 import styles from './branch.module.css'
+import { decide } from './gestures.ts'
 
-type Pill = { label: string; state: BranchState; dim: boolean }
+type Pill = { fork: Id; branch: BranchIndex; label: string; question: string; state: BranchState; dim: boolean }
 
 const ADVICE: Record<BranchState, string> = {
   chosen: 'decided',
   rejected: 'rejected by the decision',
   recommended: 'recommended by the agent',
-  open: 'open',
+  open: '',
   world: 'the world decides: both branches stay in play',
 }
 
-/** A branch's label: both weigh the same; only the recommendation's dashed outline sets one apart. */
-export function BranchLabel({ label, state, dim }: Pill) {
+/** A branch's label: a button that decides the branch, or a plain label where the world decides. */
+export function BranchLabel({ fork, branch, label, question, state, dim }: Pill) {
+  const stopped = useSync((sync) => sync.link === 'stopped')
   const className = [styles.pill, styles[state], dim ? styles.dim : ''].join(' ')
+  const text = state === 'chosen' ? `✓ ${label}` : label
+  const advice = ADVICE[state]
+  if (state === 'world') {
+    return (
+      <span className={className} title={`“${label}”: ${advice}`}>
+        {text}
+      </span>
+    )
+  }
   return (
-    <span className={className} title={`“${label}”: ${ADVICE[state]}`}>
-      {state === 'chosen' ? `✓ ${label}` : label}
-    </span>
+    <button
+      type="button"
+      className={`${className} nodrag nopan`}
+      aria-pressed={state === 'chosen'}
+      aria-label={
+        state === 'chosen'
+          ? `“${label}”, decided, on “${question}”`
+          : `Decide “${label}” on “${question}”${advice ? `, ${advice}` : ''}`
+      }
+      title={label}
+      disabled={stopped}
+      onClick={() => decide(fork, branch)}
+    >
+      {text}
+    </button>
   )
 }
 

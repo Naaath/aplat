@@ -233,6 +233,31 @@
   z-index: 10 !important;
 }
 
+/* Reopen is named, never a second click on the chosen branch; it shows where the user looks at the fork. */
+.reopen {
+  position: absolute;
+  right: 8px;
+  top: calc(100% - 10px);
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity var(--t);
+}
+.fork:hover .reopen,
+.fork:focus-within .reopen,
+.selected .reopen {
+  opacity: 1;
+}
+.reopen:hover {
+  border-color: var(--accent);
+}
+
 /* Handles anchor the wires; nothing is connected by hand yet. */
 .box :global(.react-flow__handle),
 .frame :global(.react-flow__handle) {

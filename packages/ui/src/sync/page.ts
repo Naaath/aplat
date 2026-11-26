@@ -11,3 +11,6 @@ export const { start, send, dismiss } = sync
 export function useSync<T>(select: (state: SyncState) => T): T {
   return useStore(sync.store, select)
 }
+
+/** The state as it is now, for event handlers. */
+export const syncState = () => sync.store.getState()

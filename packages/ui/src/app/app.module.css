@@ -46,6 +46,46 @@
   color: var(--chosen);
 }
 
+.status {
+  color: var(--chosen);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* An empty live region stays in the page, unseen, so screen readers hear what it says next. */
+.status:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* Done is always in view, and says what it does: it hands the round to the agent. */
+.done {
+  flex: none;
+  padding: 6px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 7px;
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.done span {
+  font-weight: 400;
+}
+.done:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.done:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.done:focus-visible {
+  outline-offset: 2px;
+}
+
 .notices {
   position: absolute;
   left: 50%;
@@ -129,4 +169,16 @@
   margin: 0;
   color: var(--muted);
   font-size: 14px;
+}
+
+/* On a narrow window Done shows its first word; its name still says it sends the round to the agent. */
+@media (max-width: 720px) {
+  .done span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }

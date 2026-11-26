@@ -2,6 +2,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { PORTS, branchState, type BoxNode } from './boxes.ts'
 import styles from './boxes.module.css'
 import { BranchLabel } from './Branch.tsx'
+import { reopen } from './gestures.ts'
 import { useBox } from './useBox.ts'
 
 /**
@@ -41,11 +42,28 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
               isConnectable={false}
             />
             <div className={`${styles.port} ${branch.to === null ? styles.stub : ''}`} style={{ top: PORTS[b] }}>
-              <BranchLabel label={branch.label} state={branchState(fork, b)} dim={rejected} />
+              <BranchLabel
+                fork={data.id}
+                branch={b}
+                label={branch.label}
+                question={fork.text}
+                state={branchState(fork, b)}
+                dim={rejected}
+              />
             </div>
           </div>
         )
       })}
+      {fork.chosen !== null && (
+        <button
+          type="button"
+          className={`${styles.reopen} nodrag`}
+          aria-label={`Reopen “${fork.text}”`}
+          onClick={() => reopen(data.id)}
+        >
+          Reopen
+        </button>
+      )}
     </div>
   )
 }
