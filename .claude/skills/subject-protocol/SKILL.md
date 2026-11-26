@@ -5,7 +5,7 @@ description: Model-check aplat's subject protocol with TLA+ and TLC (formal/, `m
 
 # Subject protocol
 
-Three TLA+ models check, over every order of steps within small bounds, that the protocol in `docs/format.md` keeps its promises. TLC explores every reachable state of each model. A pass covers the model under its bounds, not the engine. The engine implements the conflicts and the decision context, and its tests replay each variant's path of `formal/Conflicts.tla`; the commit protocol and undo and redo have no code yet.
+Three TLA+ models check, over every order of steps within small bounds, that the protocol in `docs/format.md` keeps its promises. TLC explores every reachable state of each model. A pass covers the model under its bounds, not the engine. The engine implements the conflicts and the decision context, and its tests replay each variant's path of `formal/Conflicts.tla`. The CLI implements the commit protocol and start, and its tests replay each variant of `formal/CommitProtocol.tla` as a crash of the real command (`APLAT_FAILPOINT`). Undo and redo have no code yet.
 
 ## Run
 
@@ -71,7 +71,6 @@ The undo's conflict check is modeled twice: `Conflicts` in `formal/UndoRedo.tla`
 
 - A crash is the owner process dying. The bytes it wrote stay. Step 5 counts as one atomic append and flush, so a power loss adds nothing.
 - Cutting the log back after a failed write never fails itself. The spec does not say what happens if it does.
-- A snapshot whose version is past the log's last entry counts as `edited`. The spec does not cover that case.
 - An agent may set a position, as the "explicit tidy" of "The snapshot". The decision-context rule covers every path of a decided fork, positions included.
 - An undo or a redo by an agent is subject to the decision-context rule.
 - A `set` to the value a path already holds, a `delete` of a missing item, and a request on a missing item are refused, as the format now says (`unchanged`, `no-such-item`).
@@ -82,9 +81,9 @@ The undo's conflict check is modeled twice: `Conflicts` in `formal/UndoRedo.tla`
 
 Sync commit: the last commit that touched `formal/`. The models describe `docs/format.md` and `docs/adr/0001-one-owner-and-a-log.md` at that commit.
 
-| Model                       | Sections of `docs/format.md`                                                                                                                 | Engine files                                                                                       |
+| Model                       | Sections of `docs/format.md`                                                                                                                 | Code                                                                                               |
 | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `formal/CommitProtocol.tla` | Commit protocol (steps and "On start"), The log, Idempotency; ADR 0001 Decision                                                              | none yet                                                                                           |
+| `formal/CommitProtocol.tla` | Commit protocol (steps and "On start"), The log, Idempotency; ADR 0001 Decision                                                              | `packages/cli/src/store.ts`, `flock.ts`; tests `crash.test.ts`, `owner.test.ts`                    |
 | `formal/UndoRedo.tla`       | Undo and redo, The log, Requests and operations (`undo`, `redo`, decision context), Conflicts (`undo`, `redo` row), Invariants (`premortem`) | none yet                                                                                           |
 | `formal/Conflicts.tla`      | Conflicts, Requests and operations (operations, decision context), Undo and redo (the undo of a decision), The log (`base`, `patch`)         | `packages/engine/src/conflicts.ts`, `evaluate.ts`; tests `conflicts.test.ts`, `properties.test.ts` |
 
@@ -94,7 +93,7 @@ To see whether a change touches verified ground, diff from the sync commit:
 git diff "$(git log -1 --format=%H -- formal/)" -- docs/format.md docs/adr/0001-one-owner-and-a-log.md
 ```
 
-When engine code implements one of these sections, add its files to the table. Replay each variant's path against that code as a test, one step per request or crash. If the code does not show the bug the model shows, suspect the model until a test proves otherwise.
+When code implements one of these sections, add its files to the table. Replay each variant's path against that code as a test, one step per request or crash. If the code does not show the bug the model shows, suspect the model until a test proves otherwise.
 
 ## When a check gives an unexpected result
 

@@ -3,7 +3,17 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
+  "bin": {
+    "aplat": "./src/main.ts"
+  },
   "exports": {
     ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@aplat/engine": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "fast-check": "^4.10.3"
   }
 }

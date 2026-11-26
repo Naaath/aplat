@@ -17,6 +17,8 @@ A subject's files are working state. What a subject decided is kept by exporting
   subject.json   the snapshot: the subject after entry `version`
   lock           held with flock(2) by the owning process for its whole life
   server.json    the running server: { pid, port, pageToken, agentToken }, mode 0600
+  requests.jsonl one line per request the owner handled, answered or refused; written, never read
+  crash-<time>.txt  the stack of an unexpected error, which the CLI's `internal` answer names
 ```
 
 ## The snapshot
@@ -67,7 +69,7 @@ The engine implements this section: the types are in `packages/engine/src/model.
 - An item id is lowercase letters followed by digits (`f1`, `o3`, `fr12`), so it never reads as `title` or `framing`, nor holds a dot.
 - A fork has two branches. `to` is a fork, an outcome or `null` (an empty port). `decidedBy` is `user` (drawn as a square) or `world` (a circle). `chosen` and `recommended` are a branch index or `null`. A note or a danger is `on` an item, or on `null`.
 - Positions (`at`, `size`) are data: only the user's gestures or an explicit tidy change them. They carry no meaning, so they never cause a conflict.
-- `at` and `size` may be `null`: the agent creates boxes without placing them. The page draws an unplaced box where the engine's `place` puts it, and writes nothing. The target of a branch goes 290 to the right of its fork, level with it for branch 0 and 76 lower for branch 1; a note or a danger goes 20 to the right of and 76 below its item; a box nothing hangs from goes at x 0, 76 below the lowest box. A box less than 200 across and 76 up or down from that spot, frames aside, pushes it down by 76 until it is free.
+- `at` and `size` may be `null`: the agent creates boxes without placing them, and may leave both out of a `create`, which reads them as `null`. The page draws an unplaced box where the engine's `place` puts it, and writes nothing. The target of a branch goes 290 to the right of its fork, level with it for branch 0 and 76 lower for branch 1; a note or a danger goes 20 to the right of and 76 below its item; a box nothing hangs from goes at x 0, 76 below the lowest box. A box less than 200 across and 76 up or down from that spot, frames aside, pushes it down by 76 until it is free.
 
 ### Paths
 
@@ -130,7 +132,7 @@ A request is `{ key, base, head, ops }`, applied entirely or not at all. `base` 
 
 The engine implements every operation but `undo` and `redo` (#15), in `packages/engine/src/operations.ts`; this table lists the fields of each [guard: scripts/guards/operations.ts].
 
-The operations of a request apply in order, each on the subject the previous ones left, so a request may create an item and then set its text. The invariants are judged once, after the last one. A request is refused with `invalid` and a `reason`: `base-ahead`; `unchanged` when its operations leave the subject as it was, even if each one changes something (a request that is only one `done` aside); one of `no-such-item`, `id-taken`, `created-decided`, `not-a-fork`, `not-settable`, `wrong-value`, with the index `op` of the operation; or an invariant's name.
+The operations of a request apply in order, each on the subject the previous ones left, so a request may create an item and then set its text. The invariants are judged once, after the last one. A request is refused with `invalid` and a `reason`: `malformed` when its shape is wrong, with the `issues` found (`at`, where in the request, and `problem`); `base-ahead` or `head-ahead`; `unchanged` when its operations leave the subject as it was, even if each one changes something (a request that is only one `done` aside); one of `no-such-item`, `id-taken`, `created-decided`, `not-a-fork`, `not-settable`, `wrong-value`, with the index `op` of the operation; or an invariant's name.
 
 An `undo` or a `redo` is alone in its request; one whose `v` is not on the right stack is refused with `not-on-stack`. `decide`, `reopen` and `done` from an agent are refused with `forbidden`.
 
@@ -159,7 +161,7 @@ Before applying a request, the owner looks at the entries written after `base` b
 
 ## Idempotency
 
-- The key is chosen by the client. The CLI's default key is the SHA-256 of the slug, the session and the canonical `{ base, head, ops }`. A retry after a lost answer has the same `head`, so it is one request; the same change sent again after the agent committed anything has a new `head`, so it is a new one.
+- The key is chosen by the client. The CLI's default key is the SHA-256 of the slug, the session and the canonical `{ base, head, ops }`, and the CLI's `head` is the `v` of the session's latest entry up to `base`: what it had seen of its own work when it read version `base`. A retry after a lost answer has the same `base`, so the same `head`, and is one request; the same change sent again from a later `base`, after the agent committed anything, has a new `head`, so it is a new one.
 - A key already in the log with the same `hash` returns the stored entry, marked `replayed: true`, without appending.
 - A key already in the log with a different `hash` is refused with `key-reused`.
 - A refused request stores nothing, so the same key can be retried once the cause is fixed.
@@ -183,6 +185,8 @@ Each actor has an undo stack of entries and a redo stack of undo entries, derive
 
 ## Commit protocol
 
+The CLI implements this section, "The log" and "Idempotency" in `packages/cli/src/store.ts`. Its tests kill the real command between the steps, one crash per broken variant of `formal/CommitProtocol.tla` (`crash.test.ts`), and drive the owner against a model of these promises (`owner.test.ts`).
+
 The owner (the server, or `aplat apply` when no server runs) handles one request at a time:
 
 1. Authenticate; parse and validate the request.
@@ -195,10 +199,14 @@ The owner (the server, or `aplat apply` when no server runs) handles one request
 
 On start the owner:
 
-1. Opens `lock` and takes `flock(LOCK_EX | LOCK_NB)` on it. The kernel holds this lock for the life of the process and releases it however the process ends, in any PID namespace; there is nothing to clean up. If the lock is held, an owner already runs: the CLI talks to it through `<slug>/server.json`; when there is no server (another `aplat apply` holds it for one call), the CLI retries for two seconds, then answers `locked`.
+1. Opens `lock` and takes `flock(LOCK_EX | LOCK_NB)` on it. The kernel holds this lock for the life of the process and releases it however the process ends, in any PID namespace; there is nothing to clean up. If the lock is held, an owner already runs: the CLI talks to it through `<slug>/server.json`; when there is no server (another `aplat apply` holds it for one call), the CLI retries for two seconds (`APLAT_LOCK_WAIT_MS` changes the wait), then answers `locked`.
 2. Cuts `<slug>/log.jsonl` after its last newline: a partial last line is a write that crashed before step 5 finished, so it was never answered.
-3. Reads `<slug>/subject.json`. If it is missing or not valid JSON, it is rebuilt from the log. If it is valid but replaying the log up to its `version` gives something else, it was edited outside aplat: the owner refuses to start with `edited` and prints the paths that differ.
+3. Reads `<slug>/subject.json`. If it is missing or not valid JSON, it is rebuilt from the log. If it is valid but its `version` is past the log's last entry, or replaying the log up to its `version` gives something else, it was edited outside aplat: the owner refuses to start with `edited` and prints the paths that differ.
 4. Replays the entries after the snapshot's `version`.
+
+A complete log line that is not the entry its position numbers was edited outside aplat too: the owner refuses to start with `edited` and the line.
+
+The owner appends one line per request it handles, answered or refused, to `<slug>/requests.jsonl`: `{ at, actor, key, base, ops, v, replayed, ms }` for an entry, `error` in place of `v` and `replayed` for a refusal, `ops` holding the operations' types. It never reads the file back: the file says after the fact why a request was refused. An unexpected error writes its stack to `<slug>/crash-<time>.txt` (to the system's temporary folder outside any subject), and the CLI answers `internal` with the file in `detail`. Nothing leaves the machine.
 
 ## The server
 
@@ -221,17 +229,40 @@ What the tokens protect: they keep the agent's tools from acting as the user by 
 
 ## The CLI
 
-Every command but `report --markdown` prints one JSON object on stdout and nothing else. That output is a public interface: it changes only with a test that shows the new form. The agent names its session with `--session <name>` or `APLAT_SESSION`; the skill sets it to the Claude Code session id, and without one the session is `default`.
+`packages/cli/src/main.ts` implements this section; `packages/cli/src/cli.test.ts` runs it as an agent does.
 
-| Command                                                | Prints                                                                                        | Exit         |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------------------- | ------------ |
-| `aplat new <slug> [--title <t>]`                       | `{ slug, path, version }`; the title is the log's first entry                                 | 0, 2         |
-| `aplat show <slug>`                                    | `{ version, subject }`, through the owner if one runs                                         | 0, 3         |
-| `aplat validate <slug>`                                | `{ version }` once the log replays to the snapshot and every invariant holds                  | 0, 2, 3      |
-| `aplat open <slug>`                                    | `{ url, port }`, starting the owner in the background, or pointing at the one already running | 0, 2, 3      |
-| `aplat apply <slug> <ops.json> --base <v> [--key <k>]` | the entry; `<ops.json>` is a JSON array of operations                                         | 0, 2, 3, 4   |
-| `aplat wait <slug> --after <cursor> [--timeout <s>]`   | `{ done }`                                                                                    | 0, 3, 4, 124 |
-| `aplat report <slug> --round <v> [--markdown]`         | the report, or its Markdown with `--markdown`                                                 | 0, 2, 3      |
-| `aplat close <slug>`                                   | `{ closed: true }`                                                                            | 0, 3, 4      |
+Every command but `report --markdown` prints one JSON object on stdout and nothing else. That output is a public interface: it changes only with a test that shows the new form. The agent's session is `--session <name>`, else `CLAUDE_CODE_SESSION_ID`, which Claude Code sets in every Bash command it runs (an `export` does not survive from one Bash call to the next), else `default`.
 
-Exit codes: 0 success; 1 usage error; 2 refused, with `{ error, detail }` where `error` is one of `conflict`, `key-reused`, `invalid`, `forbidden`, `not-on-stack`, `nothing-to-undo`, `cannot-undo`, `not-a-round`, `exists`, `locked`, `edited`, `io`; 3 no such subject; 4 no owner answers (none started, or it stopped); 124 `wait` timed out.
+| Command                                                     | Prints                                                                                                                                                            | Exit         |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| `aplat new <slug> [--title <t>]`                            | `{ slug, path, version }`; the title is the log's first entry                                                                                                     | 0, 2         |
+| `aplat show <slug>`                                         | `{ version, subject, lastDone }`, read from the files; `lastDone` is the `v` of the last `done`, 0 if none                                                        | 0, 2, 3      |
+| `aplat validate <slug>`                                     | `{ version }` once the log replays to the snapshot and every invariant holds                                                                                      | 0, 2, 3      |
+| `aplat open <slug>`                                         | `{ url, port }`, starting the owner in the background, or pointing at the one already running                                                                     | 0, 2, 3      |
+| `aplat apply <slug> <ops.json \| -> --base <v> [--key <k>]` | the entry, `replayed: true` on a retry, and the engine's `warnings` on the subject it leaves; `<ops.json>` is a JSON array of operations, `-` reads it from stdin | 0, 2, 3, 4   |
+| `aplat wait <slug> --after <cursor> [--timeout <s>]`        | `{ done }`                                                                                                                                                        | 0, 3, 4, 124 |
+| `aplat report <slug> --round <v> [--markdown]`              | the report, or its Markdown with `--markdown`                                                                                                                     | 0, 2, 3      |
+| `aplat close <slug>`                                        | `{ closed: true }`                                                                                                                                                | 0, 3, 4      |
+| `aplat schema`                                              | the JSON Schema (draft 2020-12) of the array of operations `apply` reads                                                                                          | 0            |
+
+A command that succeeds exits 0. Every other answer is `{ error, detail, hint }`, `hint` being one sentence that names the fix, and exits with the code of its `error`. The table lists every `error` the CLI answers [guard: scripts/guards/errors.ts]:
+
+| Error             | Exit | When                                                                                     |
+| ----------------- | ---- | ---------------------------------------------------------------------------------------- |
+| `usage`           | 1    | the command line is wrong                                                                |
+| `internal`        | 1    | aplat failed unexpectedly; `detail.file` holds the stack                                 |
+| `conflict`        | 2    | another actor changed the request's footprint since `base` ("Conflicts")                 |
+| `key-reused`      | 2    | the key committed other operations ("Idempotency")                                       |
+| `invalid`         | 2    | the request's shape, a version, an operation or an invariant ("Requests and operations") |
+| `forbidden`       | 2    | an operation of the user's, or a change to a decided fork's context                      |
+| `not-on-stack`    | 2    | an `undo` or a `redo` of an entry off the actor's stack (#15)                            |
+| `nothing-to-undo` | 2    | an undo or a redo that would change nothing (#15)                                        |
+| `cannot-undo`     | 2    | an undo or a redo that would break an invariant (#15)                                    |
+| `not-a-round`     | 2    | `report --round` names no `done`                                                         |
+| `exists`          | 2    | `new` on a slug that already has a subject                                               |
+| `locked`          | 2    | another command held the subject past the wait                                           |
+| `edited`          | 2    | the log or the snapshot was edited outside aplat ("On start")                            |
+| `io`              | 2    | the append failed and was cut back                                                       |
+| `no-such-subject` | 3    | the slug has no subject                                                                  |
+| `no-owner`        | 4    | no owner answers: none started, or it stopped                                            |
+| `timeout`         | 124  | `wait --timeout` ran out                                                                 |

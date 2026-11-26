@@ -103,8 +103,8 @@ CutAfterLastNewline(p) ==
 (* it is missing or not JSON, refuse `edited` if replaying the log up to    *)
 (* its version gives something else, then replay the entries after it.     *)
 (* Both steps only read, so they are one step here.                        *)
-(* Assumption, the spec is silent: a snapshot whose version is past the   *)
-(* log's last entry counts as edited.                                      *)
+(* Step 3: a snapshot whose version is past the log's last entry counts   *)
+(* as edited.                                                              *)
 SnapshotIsEdited(l) ==
     /\ snap.file = "json"
     /\ \/ snap.version > Len(Replay(l))
