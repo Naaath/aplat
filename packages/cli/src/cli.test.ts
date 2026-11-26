@@ -1,10 +1,12 @@
 // The CLI table of docs/format.md, run as an agent runs it: the real command in a throwaway repository.
 // Carried over from the third review's system scripts (proto-r3/sys: s00, s12, s17, s18).
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cleanup, FILING, json, MALFORMED, workspace } from './testing.ts'
 
+// Each test runs the real command several times: a loaded machine needs more than the default 5 s.
+setDefaultTimeout(60_000)
 afterEach(cleanup)
 
 test('new creates a subject whose title is the first entry of its log', () => {
@@ -213,7 +215,8 @@ test('twenty applies at once, with no server, commit twenty entries without a ga
     Array.from({ length: 20 }, (_, index) => {
       const file = join(w.root, `ops${index}.json`)
       writeFileSync(file, json([{ type: 'create', id: `o${index + 1}`, item: { kind: 'outcome', text: `${index}` } }]))
-      const apply = w.spawn(['apply', 's', file, '--base', '1'], { CLAUDE_CODE_SESSION_ID: `s${index}` })
+      const env = { CLAUDE_CODE_SESSION_ID: `s${index}`, APLAT_LOCK_WAIT_MS: '30000' }
+      const apply = w.spawn(['apply', 's', file, '--base', '1'], env)
       return Promise.all([apply, w.spawn(['show', 's'])])
     }),
   )

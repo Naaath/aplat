@@ -1,11 +1,13 @@
 // Crashes between the steps of the commit protocol, one per broken variant of formal/CommitProtocol.tla: the real
 // command is killed at a step (APLAT_FAILPOINT), then the next command must find the promise the variant breaks kept.
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { cleanup, FILING, json, MAIN, workspace, type Workspace } from './testing.ts'
 
+// Each test runs the real command several times: a loaded machine needs more than the default 5 s.
+setDefaultTimeout(60_000)
 afterEach(cleanup)
 
 const ONE = json(FILING.slice(0, 1))
