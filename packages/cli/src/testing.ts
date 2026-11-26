@@ -103,3 +103,31 @@ export function fork(text: string, yes: string | null, no: string | null) {
 }
 
 export const json = (value: unknown) => JSON.stringify(value)
+
+const outcomeItem = { kind: 'outcome', text: 'Manual filing', at: null }
+const forkItem = fork('Without a manual step?', null, null)
+
+/** Operations whose shape the boundary refuses before the engine sees them, each named by what is wrong. */
+export const MALFORMED: Record<string, unknown[]> = {
+  'an id that reads as the title': [{ type: 'create', id: 'title', item: outcomeItem }],
+  'an id that reads as the framing': [{ type: 'delete', id: 'framing' }],
+  'an id holding a dot': [{ type: 'delete', id: 'a.b' }],
+  'a path to an object prototype field': [{ type: 'set', path: 'o3.constructor', value: 'x' }],
+  'a path to __proto__': [{ type: 'set', path: 'o3.__proto__', value: {} }],
+  'a path to a field no item has': [{ type: 'set', path: 'o3.colour', value: 'red' }],
+  'a fork with three branches': [
+    { type: 'create', id: 'f1', item: { ...forkItem, branches: [...forkItem.branches, { label: 'Maybe', to: null }] } },
+  ],
+  'a fork with one branch': [
+    { type: 'create', id: 'f1', item: { ...forkItem, branches: forkItem.branches.slice(0, 1) } },
+  ],
+  'an item with a field the format lacks': [{ type: 'create', id: 'o3', item: { ...outcomeItem, colour: 'red' } }],
+  'an item with a __proto__ key': [
+    { type: 'create', id: 'o3', item: { ...outcomeItem, ['__proto__']: { kind: 'fork' } } },
+  ],
+  'an item of an unknown kind': [{ type: 'create', id: 'b1', item: { ...outcomeItem, kind: 'box' } }],
+  'an operation with a field the format lacks': [{ type: 'delete', id: 'o3', force: true }],
+  'a branch index of 2': [{ type: 'connect', fork: 'f1', branch: 2, to: null }],
+  'an unknown operation': [{ type: 'rename', id: 'o3', text: 'x' }],
+  'no operation at all': [],
+}

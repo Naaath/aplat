@@ -3,7 +3,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cleanup, FILING, json, workspace } from './testing.ts'
+import { cleanup, FILING, json, MALFORMED, workspace } from './testing.ts'
 
 afterEach(cleanup)
 
@@ -86,6 +86,25 @@ test('an unexpected error answers internal and leaves its stack in a crash file 
   const file = typeof detail === 'object' && detail !== null && 'file' in detail ? String(detail.file) : ''
   expect(file.startsWith(w.subject('s'))).toBe(true)
   expect(readFileSync(file, 'utf8')).toContain('aplat show s')
+})
+
+test('apply refuses a malformed request with invalid before the engine sees it, and writes nothing', () => {
+  const w = workspace()
+  w.aplat(['new', 's', '--title', 'Filing'])
+  for (const [name, ops] of Object.entries(MALFORMED)) {
+    const run = w.aplat(['apply', 's', '-', '--base', '1'], { stdin: json(ops) })
+    expect({ name, code: run.code, error: run.json.error, detail: run.json.detail }).toMatchObject({
+      name,
+      code: 2,
+      error: 'invalid',
+      detail: { reason: 'malformed', issues: expect.any(Array) },
+    })
+  }
+  for (const base of ['-1', '1.5', 'one']) {
+    const run = w.aplat(['apply', 's', '-', '--base', base], { stdin: json(FILING) })
+    expect(run).toMatchObject({ code: 1, json: { error: 'usage' } })
+  }
+  expect(w.log('s').trim().split('\n')).toHaveLength(1)
 })
 
 test('a conflict names the item, the entry and the actor, and its hint names the version to re-plan on', () => {
