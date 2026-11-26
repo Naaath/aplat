@@ -1,3 +1,6 @@
 {
-  "name": "@aplat/engine"
+  "name": "@aplat/engine",
+  "devDependencies": {
+    "fast-check": "^4.10.3"
+  }
 }
