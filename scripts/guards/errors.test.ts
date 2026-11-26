@@ -14,13 +14,15 @@ test('flags every row of the error table that differs from the CLI, with its fix
     '9 conflict exits 3 in docs/format.md, 2 in the CLI',
     '16 stale is in docs/format.md, not in the CLI',
     ' edited is in the CLI, not in docs/format.md',
+    ' no-owner is in the CLI, not in docs/format.md',
+    ' timeout is in the CLI, not in docs/format.md',
   ])
 })
 
-test('allows the undo refusals and the server answers only as planned codes, which name their issue', () => {
+test('allows the undo refusals only as planned codes, which name their issue', () => {
   const planned = check(fixture('bad')).find(({ message }) => message.startsWith('stale'))
   expect(planned?.fix).toBe(
-    'add stale to ERRORS in packages/cli/src/errors.ts, or delete its row; only not-on-stack (#15), nothing-to-undo (#15), cannot-undo (#15), no-owner (#12), timeout (#12) may be planned',
+    'add stale to ERRORS in packages/cli/src/errors.ts, or delete its row; only not-on-stack (#15), nothing-to-undo (#15), cannot-undo (#15) may be planned',
   )
 })
 

@@ -8,12 +8,7 @@ const PLANNED: Record<string, number> = {
   'not-on-stack': 15,
   'nothing-to-undo': 15,
   'cannot-undo': 15,
-  'no-owner': 12,
-  timeout: 12,
 }
-
-// Commands the format already describes and the CLI does not run yet, each with its issue.
-const PLANNED_COMMANDS: Record<string, number> = { open: 12, wait: 12, close: 12 }
 
 const FILE = 'docs/format.md'
 
@@ -97,7 +92,6 @@ export function check(root: string): Violation[] {
     ...commands.flatMap(({ name, exits, line }) => {
       const answers = ANSWERS[name]
       if (!answers) {
-        if (PLANNED_COMMANDS[name]) return []
         return [
           violation(
             `aplat ${name} is in ${FILE}, not in ANSWERS`,
@@ -116,14 +110,6 @@ export function check(root: string): Violation[] {
         ),
       ]
     }),
-    ...Object.keys(PLANNED_COMMANDS)
-      .filter((name) => ANSWERS[name])
-      .map((name) =>
-        violation(
-          `aplat ${name} is planned and in ANSWERS`,
-          `remove ${name} from PLANNED_COMMANDS in scripts/guards/errors.ts`,
-        ),
-      ),
     ...Object.keys(ANSWERS)
       .filter((name) => !commands.some((row) => row.name === name))
       .map((name) =>

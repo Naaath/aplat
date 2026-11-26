@@ -1,0 +1,181 @@
+// The owner's server: docs/format.md, "The server". It answers one request at a time: `Owner.handle` is
+// synchronous, so nothing runs between a request's conflict check and its append.
+import type { Actor, Json } from '@aplat/engine'
+import { rmSync } from 'node:fs'
+import { join, normalize } from 'node:path'
+import { malformed, type Refused } from './errors.ts'
+import { issuesOf, RequestBody, SESSION, type Stored } from './schema.ts'
+import { answered, closesRound, files, type Owner } from './store.ts'
+
+type Tokens = { page: string; agent: string }
+
+type Options = {
+  dir: string
+  slug: string
+  owner: Owner
+  tokens: Tokens
+  /** The folder of the built page, served at `/`. */
+  page: string
+  /** Runs once `POST /close` has answered and every connection is closed. */
+  closed: () => void
+  /** Runs when a route throws, and names the file that keeps the stack. */
+  crashed: (error: unknown) => string
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, { status })
+const after = (url: URL) => Number(url.searchParams.get('after') ?? 0) || 0
+const ignore = () => {}
+
+export function serve({ dir, slug, owner, tokens, page, closed, crashed }: Options) {
+  const listeners = new Set<(entry: Stored) => void>()
+  // What ends a held route when the owner closes: a stream, or a `/done` still waiting.
+  const enders = new Set<() => void>()
+  let closing = false
+  const noOwner: Refused = {
+    error: 'no-owner',
+    detail: { slug },
+    hint: `The owner of ${slug} stopped: run aplat open ${slug}, then wait again.`,
+  }
+
+  // `Host` must name this server, and a present `Origin` must be this server: no other page reaches it.
+  const foreign = (request: Request): Response | null => {
+    const host = request.headers.get('host')
+    const origin = request.headers.get('origin')
+    const ours = host === `127.0.0.1:${server.port}` || host === `localhost:${server.port}`
+    if (ours && (origin === null || origin === `http://${host}`)) return null
+    const reason = ours ? 'origin' : 'host'
+    return json({ error: 'forbidden', detail: { reason }, hint: `Open the page at the URL aplat open printed.` }, 403)
+  }
+
+  const actorOf = (request: Request): Actor | null => {
+    const token = /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1]
+    if (token === tokens.page) return 'user'
+    if (token !== tokens.agent) return null
+    const session = request.headers.get('x-aplat-session') || 'default'
+    return SESSION.test(session) ? `agent:${session}` : null
+  }
+
+  type Route = (request: Request, actor: Actor, url: URL) => Response | Promise<Response>
+  const guarded =
+    (route: Route) =>
+    (request: Request): Response | Promise<Response> => {
+      const refused = foreign(request)
+      if (refused) return refused
+      const actor = actorOf(request)
+      if (!actor) {
+        const hint =
+          'Send Authorization: Bearer <token>: the page token from the URL, or the agent token of server.json.'
+        return json({ error: 'forbidden', detail: { reason: 'token' }, hint }, 401)
+      }
+      if (closing) return json(noOwner, 503)
+      return route(request, actor, new URL(request.url))
+    }
+
+  const ops: Route = async (request, actor) => {
+    const version = owner.subject.version
+    const bad = (problem: string) =>
+      json(malformed({ reason: 'malformed', issues: [{ at: '', problem }] }, slug, version), 400)
+    if (!request.headers.get('content-type')?.startsWith('application/json')) return bad('send application/json')
+    let body: unknown
+    try {
+      body = await request.json()
+    } catch {
+      return bad('the body is not JSON')
+    }
+    const parsed = RequestBody.safeParse(body)
+    if (!parsed.success) {
+      return json(malformed({ reason: 'malformed', issues: issuesOf(parsed.error) }, slug, version), 400)
+    }
+    const answer = owner.handle(actor, parsed.data)
+    if (!answer.ok) return json(answer.refused, 409)
+    if (!answer.replayed) {
+      for (const listener of listeners) listener(answer.entry)
+      owner.save()
+    }
+    return json(answered(answer))
+  }
+
+  const events: Route = (request, _actor, url) => {
+    server.timeout(request, 0)
+    const encoder = new TextEncoder()
+    let send: (entry: Stored) => void = ignore
+    let end: () => void = ignore
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        send = (entry) => controller.enqueue(encoder.encode(`id: ${entry.v}\ndata: ${JSON.stringify(entry)}\n\n`))
+        end = () => controller.close()
+        owner.entries.filter((entry) => entry.v > after(url)).forEach(send)
+        listeners.add(send)
+        enders.add(end)
+      },
+      cancel() {
+        listeners.delete(send)
+        enders.delete(end)
+      },
+    })
+    return new Response(stream, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store' } })
+  }
+
+  const done: Route = (request, _actor, url) => {
+    server.timeout(request, 0)
+    const found = owner.entries.find((entry) => entry.v > after(url) && closesRound(entry))
+    if (found) return json({ done: found.v })
+    return new Promise<Response>((resolve) => {
+      const stop = () => {
+        listeners.delete(listener)
+        enders.delete(end)
+      }
+      const listener = (entry: Stored) => {
+        if (!closesRound(entry)) return
+        stop()
+        resolve(json({ done: entry.v }))
+      }
+      const end = () => {
+        stop()
+        resolve(json(noOwner, 503))
+      }
+      listeners.add(listener)
+      enders.add(end)
+      request.signal.addEventListener('abort', stop)
+    })
+  }
+
+  const close: Route = () => {
+    closing = true
+    owner.close()
+    rmSync(files(dir).server, { force: true })
+    for (const end of enders) end()
+    void server.stop().then(closed)
+    return json({ closed: true })
+  }
+
+  const asset = async (request: Request): Promise<Response> => {
+    const refused = foreign(request)
+    if (refused) return refused
+    const { pathname } = new URL(request.url)
+    const file = Bun.file(normalize(join(page, pathname === '/' ? 'index.html' : pathname)))
+    if (request.method === 'GET' && file.name?.startsWith(page) && (await file.exists())) return new Response(file)
+    const hint = pathname === '/' ? 'The page is not built: run mise run build.' : 'No such route.'
+    return json({ error: 'usage', detail: { path: pathname }, hint }, 404)
+  }
+
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    maxRequestBodySize: 1 << 20,
+    routes: {
+      '/subject': { GET: guarded(() => json({ version: owner.subject.version, subject: owner.subject })) },
+      '/ops': { POST: guarded(ops) },
+      '/events': { GET: guarded(events) },
+      '/done': { GET: guarded(done) },
+      '/close': { POST: guarded(close) },
+    },
+    fetch: asset,
+    error(error) {
+      const file = crashed(error)
+      const detail: Json = { message: error.message, file }
+      return json({ error: 'internal', detail, hint: `aplat failed unexpectedly; the stack is in ${file}.` }, 500)
+    },
+  })
+  return server
+}

@@ -9,6 +9,12 @@ const config: KnipConfig = {
       project: ['*.ts', 'e2e/**/*.ts', 'scripts/**/*.ts', '!scripts/guards/fixtures/**'],
     },
     'packages/*': { entry: ['src/**/*.test.{ts,tsx}'], project: ['src/**/*.{ts,tsx}', '*.ts'] },
+    // The CLI serves the UI's build (packages/ui/dist), which it finds through @aplat/ui, not by importing it.
+    'packages/cli': {
+      entry: ['src/**/*.test.ts'],
+      project: ['src/**/*.ts'],
+      ignoreDependencies: ['@aplat/ui'],
+    },
   },
 }
 

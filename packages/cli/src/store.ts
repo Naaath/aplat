@@ -35,6 +35,7 @@ export const files = (dir: string) => ({
   snapshot: join(dir, 'subject.json'),
   lock: join(dir, 'lock'),
   requests: join(dir, 'requests.jsonl'),
+  server: join(dir, 'server.json'),
 })
 
 /**
@@ -131,8 +132,15 @@ export function headOf(log: readonly Stored[], actor: Actor, base: number): numb
   return log.findLast((entry) => entry.actor === actor && entry.v <= base)?.v ?? 0
 }
 
-export const lastDone = (log: readonly Stored[]): number =>
-  log.findLast((entry) => entry.ops.length === 1 && entry.ops[0]?.type === 'done')?.v ?? 0
+/** An entry whose only operation is `done` closes a round. */
+export const closesRound = (entry: Stored): boolean => entry.ops.length === 1 && entry.ops[0]?.type === 'done'
+
+export const lastDone = (log: readonly Stored[]): number => log.findLast(closesRound)?.v ?? 0
+
+/** An accepted answer as `aplat apply` prints it and `POST /ops` sends it. */
+export function answered(answer: Extract<Answer, { ok: true }>) {
+  return { ...answer.entry, ...(answer.replayed ? { replayed: true } : {}), warnings: answer.warnings }
+}
 
 /** The first invariant the log's subject breaks, as `invalid` would name it. */
 export function invariantBroken(subject: Subject, slug: string): Refused | null {

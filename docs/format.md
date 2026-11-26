@@ -210,7 +210,9 @@ The owner appends one line per request it handles, answered or refused, to `<slu
 
 ## The server
 
-`aplat open <slug>` starts the owner on `127.0.0.1`, on a free port, writes `<slug>/server.json` with two random tokens, and prints the page's URL with the page token in its fragment: `http://127.0.0.1:<port>/#token=<pageToken>`. Running it again while the owner runs prints the same URL.
+`aplat open <slug>` starts the owner on `127.0.0.1`, on a free port, writes `<slug>/server.json` with two random tokens, and prints the page's URL with the page token in its fragment: `http://127.0.0.1:<port>/#token=<pageToken>`. When it starts the owner, it also opens that URL in the browser where there is one (`xdg-open` on Linux with a display, `open` on macOS), unless `APLAT_NO_BROWSER` is set. Running it again while the owner runs prints the same URL.
+
+`packages/cli/src/server.ts` implements this section; `server.test.ts` checks each rule over HTTP, and `session.test.ts` plays a whole round through the CLI and a page.
 
 What the tokens protect: they keep the agent's tools from acting as the user by mistake, since the CLI only ever sends the agent token. They do not stop a hostile process running as the same OS user, which could read any file and the browser's storage; the agent relays the URL, so it sees the page token. The agent is trusted to cooperate.
 
@@ -218,13 +220,14 @@ What the tokens protect: they keep the agent's tools from acting as the user by 
 - `GET /` and the page's assets are served to anyone who passes the `Host` check: they hold no subject data. Every other route requires one of the two tokens.
 - `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; a present `Origin` must be `http://` followed by that same `Host`.
 - Request bodies are `application/json`, at most 1 MB. Routes held open (`/events`, `/done`) disable the server's idle timeout.
+- Every answer that is not a success is `{ error, detail, hint }`, as the CLI prints it: 401 `forbidden` without a valid token, 403 `forbidden` when `Host` or `Origin` fails, 400 `invalid` for a malformed request, 409 for any other refusal of `POST /ops`, and 503 `no-owner` from a held route when the owner closes.
 
 | Route                   | Answer                                                                          |
 | ----------------------- | ------------------------------------------------------------------------------- |
 | `GET /subject`          | `{ version, subject }`                                                          |
-| `POST /ops`             | the entry, or `{ error, detail }`                                               |
+| `POST /ops`             | the entry as `aplat apply` prints it, `warnings` included, or the refusal       |
 | `GET /events?after=<v>` | server-sent events, one per entry with a greater `v`                            |
-| `GET /done?after=<v>`   | held open until a `done` entry with a greater `v` exists, then its `v`          |
+| `GET /done?after=<v>`   | held open until a `done` entry with a greater `v` exists, then `{ done: <v> }`  |
 | `POST /close`           | the owner flushes, writes the snapshot, removes `<slug>/server.json`, and exits |
 
 ## The CLI
@@ -233,17 +236,17 @@ What the tokens protect: they keep the agent's tools from acting as the user by 
 
 Every command but `report --markdown` prints one JSON object on stdout and nothing else. That output is a public interface: it changes only with a test that shows the new form. The agent's session is `--session <name>`, else `CLAUDE_CODE_SESSION_ID`, which Claude Code sets in every Bash command it runs (an `export` does not survive from one Bash call to the next), else `default`.
 
-| Command                                                     | Prints                                                                                                                                                            | Exit         |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `aplat new <slug> [--title <t>]`                            | `{ slug, path, version }`; the title is the log's first entry                                                                                                     | 0, 2         |
-| `aplat show <slug>`                                         | `{ version, subject, lastDone }`, read from the files; `lastDone` is the `v` of the last `done`, 0 if none                                                        | 0, 2, 3      |
-| `aplat validate <slug>`                                     | `{ version }` once the log replays to the snapshot and every invariant holds                                                                                      | 0, 2, 3      |
-| `aplat open <slug>`                                         | `{ url, port }`, starting the owner in the background, or pointing at the one already running                                                                     | 0, 2, 3      |
-| `aplat apply <slug> <ops.json \| -> --base <v> [--key <k>]` | the entry, `replayed: true` on a retry, and the engine's `warnings` on the subject it leaves; `<ops.json>` is a JSON array of operations, `-` reads it from stdin | 0, 2, 3      |
-| `aplat wait <slug> --after <cursor> [--timeout <s>]`        | `{ done }`                                                                                                                                                        | 0, 3, 4, 124 |
-| `aplat report <slug> --round <v> [--markdown]`              | the report, or its Markdown with `--markdown`                                                                                                                     | 0, 2, 3      |
-| `aplat close <slug>`                                        | `{ closed: true }`                                                                                                                                                | 0, 3, 4      |
-| `aplat schema`                                              | the JSON Schema (draft 2020-12) of the array of operations `apply` reads                                                                                          | 0            |
+| Command                                                     | Prints                                                                                                                                                                                           | Exit            |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
+| `aplat new <slug> [--title <t>]`                            | `{ slug, path, version }`; the title is the log's first entry                                                                                                                                    | 0, 2            |
+| `aplat show <slug>`                                         | `{ version, subject, lastDone }`, read from the files; `lastDone` is the `v` of the last `done`, 0 if none                                                                                       | 0, 2, 3         |
+| `aplat validate <slug>`                                     | `{ version }` once the log replays to the snapshot and every invariant holds                                                                                                                     | 0, 2, 3         |
+| `aplat open <slug>`                                         | `{ url, port }`, starting the owner in the background and opening the page, or pointing at the one already running                                                                               | 0, 2, 3         |
+| `aplat apply <slug> <ops.json \| -> --base <v> [--key <k>]` | the entry, `replayed: true` on a retry, and the engine's `warnings` on the subject it leaves, through the owner if one runs; `<ops.json>` is a JSON array of operations, `-` reads it from stdin | 0, 2, 3         |
+| `aplat wait <slug> --after <cursor> [--timeout <s>]`        | `{ done }`; without `--timeout` it waits as long as the user takes, and it answers `no-owner` (exit 4) when no owner runs or the owner stops                                                     | 0, 2, 3, 4, 124 |
+| `aplat report <slug> --round <v> [--markdown]`              | the report, or its Markdown with `--markdown`                                                                                                                                                    | 0, 2, 3         |
+| `aplat close <slug>`                                        | `{ closed: true }`                                                                                                                                                                               | 0, 2, 3, 4      |
+| `aplat schema`                                              | the JSON Schema (draft 2020-12) of the array of operations `apply` reads                                                                                                                         | 0               |
 
 A command that succeeds exits 0. Every other answer is `{ error, detail, hint }`, `hint` being one sentence that names the fix, and exits with the code of its `error`. The Exit column of the command table lists the exits of the errors each command answers (`ANSWERS` in `packages/cli/src/errors.ts`), leaving out 1: any command may answer `usage` or `internal`. The table below lists every `error` the CLI answers [guard: scripts/guards/errors.ts]:
 

@@ -15,6 +15,8 @@ export const ERRORS = {
   edited: 2,
   io: 2,
   'no-such-subject': 3,
+  'no-owner': 4,
+  timeout: 124,
 } as const
 
 type ErrorCode = keyof typeof ERRORS
@@ -31,7 +33,12 @@ export const ANSWERS: Record<string, readonly ErrorCode[]> = {
   apply: ['no-such-subject', 'edited', 'locked', 'io', 'invalid', 'conflict', 'forbidden', 'key-reused'],
   report: ['no-such-subject', 'edited', 'not-a-round'],
   schema: [],
+  open: ['no-such-subject', 'locked', 'edited'],
+  wait: ['no-such-subject', 'edited', 'locked', 'no-owner', 'timeout'],
+  close: ['no-such-subject', 'locked', 'no-owner'],
 }
+
+export const isErrorCode = (code: string): code is ErrorCode => Object.hasOwn(ERRORS, code)
 
 export type Refused = { error: ErrorCode; detail: Json; hint: string }
 

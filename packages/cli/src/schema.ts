@@ -98,6 +98,9 @@ const op: z.ZodType<Op> = z.discriminatedUnion('type', [
 /** What `aplat apply` reads: a JSON array of operations. */
 export const Ops = z.array(op).min(1, 'send at least one operation')
 
+/** An agent's session name, as `agent:<session>` carries it. */
+export const SESSION = /^[\w.-]{1,128}$/
+
 const version = z.number().int().nonnegative()
 
 /** A request as the page sends it to `POST /ops`: docs/format.md, "Requests and operations". */
