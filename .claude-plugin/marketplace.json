@@ -1,0 +1,12 @@
+{
+  "name": "aplat",
+  "description": "Aplat from a local checkout: lay a subject flat on a canvas and decide it",
+  "owner": { "name": "Naaath" },
+  "plugins": [
+    {
+      "name": "aplat",
+      "source": "./plugin",
+      "description": "The aplat skill and the aplat command"
+    }
+  ]
+}

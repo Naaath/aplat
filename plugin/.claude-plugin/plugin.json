@@ -1,0 +1,7 @@
+{
+  "name": "aplat",
+  "version": "0.1.0",
+  "description": "Lay a subject flat as a binary decision graph, hand the user the canvas, read the decisions back",
+  "author": { "name": "Naaath" },
+  "repository": "https://github.com/Naaath/aplat"
+}

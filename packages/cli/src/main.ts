@@ -317,8 +317,9 @@ function create(): Promise<unknown> {
   )
 }
 
-// The page aplat serves: the UI package's build.
-const PAGE = join(dirname(Bun.resolveSync('@aplat/ui/package.json', import.meta.dir)), 'dist')
+// The page aplat serves: the UI package's build. Resolved by the owner only, so the other commands also run as a
+// compiled binary, which holds no packages (the plugin's eval cases run it so).
+const pageDir = () => join(dirname(Bun.resolveSync('@aplat/ui/package.json', import.meta.dir)), 'dist')
 
 /**
  * Opens the page in the browser, where there is one to open. `APLAT_NO_BROWSER=1` keeps it closed. Any local user
@@ -388,7 +389,7 @@ function background(): unknown {
     slug,
     owner: started.owner,
     tokens,
-    page: PAGE,
+    page: pageDir(),
     closed: () => process.exit(0),
     crashed: (error) => crashFile(error),
   })
