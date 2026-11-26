@@ -142,8 +142,16 @@ const Closed = z.strictObject({ closed: z.literal(true), snapshot: z.string().op
 /** An answer as it came back, `null` when the connection failed, `timeout` when `signal` ran out. */
 type Sent = { status: number; json: unknown; text: string } | null | 'timeout'
 
-/** A request to the server as the agent, its token in the header. */
-async function send(server: Running, path: string, { body, signal }: { body?: unknown; signal?: AbortSignal } = {}) {
+/**
+ * A request to the server as the agent, its token in the header. A `held` request waits as long as the server holds
+ * it: Bun's fetch would otherwise drop it once idle past its own limit, `BUN_CONFIG_HTTP_IDLE_TIMEOUT` (360 s
+ * measured by default on Bun 1.4.5).
+ */
+async function send(
+  server: Running,
+  path: string,
+  { body, signal, held = false }: { body?: unknown; signal?: AbortSignal; held?: boolean } = {},
+) {
   let status: number
   let text: string
   try {
@@ -156,6 +164,7 @@ async function send(server: Running, path: string, { body, signal }: { body?: un
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
+      timeout: !held,
     })
     status = response.status
     text = await response.text()
@@ -410,7 +419,7 @@ async function wait(): Promise<unknown> {
   return patiently(async () => {
     const server = await serverNow(dir)
     if (server === null) return noOwner(`No owner runs ${slug}, so nobody can click Done`)
-    return server && answerOf(await send(server, `/done?after=${cursor}`, { signal }), Done, true)
+    return server && answerOf(await send(server, `/done?after=${cursor}`, { signal, held: true }), Done, true)
   })
 }
 

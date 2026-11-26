@@ -222,7 +222,7 @@ What the tokens protect: they keep the agent's tools from acting as the user by 
 - The page sends the user's gestures one at a time, in the order they were made, each after the answer to the one before. A gesture the owner leaves unanswered for 10 seconds counts as out of reach and is sent again with the same key. When the owner answers 401, or stays out of reach through five retries, the page stops for good: it says to run `aplat open` again, lists the gestures the owner never confirmed, and takes no more.
 - `GET /` and the page's assets are served to anyone who passes the `Host` check: they hold no subject data. Every other route requires one of the two tokens.
 - `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; a present `Origin` must be `http://` followed by that same `Host`.
-- Request bodies are `application/json`, at most 1 MB. Routes held open (`/events`, `/done`) disable the server's idle timeout.
+- Request bodies are `application/json`, at most 1 MB. Routes held open (`/events`, `/done`) disable the server's idle timeout, and `aplat wait` disables its HTTP client's own, so only `--timeout` ends a wait.
 - Once `POST /close` runs, every request is refused with `no-owner` and writes nothing, a `POST /ops` whose body was still arriving included.
 - Every answer that is not a success is `{ error, detail, hint }`, as the CLI prints it [guard: scripts/guards/errors.ts]: 401 `forbidden` without a valid token, 403 `forbidden` when `Host` or `Origin` fails, 404 `usage` for no such route, 400 `invalid` for a malformed request, 413 `invalid` (`reason: too-large`) for a body over 1 MB, 409 for any other refusal of `POST /ops`, 503 `no-owner` once the owner closes, and 500 `internal` when the server fails.
 

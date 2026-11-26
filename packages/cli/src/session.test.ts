@@ -135,8 +135,8 @@ test('wait stops at --timeout with 124, and exits 4 with a hint when its owner i
 test('wait without --timeout outlasts the idle timeout of its own HTTP client', async () => {
   const w = opening()
   const open = w.aplat(['open', 'filing'])
-  // Bun's fetch drops a request idle past BUN_CONFIG_HTTP_IDLE_TIMEOUT (300 s by default) on a timer that ticks
-  // every few seconds: at 1 s, it drops it at about 8 s. The user clicks Done after 10.
+  // Bun's fetch drops a request idle past BUN_CONFIG_HTTP_IDLE_TIMEOUT (360 s measured by default) on a timer that
+  // ticks every few seconds: at 1 s, it drops it at about 8 s. The user clicks Done after 10.
   const waiting = w.spawn(['wait', 'filing', '--after', '0'], { BUN_CONFIG_HTTP_IDLE_TIMEOUT: '1' })
   await Bun.sleep(10_000)
   expect(await page(String(open.json.url)).send(1, [{ type: 'done' }])).toMatchObject({ v: 2 })
