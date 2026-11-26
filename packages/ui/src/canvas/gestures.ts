@@ -20,36 +20,47 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** Decides a fork; on an irreversible one, the first call asks and the second, with `confirmed`, decides. */
 export function decide(id: Id, branch: BranchIndex, confirmed = false): void {
-  const { display, live: before } = syncState()
+  const { display, live: before, link } = syncState()
   const fork = display.items[id]
-  if (fork?.kind !== 'fork' || fork.decidedBy === 'world' || fork.chosen === branch) return
+  if (link === 'stopped' || fork?.kind !== 'fork' || fork.decidedBy === 'world' || fork.chosen === branch) return
   if (fork.irreversible && !confirmed) {
     useGestures.setState({ confirming: { fork: id, branch } })
     return
   }
   useGestures.setState({ confirming: null })
-  void send([{ type: 'decide', fork: id, branch }])
+  const saved = send([{ type: 'decide', fork: id, branch }])
   const after = syncState().live
   const fell = outcomes(
     display,
     [...before].filter((one) => !after.has(one)),
   )
-  useGestures.setState({
-    said: `Decided “${fork.text}”: ${fork.branches[branch].label}. ${plural(fell, 'outcome')} rejected.`,
-  })
+  // Said once the owner holds it: a refused decision is never announced as made.
+  void saved.then((accepted) =>
+    useGestures.setState({
+      said: accepted
+        ? `Decided “${fork.text}”: ${fork.branches[branch].label}. ${plural(fell, 'outcome')} rejected.`
+        : `Not decided: “${fork.text}” stays as it was.`,
+    }),
+  )
 }
 
 export function reopen(id: Id): void {
-  const { display, live: before } = syncState()
+  const { display, live: before, link } = syncState()
   const fork = display.items[id]
-  if (fork?.kind !== 'fork' || fork.chosen === null) return
-  void send([{ type: 'reopen', fork: id }])
+  if (link === 'stopped' || fork?.kind !== 'fork' || fork.chosen === null) return
+  const saved = send([{ type: 'reopen', fork: id }])
   const after = syncState()
   const back = outcomes(
     after.display,
     [...after.live].filter((one) => !before.has(one)),
   )
-  useGestures.setState({ said: `Reopened “${fork.text}”. ${plural(back, 'outcome')} back in play.` })
+  void saved.then((accepted) =>
+    useGestures.setState({
+      said: accepted
+        ? `Reopened “${fork.text}”. ${plural(back, 'outcome')} back in play.`
+        : `Not reopened: “${fork.text}” stays decided.`,
+    }),
+  )
 }
 
 export const cancel = () => useGestures.setState({ confirming: null })

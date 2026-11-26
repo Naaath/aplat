@@ -8,7 +8,7 @@ import {
   type NodeChangeset,
   type OnNodeDrag,
 } from '@xyflow/react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { send, syncState, useSync } from '../sync/page.ts'
 import { itemsOf, layout, toEdges, toNodes, type AttachmentEdge, type BoxNode, type BranchEdge } from './boxes.ts'
 import styles from './canvas.module.css'
@@ -94,6 +94,13 @@ function Board() {
     }
   }
 
+  // A box reached with Tab is selected, as a click selects it: the keys act on it and its Reopen shows.
+  const focused = (event: FocusEvent) => {
+    const target = event.target instanceof Element && event.target.matches('.react-flow__node') ? event.target : null
+    const id = target ? parseId(target.getAttribute('data-id') ?? '') : null
+    if (id) setNodes((all) => all.map((node) => ({ ...node, selected: node.id === id })))
+  }
+
   const keys = (event: KeyboardEvent) => {
     if (event.shiftKey && (event.code === 'Digit1' || event.code === 'Digit2')) {
       event.preventDefault()
@@ -145,7 +152,7 @@ function Board() {
 
   const empty = link !== 'connecting' && nodes.length === 0
   return (
-    <main ref={wrapper} className={styles.canvas} aria-label="Canvas" tabIndex={-1} onKeyDown={keys}>
+    <main ref={wrapper} className={styles.canvas} aria-label="Canvas" tabIndex={-1} onKeyDown={keys} onFocus={focused}>
       <ReactFlow<BoxNode, BranchEdge | AttachmentEdge>
         nodes={nodes}
         edges={edges}

@@ -1,5 +1,5 @@
 // The second gesture an irreversible decision takes: it quotes the fork's pre-mortem before deciding.
-import type { Id } from '@aplat/engine'
+import { hasPremortem, type Id } from '@aplat/engine'
 import { useEffect, useRef } from 'react'
 import { useSync } from '../sync/page.ts'
 import styles from './canvas.module.css'
@@ -14,7 +14,7 @@ export function Confirm({ settled }: { settled: (fork: Id) => void }) {
   }, [confirming])
   if (!confirming || fork?.kind !== 'fork') return null
   const label = fork.branches[confirming.branch].label
-  const premortem = fork.premortem?.trim()
+  const premortem = hasPremortem(fork) ? (fork.premortem ?? '').trim() : ''
   const close = (decided: boolean) => {
     if (decided) decide(confirming.fork, confirming.branch, true)
     else cancel()

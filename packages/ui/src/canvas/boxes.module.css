@@ -237,20 +237,23 @@
 .reopen {
   position: absolute;
   right: 8px;
-  top: calc(100% - 10px);
+  top: calc(100% - 12px);
+  min-height: 24px;
   padding: 1px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
-  font-size: 12px;
+  font-size: 13px;
   font-style: normal;
   font-weight: 400;
+  line-height: 20px;
   color: var(--ink);
   opacity: 0;
   transition: opacity var(--t);
 }
+/* The node itself takes the focus, so focus is read on React Flow's wrapper, not on the box. */
 .fork:hover .reopen,
-.fork:focus-within .reopen,
+:global(.react-flow__node):focus-within .reopen,
 .selected .reopen {
   opacity: 1;
 }

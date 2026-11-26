@@ -14,7 +14,7 @@ const SUBJECT = [
   ...Array.from({ length: 8 }, (_, i) => 8 - i).map((n) => ({
     type: 'create',
     id: `f${n}`,
-    item: fork(`Go on past step ${n}?`, n === 8 ? 'o9' : `f${n + 1}`, `o${n}`, n === 1 ? { irreversible: true } : {}),
+    item: fork(`Go on past step ${n}?`, n === 8 ? 'o9' : `f${n + 1}`, `o${n}`, n === 8 ? { irreversible: true } : {}),
   })),
   { type: 'create', id: 'n1', item: { kind: 'note', text: 'Two funders out of five publish an API.', on: 'f1' } },
   { type: 'create', id: 'd1', item: { kind: 'danger', text: 'A filing cannot be recalled.', on: 'f2' } },

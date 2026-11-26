@@ -86,7 +86,7 @@ Checked after the last of a request's operations is applied, before anything is 
 2. `no-dangling`: every `to` names an existing fork or outcome, and every `on` an existing item.
 3. `no-cycle`: no path through branches returns to a fork it left.
 4. `world-undecided`: a world fork has `chosen` and `recommended` equal to `null`.
-5. `premortem`: a decided irreversible fork has a non-empty `premortem`; spaces alone are empty.
+5. `premortem`: a decided irreversible fork has a `premortem` that is not blank (whitespace alone is none).
 
 ## The log
 

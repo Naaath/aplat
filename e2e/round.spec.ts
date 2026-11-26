@@ -65,8 +65,11 @@ test('the user decides, sees what falls grey, reopens, decides again and hands t
     expect((await look(page, api)).contrast).toBeGreaterThanOrEqual(4.5)
     await expect.poll(() => look(page, box(page, 'Outcome: Manual filing'))).toMatchObject({ border: 'solid' })
 
-    await box(page, `Fork: ${F1}`).hover()
-    await page.getByRole('button', { name: `Reopen “${F1}”` }).click()
+    // Reopen shows on the fork the user looks at: polled on its computed opacity, since a click lands even at 0.
+    const reopen = page.getByRole('button', { name: `Reopen “${F1}”` })
+    await box(page, `Fork: ${F1}`).focus()
+    await expect.poll(() => reopen.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
+    await reopen.click()
     await expect(api).not.toHaveAccessibleName(/rejected/)
     await expect.poll(() => look(page, api)).toMatchObject({ border: 'solid' })
 
@@ -98,19 +101,28 @@ test('a refused decision says why in plain words with the hint, and the canvas k
 }) => {
   const owner = agent()
   try {
+    // The page is kept from hearing the agent, so it decides on the version it loaded: the owner's conflict is real.
+    await page.route('**/events*', () => {})
     await page.goto(owner.start('Automatic filing', FILING))
-    const hint = 'agent:agent changed f2 in entry 3, after your base: run aplat show filing, re-plan on version 3.'
-    await page.route('**/ops', (route) =>
-      route.fulfill({
-        status: 409,
-        json: { error: 'conflict', detail: { item: 'f2', v: 3, actor: 'agent:agent' }, hint },
-      }),
-    )
+    await expect(box(page, `Fork: ${F2}`)).toBeVisible()
+    const renamed = 'Does each funder expose an API?'
+    expect(owner.apply([{ type: 'set', path: 'f2.text', value: renamed }]).code).toBe(0)
     await decideOn(page, 'No', F2).click()
     const alert = page.getByRole('alert')
-    await expect(alert).toContainText(`The agent changed “${F2}” (entry 3) while your change was on its way`)
-    await expect(alert).toContainText(hint)
-    await expect(box(page, `Fork: ${F2}`)).not.toHaveAccessibleName(/decided/)
+    await expect(alert).toContainText(`The agent changed “${renamed}”`)
+    await expect(alert).toContainText('while your change was on its way, so yours was not applied')
+    await expect(alert).toContainText('changed f2 in entry')
+    // The canvas reloaded the agent's version and never claimed the decision.
+    await expect(box(page, `Fork: ${renamed}`)).not.toHaveAccessibleName(/decided/)
+    await expect(page.getByRole('status').filter({ hasText: 'decided' })).toHaveText(
+      `Not decided: “${F2}” stays as it was.`,
+    )
+
+    // The refusal stays while the user goes on; only Dismiss or another refusal replaces it.
+    await decideOn(page, 'Yes', renamed).click()
+    await expect(box(page, `Fork: ${renamed}`)).toHaveAccessibleName(/decided: Yes/)
+    await expect(page.getByRole('status').filter({ hasText: 'Decided' })).toContainText(`Decided “${renamed}”: Yes`)
+    await expect(alert).toBeVisible()
     await alert.getByRole('button', { name: 'Dismiss' }).click()
     await expect(alert).toBeHidden()
   } finally {

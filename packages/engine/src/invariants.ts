@@ -1,10 +1,13 @@
 import { forksOf, itemsOf, targets } from './graph.ts'
-import type { Id, Subject } from './model.ts'
+import type { Fork, Id, Subject } from './model.ts'
 
 /** The invariants of docs/format.md. `two-branches` is the type `Fork['branches']`, so no subject can break it. */
 export type InvariantName = 'no-dangling' | 'no-cycle' | 'world-undecided' | 'premortem'
 
 export type Broken = { reason: InvariantName; item: Id }
+
+/** Whether a fork has a pre-mortem worth the name: blank text is none. */
+export const hasPremortem = (fork: Fork): boolean => (fork.premortem ?? '').trim() !== ''
 
 function dangling(subject: Subject): Id | undefined {
   const leadsTo = (id: Id) => ['fork', 'outcome'].includes(subject.items[id]?.kind ?? '')
@@ -46,7 +49,7 @@ const CHECKS: [InvariantName, (subject: Subject) => Id | undefined][] = [
   [
     'premortem',
     (subject) =>
-      forksOf(subject).find(([, fork]) => fork.irreversible && fork.chosen !== null && !fork.premortem?.trim())?.[0],
+      forksOf(subject).find(([, fork]) => fork.irreversible && fork.chosen !== null && !hasPremortem(fork))?.[0],
   ],
 ]
 

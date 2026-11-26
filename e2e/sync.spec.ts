@@ -92,7 +92,7 @@ test('a browser that cannot iterate a stream still follows the agent live', asyn
     await expect(box(page, 'Outcome: API filing')).toBeVisible()
     expect(owner.apply([{ type: 'set', path: 'o2.text', value: 'Manual filing on the portal' }]).code).toBe(0)
     await expect(box(page, 'Outcome: Manual filing on the portal')).toBeVisible()
-    await expect(page.getByRole('status')).toHaveCount(0)
+    await expect(page.getByRole('status').filter({ hasText: 'connection' })).toHaveCount(0)
   } finally {
     owner.stop()
   }
