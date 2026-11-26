@@ -65,7 +65,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-        run: mise run pr-title "$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json title --jq .title)"
+        run: |
+          PR_TITLE="$(gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json title --jq .title)"
+          export PR_TITLE
+          mise run pr-title
 
   # `if: always()`: GitHub counts a skipped required check as passed.
   verdict:

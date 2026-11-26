@@ -7,8 +7,9 @@ const TITLE = new RegExp(`^(${TYPES.join('|')})\\([a-z0-9-]+\\): \\S`)
 
 export const isConventional = (title: string) => TITLE.test(title)
 
+// CI passes the title in PR_TITLE: as an argument, mise would take a title like `-h` for its own flag.
 if (import.meta.main) {
-  const title = process.argv[2] ?? ''
+  const title = process.env.PR_TITLE ?? process.argv[2] ?? ''
   if (isConventional(title)) {
     console.log(`PR title follows type(scope): summary.`)
   } else {
