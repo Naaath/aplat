@@ -31,6 +31,8 @@ Bun workspaces under `packages/`. A package imports another only by its name (`@
 
 Before a PR, `mise run check` and `mise run e2e` are green.
 
+A Claude Code turn in this repository ends only once `mise run check` is green: the Stop hook runs it when something changed since its last green run [guard: .claude/hooks/stop-check.sh].
+
 ## Load when
 
 - [GLOSSARY.md](GLOSSARY.md): naming a type, a function, a file or a label.
