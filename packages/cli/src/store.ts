@@ -1,6 +1,7 @@
 // A subject's files and its owner: docs/format.md, "The log", "Idempotency" and "Commit protocol".
 import {
   broken,
+  closes,
   evaluate,
   FORMAT_VERSION,
   replay,
@@ -134,10 +135,7 @@ export function headOf(log: readonly Stored[], actor: Actor, base: number): numb
   return log.findLast((entry) => entry.actor === actor && entry.v <= base)?.v ?? 0
 }
 
-/** An entry whose only operation is `done` closes a round. */
-export const closesRound = (entry: Stored): boolean => entry.ops.length === 1 && entry.ops[0]?.type === 'done'
-
-export const lastDone = (log: readonly Stored[]): number => log.findLast(closesRound)?.v ?? 0
+export const lastDone = (log: readonly Stored[]): number => log.findLast(closes)?.v ?? 0
 
 /** An accepted answer as `aplat apply` prints it and `POST /ops` sends it. */
 export function answered(answer: Extract<Answer, { ok: true }>) {
@@ -153,7 +151,7 @@ export function invariantBroken(subject: Subject, slug: string): Refused | null 
 /** The one process that writes a subject, holding flock(2) on its `lock` file until `close`. */
 export class Owner {
   private readonly dir: string
-  private readonly slug: string
+  readonly slug: string
   private lock: number | null
   private readonly log: Stored[]
   private readonly byKey: Map<string, Stored>

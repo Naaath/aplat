@@ -1,0 +1,241 @@
+/* The boxes, as the validated prototype draws them. Shape and a glyph carry the kind, never colour alone:
+   a square for a fork, a circle for a world fork, a triangle for an outcome. */
+.box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  line-height: 1.2;
+  color: var(--ink);
+  transition:
+    border-color var(--t),
+    background-color var(--t);
+}
+
+.text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.fork {
+  padding: 6px 10px 6px 32px;
+  border: 2px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  font-weight: 700;
+}
+.fork::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border: 2px solid currentColor;
+  border-radius: 2px;
+  color: var(--muted);
+}
+.fork.open {
+  border-color: var(--open);
+}
+.fork.open::before {
+  color: var(--open);
+  background: var(--open-soft);
+}
+.fork.decided {
+  border-color: var(--chosen);
+}
+.fork.decided::before {
+  color: var(--chosen);
+  background: var(--chosen);
+}
+.fork.world {
+  border-color: var(--muted);
+  border-radius: 31px;
+  font-weight: 400;
+  font-style: italic;
+}
+.fork.world::before {
+  border-radius: 50%;
+  background: var(--bg);
+}
+.fork.irreversible {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--danger),
+    var(--shadow);
+}
+
+.outcome {
+  padding: 4px 10px 4px 28px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+}
+.outcome .text {
+  -webkit-line-clamp: 2;
+}
+.outcome::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  width: 10px;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--muted);
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.outcome.reached {
+  border-color: var(--chosen);
+  background: var(--chosen-soft);
+  font-weight: 700;
+}
+.outcome.reached::before {
+  background: var(--chosen);
+}
+
+.note,
+.danger {
+  gap: 6px;
+  align-items: flex-start;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+.note {
+  background: var(--note-soft);
+}
+.danger {
+  background: var(--danger-soft);
+}
+.note .text,
+.danger .text {
+  -webkit-line-clamp: 2;
+}
+.kind {
+  flex: none;
+  font-family: var(--f-mono);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.note .kind {
+  color: var(--note);
+}
+.danger .kind {
+  color: var(--danger);
+}
+
+/* Rejected recedes by shape and fill, never by faded text: no fill, a dashed border, text at 4.5:1 or more,
+   since a rejected box can still be selected and its fork reopened. */
+.box.rejected {
+  border-style: dashed;
+  border-color: var(--muted);
+  background: transparent;
+  color: var(--muted);
+  font-weight: 400;
+}
+.fork.rejected:not(.irreversible),
+.note.rejected,
+.danger.rejected {
+  box-shadow: none;
+}
+.fork.rejected::before {
+  color: var(--muted);
+  background: transparent;
+}
+.outcome.rejected::before {
+  background: var(--muted);
+}
+.note.rejected .kind,
+.danger.rejected .kind {
+  color: var(--muted);
+}
+
+.frame {
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed var(--frame);
+  border-radius: 10px;
+  background: var(--frame-soft);
+}
+.title {
+  position: absolute;
+  left: 0;
+  top: -22px;
+  color: var(--frame);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.fork.irreversible.selected {
+  outline-offset: 5px;
+}
+
+/* Badges sit on the border, out of the text's way. */
+.new,
+.flag {
+  position: absolute;
+  top: -9px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  font-family: var(--f-mono);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--surface);
+}
+.new {
+  left: -8px;
+  background: var(--accent);
+}
+.flag {
+  right: 10px;
+  background: var(--danger);
+}
+
+/* A branch label at its port, where its wire leaves; an empty branch's on a dashed stub. */
+.port {
+  position: absolute;
+  left: 100%;
+  display: flex;
+  align-items: center;
+  padding-left: 3px;
+  transform: translateY(-50%);
+}
+.port.stub {
+  padding-left: 0;
+}
+.port.stub::before {
+  content: '';
+  width: 28px;
+  border-top: 1.5px dashed var(--line);
+}
+/* A label shown in full raises its fork above the boxes next to it. React Flow writes each node's z-index inline,
+   which only !important overrides. */
+:global(.react-flow__node):has(.port :hover, .port :focus-visible) {
+  z-index: 10 !important;
+}
+
+/* Handles anchor the wires; nothing is connected by hand yet. */
+.box :global(.react-flow__handle),
+.frame :global(.react-flow__handle) {
+  opacity: 0;
+  pointer-events: none;
+}

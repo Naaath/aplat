@@ -1,0 +1,92 @@
+/* Wires: the chosen branch thick and solid, the recommended one dashed, what is rejected thin. */
+.wire {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+}
+.wire.chosen {
+  stroke: var(--chosen);
+  stroke-width: 3;
+}
+.wire.recommended {
+  stroke: var(--accent);
+  stroke-dasharray: 6 4;
+}
+.wire.rejected,
+.wire.dim {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.attachment {
+  stroke: var(--note);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 3;
+}
+.attachment.toDanger {
+  stroke: var(--danger);
+}
+.attachment.dim {
+  stroke: var(--line);
+}
+
+/* Labels: both branches weigh the same; only the recommendation's dashed outline sets one apart. A label fits
+   the 90 px between a fork and the next column (docs/format.md "The snapshot"), 13 px so it reads at 12 px at the
+   fit floor; a longer one ends in an ellipsis and shows in full on hover or focus. */
+.pill {
+  display: block;
+  max-width: 84px;
+  min-height: 24px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background-color var(--t),
+    border-color var(--t);
+}
+button.pill:hover {
+  border-color: var(--accent);
+}
+.pill:hover,
+.pill:focus-visible {
+  width: max-content;
+  max-width: 260px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pill.chosen {
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--surface);
+  font-weight: 700;
+  cursor: default;
+}
+.pill.recommended {
+  border: 1.5px dashed var(--accent);
+  color: var(--accent);
+}
+.pill.world {
+  font-style: italic;
+  cursor: default;
+}
+/* Rejected recedes by shape and fill, never by faded text: a rejected branch can still be decided. */
+.pill.rejected,
+.pill.dim {
+  border-style: dashed;
+  border-color: var(--muted);
+  background: var(--canvas);
+  box-shadow: none;
+  color: var(--muted);
+}
+.pill.rejected {
+  text-decoration: line-through;
+}

@@ -8,7 +8,31 @@ export type Removal = { id: Id; cascade: Id[] }
 export type Report = { round: number; decisions: Decision[]; changes: Written[]; removed: Removal[] }
 export type ReportAnswer = { ok: true; report: Report } | { ok: false; error: 'not-a-round'; detail: { round: number } }
 
-const closes = (entry: Entry) => entry.ops.length === 1 && entry.ops[0]?.type === 'done'
+/** An entry whose only operation is `done` closes a round. */
+export const closes = (entry: Entry): boolean => entry.ops.length === 1 && entry.ops[0]?.type === 'done'
+
+const POSITION = /\.(at|size)$/
+
+/**
+ * What is new: the items an agent created or changed since the user's last `done` and that still stand, which the
+ * page marks. Before the first `done` the whole subject is new, so nothing is. A position carries no meaning, so a
+ * move alone marks nothing. Docs/format.md, "Rounds and the report".
+ */
+export function newSinceDone(log: readonly Entry[]): Set<Id> {
+  const last = log.findLastIndex(closes)
+  if (last < 0) return new Set()
+  const marked = new Set<Id>()
+  for (const entry of log.slice(last + 1)) {
+    for (const { path, to } of entry.patch) {
+      const target = targetOf(path)
+      if (!target || !isId(target)) continue
+      // A deleted item has nothing left to mark, whoever deleted it.
+      if (path === `${target}.$item` && to === null) marked.delete(target)
+      else if (entry.actor !== 'user' && !POSITION.test(path)) marked.add(target)
+    }
+  }
+  return marked
+}
 
 /** What the user did in the round that ends at the `done` entry `round`: docs/format.md, "Rounds and the report". */
 export function report(log: readonly Entry[], round: number): ReportAnswer {

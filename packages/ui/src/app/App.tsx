@@ -1,0 +1,40 @@
+// The page: the top bar, the canvas, and what went wrong. The one place that composes the features.
+import { useEffect } from 'react'
+import { Canvas } from '../canvas/Canvas.tsx'
+import { useSync } from '../sync/page.ts'
+import styles from './app.module.css'
+import { Notice } from './Notice.tsx'
+import { TopBar } from './TopBar.tsx'
+
+export function App() {
+  const link = useSync((state) => state.link)
+  const hint = useSync((state) => state.refusal?.hint)
+  const title = useSync((state) => state.display.title)
+  useEffect(() => {
+    document.title = title ? `${title} · Aplat` : 'Aplat'
+  }, [title])
+  // Leaving the page while a gesture is unsent loses it: the browser asks first.
+  const unsent = useSync((state) => state.unsaved.length > 0 || state.pending.some((one) => one.v === null))
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (unsent) event.preventDefault()
+    }
+    addEventListener('beforeunload', warn)
+    return () => removeEventListener('beforeunload', warn)
+  }, [unsent])
+  if (link === 'refused') {
+    return (
+      <main className={styles.locked} aria-label="Canvas">
+        <h1>This page cannot open the subject</h1>
+        <p>{hint}</p>
+      </main>
+    )
+  }
+  return (
+    <div className={styles.app}>
+      <TopBar />
+      <Canvas />
+      <Notice />
+    </div>
+  )
+}

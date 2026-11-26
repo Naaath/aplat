@@ -195,7 +195,7 @@ test('an owner past its probe that answers what no route answers gets internal, 
   const w = workspace()
   w.aplat(['new', 'filing'])
   const answers: Record<string, () => Response> = {
-    '/subject': () => Response.json({ version: 0, subject: { version: 0 } }),
+    '/subject': () => Response.json({ slug: 'filing', version: 0, subject: { version: 0 } }),
     '/ops': () => Response.json({ accepted: true }),
   }
   const broken = Bun.serve({

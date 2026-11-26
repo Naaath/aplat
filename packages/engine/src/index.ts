@@ -1,6 +1,6 @@
 export type { Conflict, Target } from './conflicts.ts'
 export { evaluate, type ErrorCode, type Evaluation, type Forbidden, type Invalid, type Refusal } from './evaluate.ts'
-export { live } from './graph.ts'
+export { live, onlyOutcome, progress, rejected } from './graph.ts'
 export { broken, type InvariantName } from './invariants.ts'
 export {
   empty,
@@ -29,8 +29,17 @@ export {
   type Size,
   type Subject,
 } from './model.ts'
-export { OPERATIONS, type OpProblem } from './operations.ts'
+export { applyOps, OPERATIONS, type OpProblem } from './operations.ts'
 export { replay } from './patch.ts'
 export { place } from './place.ts'
-export { report, type Decision, type Removal, type Report, type ReportAnswer, type Written } from './report.ts'
+export {
+  closes,
+  newSinceDone,
+  report,
+  type Decision,
+  type Removal,
+  type Report,
+  type ReportAnswer,
+  type Written,
+} from './report.ts'
 export { warnings, type Warning } from './warnings.ts'

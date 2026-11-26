@@ -1,12 +1,12 @@
 // The owner's server: docs/format.md, "The server". It answers one request at a time: `Owner.handle` is
 // synchronous, so nothing runs between a request's conflict check and its append.
-import type { Actor, Json } from '@aplat/engine'
+import { closes, type Actor, type Json } from '@aplat/engine'
 import { rmSync } from 'node:fs'
 import { join, normalize } from 'node:path'
 import { isRecord } from './canonical.ts'
 import { malformed, STATUSES, type Refused } from './errors.ts'
 import { SESSION, type Stored } from './schema.ts'
-import { answered, closesRound, files, type Owner } from './store.ts'
+import { answered, files, type Owner } from './store.ts'
 
 type Tokens = { page: string; agent: string }
 
@@ -146,7 +146,7 @@ export function serve({ dir, slug, owner, tokens, page, closed, crashed, idleTim
 
   const done: Route = (request, _actor, url) => {
     server.timeout(request, 0)
-    const found = owner.entries.find((entry) => entry.v > after(url) && closesRound(entry))
+    const found = owner.entries.find((entry) => entry.v > after(url) && closes(entry))
     if (found) return json({ done: found.v })
     return new Promise<Response>((resolve) => {
       const stop = () => {
@@ -154,7 +154,7 @@ export function serve({ dir, slug, owner, tokens, page, closed, crashed, idleTim
         enders.delete(end)
       }
       const listener = (entry: Stored) => {
-        if (!closesRound(entry)) return
+        if (!closes(entry)) return
         stop()
         resolve(json({ done: entry.v }))
       }
@@ -193,7 +193,9 @@ export function serve({ dir, slug, owner, tokens, page, closed, crashed, idleTim
     port: 0,
     idleTimeout,
     routes: {
-      '/subject': { GET: guarded(() => json({ version: owner.subject.version, subject: owner.subject })) },
+      '/subject': {
+        GET: guarded(() => json({ slug: owner.slug, version: owner.subject.version, subject: owner.subject })),
+      },
       '/ops': { POST: guarded(ops) },
       '/events': { GET: guarded(events) },
       '/done': { GET: guarded(done) },

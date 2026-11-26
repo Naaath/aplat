@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { report } from './report.ts'
+import { newSinceDone, report } from './report.ts'
 import { create, danger, FILING, fork, id, note, outcome, path, session } from './testing.ts'
 
 const done = { type: 'done' } as const
@@ -118,4 +118,24 @@ test('gives each decision as it stood at the end of its round, whatever the user
   s.send('user', [done])
   const answer = report(s.log, 3)
   expect(answer.ok && answer.report.decisions).toEqual<unknown>([{ fork: 'f1', chosen: 1, label: 'No' }])
+})
+
+test('new: what an agent created or changed since the last done and that still stands', () => {
+  const s = session(FILING)
+  s.send('agent:a', [{ type: 'set', path: path('o5.text'), value: 'Batch filing, nightly' }])
+  expect(newSinceDone(s.log).size).toBe(0)
+  s.send('user', [done])
+  s.send('agent:a', [create('o6', outcome('Paper filing'))])
+  s.send('agent:a', [{ type: 'set', path: path('f2.text'), value: 'Does each funder have an API?' }])
+  s.send('agent:a', [create('o7', outcome('Wait and see'))])
+  s.send('agent:a', [{ type: 'delete', id: id('o7') }])
+  s.send('agent:a', [{ type: 'delete', id: id('n1') }])
+  s.send('agent:a', [{ type: 'set', path: path('o4.text'), value: 'API filing, daily' }])
+  s.send('user', [{ type: 'delete', id: id('o4') }])
+  s.send('agent:a', [{ type: 'set', path: path('o3.at'), value: { x: 0, y: 400 } }])
+  s.send('agent:a', [{ type: 'set', path: path('title'), value: 'Filing' }])
+  s.send('user', [{ type: 'set', path: path('o5.text'), value: 'Batch filing' }])
+  expect<string[]>([...newSinceDone(s.log)].toSorted()).toEqual(['f2', 'o6'])
+  s.send('user', [done])
+  expect(newSinceDone(s.log).size).toBe(0)
 })

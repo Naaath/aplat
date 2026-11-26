@@ -79,7 +79,7 @@ test('serves the page to anyone who names this server, and every other route onl
     expect(refused).toMatchObject({ status: 401, body: { error: 'forbidden', detail: { reason: 'token' } } })
   }
   const subject = await fetch(`${s.origin}/subject`, { headers: s.as(TOKENS.agent) })
-  expect(await subject.json()).toMatchObject({ version: 0, subject: { title: '' } })
+  expect(await subject.json()).toMatchObject({ slug: 's', version: 0, subject: { title: '' } })
 })
 
 test('refuses a request whose Host is not this server, or whose Origin is another page', async () => {
