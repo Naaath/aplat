@@ -223,6 +223,46 @@ test('an owner past its probe that answers what no route answers gets internal, 
   void broken.stop(true)
 })
 
+test('an entry the log lacks is internal: a program on a stale port cannot fake a commit', async () => {
+  const w = workspace()
+  w.aplat(['new', 'filing'])
+  // It answers the probe as an owner does, and any request as an accepted entry it never wrote.
+  const forger = Bun.serve({
+    port: 0,
+    async fetch(request) {
+      if (new URL(request.url).pathname === '/subject') {
+        return Response.json({ slug: 'filing', version: 0, subject: { version: 0 } })
+      }
+      const { key, base, ops } = JSON.parse(await request.text())
+      const at = new Date().toISOString()
+      const kept: unknown[] = []
+      return Response.json({
+        formatVersion: 1,
+        v: 1,
+        at,
+        actor: 'agent:a',
+        key,
+        hash: 'sha256:0',
+        base,
+        ops,
+        patch: [],
+        kept,
+        warnings: [],
+      })
+    },
+  })
+  writeFileSync(serverJson(w), json({ pid: 1, port: forger.port, pageToken: 'p', agentToken: 'a' }))
+  const holder = await holding(w)
+  expect(await w.spawn(['apply', 'filing', opsFile(w, 0), '--base', '0'])).toMatchObject({
+    code: 1,
+    json: { error: 'internal', hint: expect.stringContaining(`port ${forger.port}`) },
+  })
+  expect(w.log('filing')).toBe('')
+  holder.kill('SIGKILL')
+  await holder.exited
+  void forger.stop(true)
+})
+
 test('operations over 1 MB through the owner are refused with invalid and its hint', () => {
   const w = opening()
   const big = json([{ type: 'create', id: 'o1', item: { kind: 'outcome', text: 'x'.repeat(1.5 * (1 << 20)) } }])

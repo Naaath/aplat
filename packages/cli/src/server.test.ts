@@ -27,14 +27,13 @@ function started({ idleTimeout }: { idleTimeout?: number } = {}) {
   writeFileSync(join(page, 'index.html'), '<!doctype html><title>aplat</title>')
   const owner = Owner.start(dir, 's')
   if (!owner.ok) throw new Error('the owner did not start')
-  let closed = 0
+  const stopped = Promise.withResolvers<void>()
   const server = serve({
-    dir,
     slug: 's',
     owner: owner.owner,
     tokens: TOKENS,
     page,
-    closed: () => (closed += 1),
+    closed: () => stopped.resolve(),
     crashed: () => join(dir, 'crash.txt'),
     idleTimeout,
   })
@@ -50,7 +49,7 @@ function started({ idleTimeout }: { idleTimeout?: number } = {}) {
   const send = (token: string, base: number, ops: unknown[], session?: string) =>
     post(token, { key: `k${(keys += 1)}`, base, head: 0, ops }, session)
   const lines = () => readFileSync(files(dir).log, 'utf8').split('\n').filter(Boolean)
-  return { dir, origin, as, post, send, lines, closed: () => closed }
+  return { dir, origin, as, post, send, lines, stopped: stopped.promise }
 }
 
 test('serves the page to anyone who names this server, and every other route only with a token', async () => {
@@ -311,18 +310,36 @@ test('each commit writes the snapshot at once, before the owner closes', async (
   expect(JSON.parse(readFileSync(files(s.dir).snapshot, 'utf8'))).toMatchObject({ version: 1 })
 })
 
+test('a snapshot that cannot be written fails no committed request, and the close still frees the subject', async () => {
+  const s = started()
+  // A folder where the snapshot goes: renaming a new snapshot over it fails, as a full disk fails the write.
+  mkdirSync(files(s.dir).snapshot)
+  const committed = await s.send(TOKENS.agent, 0, FILING.slice(0, 1))
+  expect(committed.status).toBe(200)
+  expect(await committed.json()).toMatchObject({ v: 1 })
+  expect(s.lines()).toHaveLength(1)
+  const closing = await fetch(`${s.origin}/close`, { method: 'POST', headers: s.as(TOKENS.agent) })
+  expect(closing.status).toBe(200)
+  expect(await closing.json()).toEqual({ closed: true, snapshot: expect.stringContaining('was not written') })
+  expect(existsSync(files(s.dir).server)).toBe(false)
+  const next = Owner.start(s.dir, 's')
+  expect(next.ok).toBe(true)
+  if (next.ok) next.owner.close()
+  await s.stopped
+})
+
+// Bun closes an idle connection at the earliest 4 s after it opened, whatever the idle timeout below that: each held
+// route opens the first connection of its own server, and stays idle past it.
 test('routes held open outlive the idle timeout of every other connection', async () => {
-  const s = started({ idleTimeout: 1 })
-  await s.send(TOKENS.agent, 0, FILING.slice(0, 1))
-  const waiting = fetch(`${s.origin}/done?after=0`, { headers: s.as(TOKENS.agent) })
-  const events = await fetch(`${s.origin}/events?after=0`, { headers: s.as(TOKENS.page) })
-  const reader = events.body?.getReader()
-  const decoder = new TextDecoder()
-  expect(decoder.decode((await reader?.read())?.value)).toStartWith('id: 1\n')
-  // Both connections now sit idle past the idle timeout, which the test lowered to a second.
-  await Bun.sleep(2500)
-  await s.send(TOKENS.page, 1, [{ type: 'done' }])
-  expect(await (await waiting).json()).toEqual({ done: 2 })
-  expect(decoder.decode((await reader?.read())?.value)).toStartWith('id: 2\n')
+  const waiter = started({ idleTimeout: 1 })
+  const streamer = started({ idleTimeout: 1 })
+  const waiting = fetch(`${waiter.origin}/done?after=0`, { headers: waiter.as(TOKENS.agent) })
+  const events = fetch(`${streamer.origin}/events?after=0`, { headers: streamer.as(TOKENS.page) })
+  await Bun.sleep(5000)
+  await waiter.send(TOKENS.page, 0, [{ type: 'done' }])
+  await streamer.send(TOKENS.agent, 0, FILING.slice(0, 1))
+  expect(await (await waiting).json()).toEqual({ done: 1 })
+  const reader = (await events).body?.getReader()
+  expect(new TextDecoder().decode((await reader?.read())?.value)).toStartWith('id: 1\n')
   await reader?.cancel()
 }, 15_000)

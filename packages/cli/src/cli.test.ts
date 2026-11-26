@@ -90,6 +90,17 @@ test('an unexpected error answers internal and leaves its stack in a crash file 
   expect(readFileSync(file, 'utf8')).toContain('aplat show s')
 })
 
+test('apply with no server answers its committed entry even when the snapshot cannot be written', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  // A folder where the snapshot goes: renaming a new snapshot over it fails, as a full disk fails the write.
+  rmSync(join(w.subject('s'), 'subject.json'))
+  mkdirSync(join(w.subject('s'), 'subject.json'))
+  const applied = w.aplat(['apply', 's', '-', '--base', '0'], { stdin: json(FILING.slice(0, 1)) })
+  expect(applied).toMatchObject({ code: 0, json: { v: 1 } })
+  expect(w.log('s').trim().split('\n')).toHaveLength(1)
+})
+
 test('apply refuses a malformed request with invalid before the engine sees it, and writes nothing', () => {
   const w = workspace()
   w.aplat(['new', 's', '--title', 'Filing'])

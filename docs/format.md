@@ -197,11 +197,11 @@ The owner (the server, or `aplat apply` when no server runs) handles one request
 4. Apply the operations to a copy of the subject and check the invariants. On any refusal, discard the copy and write nothing.
 5. Append the entry to `<slug>/log.jsonl` and flush it to disk. If the write fails, cut the file back to its length before the write, discard the copy, and answer `io`: the subject and the log stay what they were. If cutting back fails too, the log may end in a partial line that the next entry would be glued to: the owner writes nothing more and answers `io` to every request until it restarts, and the next start cuts the line ("On start", step 2).
 6. Replace the subject with the copy, answer, and push the entry to every connected page.
-7. Write `<slug>/subject.json` to a temporary file, flush it, and rename it over the old one. This step may lag; it never decides anything.
+7. Write `<slug>/subject.json` to a temporary file, flush it, and rename it over the old one. This step may lag; it never decides anything: if it fails, the request stands, the owner says so on stderr, and the next write catches the snapshot up.
 
 On start the owner:
 
-1. Opens `lock` and takes `flock(LOCK_EX | LOCK_NB)` on it. The kernel holds this lock for the life of the process and releases it however the process ends, in any PID namespace; there is nothing to clean up. If the lock is held, an owner already runs: the CLI talks to it through `<slug>/server.json` once a probe, `GET /subject` with the agent token, answers `{ slug, version, subject }` within a second. While no server answers so (another `aplat apply` holds the lock for one call, a server starts or stops, or `<slug>/server.json` is stale and its port refuses, hangs or answers something else), the CLI retries for two seconds (`APLAT_LOCK_WAIT_MS` changes the wait), then answers `locked`. It sends nothing else to a port that failed the probe, and an answer of a probed server that no route gives is `internal`. An owner that takes the lock removes the `<slug>/server.json` and `<slug>/open.html` a dead server left.
+1. Opens `lock` and takes `flock(LOCK_EX | LOCK_NB)` on it. The kernel holds this lock for the life of the process and releases it however the process ends, in any PID namespace; there is nothing to clean up. If the lock is held, an owner already runs: the CLI talks to it through `<slug>/server.json` once a probe, `GET /subject` with the agent token, answers `{ slug, version, subject }` within a second. While no server answers so (another `aplat apply` holds the lock for one call, a server starts or stops, or `<slug>/server.json` is stale and its port refuses, hangs or answers something else), the CLI retries for two seconds (`APLAT_LOCK_WAIT_MS` changes the wait), then answers `locked`. It sends nothing else to a port that failed the probe, and an answer of a probed server that no route gives is `internal`, as is an entry it answers that `<slug>/log.jsonl` lacks: a program on a dead owner's port cannot fake a commit. An owner that takes the lock removes the `<slug>/server.json` and `<slug>/open.html` a dead server left.
 2. Cuts `<slug>/log.jsonl` after its last newline: a partial last line is a write that crashed before step 5 finished, so it was never answered.
 3. Reads `<slug>/subject.json`. If it is missing or not valid JSON, it is rebuilt from the log. If it is valid but its `version` is past the log's last entry, or replaying the log up to its `version` gives something else, it was edited outside aplat: the owner refuses to start with `edited` and prints the paths that differ.
 4. Replays the entries after the snapshot's `version`.
@@ -226,13 +226,13 @@ What the tokens protect: they keep the agent's tools from acting as the user by 
 - Once `POST /close` runs, every request is refused with `no-owner` and writes nothing, a `POST /ops` whose body was still arriving included.
 - Every answer that is not a success is `{ error, detail, hint }`, as the CLI prints it [guard: scripts/guards/errors.ts]: 401 `forbidden` without a valid token, 403 `forbidden` when `Host` or `Origin` fails, 404 `usage` for no such route, 400 `invalid` for a malformed request, 413 `invalid` (`reason: too-large`) for a body over 1 MB, 409 for any other refusal of `POST /ops`, 503 `no-owner` once the owner closes, and 500 `internal` when the server fails.
 
-| Route                   | Answer                                                                                                 |
-| ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `GET /subject`          | `{ slug, version, subject }`                                                                           |
-| `POST /ops`             | the entry as `aplat apply` prints it, `warnings` included, or the refusal                              |
-| `GET /events?after=<v>` | server-sent events, one per entry with a greater `v`                                                   |
-| `GET /done?after=<v>`   | held open until a `done` entry with a greater `v` exists, then `{ done: <v> }`                         |
-| `POST /close`           | the owner flushes, writes the snapshot, removes `<slug>/server.json` and `<slug>/open.html`, and exits |
+| Route                   | Answer                                                                                                                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /subject`          | `{ slug, version, subject }`                                                                                                                                                                               |
+| `POST /ops`             | the entry as `aplat apply` prints it, `warnings` included, or the refusal                                                                                                                                  |
+| `GET /events?after=<v>` | server-sent events, one per entry with a greater `v`                                                                                                                                                       |
+| `GET /done?after=<v>`   | held open until a `done` entry with a greater `v` exists, then `{ done: <v> }`                                                                                                                             |
+| `POST /close`           | `{ closed: true }`: the owner writes the snapshot, frees the lock, removes `<slug>/server.json` and `<slug>/open.html`, and exits; a snapshot it could not write stops none of it, and `snapshot` says why |
 
 ## The CLI
 
@@ -249,27 +249,27 @@ Every command but `report --markdown` prints one JSON object on stdout and nothi
 | `aplat apply <slug> <ops.json \| -> --base <v> [--key <k>]` | the entry, `replayed: true` on a retry, and the engine's `warnings` on the subject it leaves, through the owner if one runs; `<ops.json>` is a JSON array of operations, `-` reads it from stdin | 0, 2, 3         |
 | `aplat wait <slug> --after <cursor> [--timeout <s>]`        | `{ done }`; without `--timeout` it waits as long as the user takes, and it answers `no-owner` (exit 4) when no owner runs or the owner stops                                                     | 0, 2, 3, 4, 124 |
 | `aplat report <slug> --round <v> [--markdown]`              | the report, or its Markdown with `--markdown`                                                                                                                                                    | 0, 2, 3         |
-| `aplat close <slug>`                                        | `{ closed: true }`                                                                                                                                                                               | 0, 2, 3, 4      |
+| `aplat close <slug>`                                        | `{ closed: true }`, with `snapshot` saying why when the owner could not write the snapshot                                                                                                       | 0, 2, 3, 4      |
 | `aplat schema`                                              | the JSON Schema (draft 2020-12) of the array of operations `apply` reads                                                                                                                         | 0               |
 
 A command that succeeds exits 0. Every other answer is `{ error, detail, hint }`, `hint` being one sentence that names the fix, and exits with the code of its `error`. The Exit column of the command table lists the exits of the errors each command answers (`ANSWERS` in `packages/cli/src/errors.ts`), leaving out 1: any command may answer `usage` or `internal`. The table below lists every `error` the CLI answers [guard: scripts/guards/errors.ts]:
 
-| Error             | Exit | When                                                                                     |
-| ----------------- | ---- | ---------------------------------------------------------------------------------------- |
-| `usage`           | 1    | the command line is wrong                                                                |
-| `internal`        | 1    | aplat failed unexpectedly; `detail.file` holds the stack                                 |
-| `conflict`        | 2    | another actor changed the request's footprint since `base` ("Conflicts")                 |
-| `key-reused`      | 2    | the key committed other operations, or another actor's ("Idempotency")                   |
-| `invalid`         | 2    | the request's shape, a version, an operation or an invariant ("Requests and operations") |
-| `forbidden`       | 2    | an operation of the user's, or a change to a decided fork's context                      |
-| `not-on-stack`    | 2    | an `undo` or a `redo` of an entry off the actor's stack (#15)                            |
-| `nothing-to-undo` | 2    | an undo or a redo that would change nothing (#15)                                        |
-| `cannot-undo`     | 2    | an undo or a redo that would break an invariant (#15)                                    |
-| `not-a-round`     | 2    | `report --round` names no `done`                                                         |
-| `exists`          | 2    | `new` on a slug that already has a subject                                               |
-| `locked`          | 2    | another command held the subject past the wait                                           |
-| `edited`          | 2    | the log or the snapshot was edited outside aplat ("On start")                            |
-| `io`              | 2    | the append failed and was cut back, or the owner stopped writing ("Commit protocol")     |
-| `no-such-subject` | 3    | the slug has no subject                                                                  |
-| `no-owner`        | 4    | no owner answers: none started, or it stopped                                            |
-| `timeout`         | 124  | `wait --timeout` ran out                                                                 |
+| Error             | Exit | When                                                                                                 |
+| ----------------- | ---- | ---------------------------------------------------------------------------------------------------- |
+| `usage`           | 1    | the command line is wrong                                                                            |
+| `internal`        | 1    | aplat failed unexpectedly (`detail.file` holds the stack), or a program posing as the owner answered |
+| `conflict`        | 2    | another actor changed the request's footprint since `base` ("Conflicts")                             |
+| `key-reused`      | 2    | the key committed other operations, or another actor's ("Idempotency")                               |
+| `invalid`         | 2    | the request's shape, a version, an operation or an invariant ("Requests and operations")             |
+| `forbidden`       | 2    | an operation of the user's, or a change to a decided fork's context                                  |
+| `not-on-stack`    | 2    | an `undo` or a `redo` of an entry off the actor's stack (#15)                                        |
+| `nothing-to-undo` | 2    | an undo or a redo that would change nothing (#15)                                                    |
+| `cannot-undo`     | 2    | an undo or a redo that would break an invariant (#15)                                                |
+| `not-a-round`     | 2    | `report --round` names no `done`                                                                     |
+| `exists`          | 2    | `new` on a slug that already has a subject                                                           |
+| `locked`          | 2    | another command held the subject past the wait                                                       |
+| `edited`          | 2    | the log or the snapshot was edited outside aplat ("On start")                                        |
+| `io`              | 2    | the append failed and was cut back, or the owner stopped writing ("Commit protocol")                 |
+| `no-such-subject` | 3    | the slug has no subject                                                                              |
+| `no-owner`        | 4    | no owner answers: none started, or it stopped                                                        |
+| `timeout`         | 124  | `wait --timeout` ran out                                                                             |

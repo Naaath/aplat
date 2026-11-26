@@ -47,6 +47,17 @@ function statuses(text: string): { pairs: string[]; line: number } | null {
   return { pairs: pairs.toSorted(), line: index + 1 }
 }
 
+const SERVER = 'packages/cli/src/server.ts'
+
+/** Each line of the server's code that writes an HTTP status as a number, as `{ line, status }`. */
+function literalStatuses(text: string): { line: number; status: string }[] {
+  return text.split('\n').flatMap((line, index) => {
+    if (/^\s*\*/.test(line)) return []
+    const status = /(?<![\w.])[1-5]\d\d(?![\w.])/.exec(line.replace(/\/\/.*$/, ''))?.[0]
+    return status ? [{ line: index + 1, status }] : []
+  })
+}
+
 const exitsOf = (codes: readonly (keyof typeof ERRORS)[]) =>
   [...new Set([0, ...codes.map((code) => ERRORS[code])])].filter((exit) => exit !== 1).toSorted((a, b) => a - b)
 
@@ -77,6 +88,13 @@ export function check(root: string): Violation[] {
     .map(({ status, error }) => `${status} ${error ?? '*'}`)
     .toSorted()
   return [
+    ...literalStatuses(readFileSync(join(root, SERVER), 'utf8')).map(({ line, status }) => ({
+      file: SERVER,
+      line,
+      rule: 'errors',
+      message: `${SERVER} writes the HTTP status ${status} as a number`,
+      fix: 'give the status a kind in STATUSES of packages/cli/src/errors.ts, with its error, and pass the kind to json',
+    })),
     ...(http === null
       ? [
           violation(
