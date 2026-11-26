@@ -28,7 +28,8 @@ export type Request = { key: string; base: number; head: number; ops: Op[] }
 
 /** The owner, as the page reaches it. Each call throws when the connection fails. */
 export type Transport = {
-  subject: () => Promise<Answer<Subject>>
+  /** The subject and its slug, the name `aplat open` takes. */
+  subject: () => Promise<Answer<{ slug: string; subject: Subject }>>
   post: (request: Request) => Promise<Answer<Stored>>
   /**
    * Opens `/events` after `v` and calls `entry` with each entry. Resolves when the stream ends: with the owner's
@@ -49,6 +50,8 @@ type Link = 'connecting' | 'live' | 'lost' | 'stopped' | 'refused'
 
 export type SyncState = {
   link: Link
+  /** The subject's slug, from the first load: the page names it when it says to run `aplat open` again. */
+  slug: string
   confirmed: Subject
   log: Stored[]
   /** The user's gestures the confirmed subject does not hold yet, oldest first, sent one at a time. */
@@ -88,6 +91,7 @@ const fatal = ({ error, detail }: Refused) =>
 export function createSync(transport: Transport) {
   const store = createStore<SyncState>(() => ({
     link: 'connecting',
+    slug: '',
     confirmed: empty(),
     log: [],
     pending: [],
@@ -158,7 +162,7 @@ export function createSync(transport: Transport) {
     // A failed reload changes nothing: the stream, retrying, decides whether the owner is gone.
     if (!answer) return
     if (!answer.ok) return fatal(answer.refused) ? stop() : undefined
-    if (answer.value.version > store.getState().confirmed.version) update({ confirmed: answer.value })
+    if (answer.value.subject.version > store.getState().confirmed.version) update({ confirmed: answer.value.subject })
   }
 
   const deliver = async (gesture: Gesture) => {
@@ -232,7 +236,7 @@ export function createSync(transport: Transport) {
     const answer = await transport.subject().catch(() => null)
     if (!answer || (!answer.ok && fatal(answer.refused))) return stop()
     if (!answer.ok) return update({ link: 'refused', refusal: { ...answer.refused, ops: [] } })
-    update({ confirmed: answer.value })
+    update({ slug: answer.value.slug, confirmed: answer.value.subject })
     await follow()
   }
 

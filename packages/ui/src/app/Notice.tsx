@@ -52,11 +52,12 @@ function gesture(ops: Op[], subject: Subject): string {
 function Stopped() {
   const unsaved = useSync((state) => state.unsaved)
   const subject = useSync((state) => state.display)
+  const slug = useSync((state) => state.slug)
   return (
     <div className={`${styles.notice} ${styles.stopped}`} role="alert">
       <p>
-        <strong>aplat stopped or restarted.</strong> Run <code>aplat open</code> for this subject again and open the new
-        URL it prints. This page can no longer change the subject.
+        <strong>aplat stopped or restarted.</strong> Run <code>aplat open {slug}</code> again and open the new URL it
+        prints. This page can no longer change the subject.
       </p>
       {unsaved.length > 0 ? (
         <>

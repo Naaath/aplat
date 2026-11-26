@@ -55,8 +55,7 @@ export function http(token: string | null): Transport {
   return {
     async subject() {
       if (!token) return { ok: false, refused: NO_TOKEN }
-      const answer = await answerOf<{ subject: Subject }>(await fetch('/subject', { headers: { authorization } }))
-      return answer.ok ? { ok: true, value: answer.value.subject } : answer
+      return answerOf<{ slug: string; subject: Subject }>(await fetch('/subject', { headers: { authorization } }))
     },
     async post(request) {
       const response = await fetch('/ops', {

@@ -8,7 +8,8 @@ export type Removal = { id: Id; cascade: Id[] }
 export type Report = { round: number; decisions: Decision[]; changes: Written[]; removed: Removal[] }
 export type ReportAnswer = { ok: true; report: Report } | { ok: false; error: 'not-a-round'; detail: { round: number } }
 
-const closes = (entry: Entry) => entry.ops.length === 1 && entry.ops[0]?.type === 'done'
+/** An entry whose only operation is `done` closes a round. */
+export const closes = (entry: Entry): boolean => entry.ops.length === 1 && entry.ops[0]?.type === 'done'
 
 const POSITION = /\.(at|size)$/
 

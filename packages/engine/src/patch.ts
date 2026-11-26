@@ -71,8 +71,9 @@ export function applyPatch(subject: Subject, patch: readonly Change[]): Subject 
 }
 
 /**
- * The subject the log gives: each entry's patch in order, from the empty subject or from a snapshot. An entry at
- * or below the snapshot's version is already in it and is skipped, so a subject never goes back.
+ * The subject the log gives: each entry's patch in order, from the empty subject or from `from`, the subject it
+ * continues (the owner's, or the page's last snapshot). An entry at or below `from`'s version is already in it and
+ * is skipped, so a subject never goes back.
  */
 export function replay(log: readonly Entry[], from: Subject = empty()): Subject {
   return log

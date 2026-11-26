@@ -35,7 +35,7 @@ test('the owner restarts: the page stops, says how to get back, lists the move i
     await drag(page, 'Outcome: API filing', 120, 60)
 
     await expect(stopped(page)).toBeVisible({ timeout: 15_000 })
-    await expect(stopped(page)).toContainText('Run aplat open for this subject again and open the new URL it prints.')
+    await expect(stopped(page)).toContainText('Run aplat open filing again and open the new URL it prints.')
     await expect(stopped(page)).toContainText('Not saved:Move “API filing”')
     // The page no longer moves a box, and asks before it is left with a gesture unsaved.
     const still = await placed(page, 'o1')

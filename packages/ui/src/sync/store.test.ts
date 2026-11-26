@@ -72,7 +72,7 @@ function owner(log: Stored[]) {
   const transport: Transport = {
     subject: async () => {
       if (subject instanceof Error) throw subject
-      return subject
+      return subject.ok ? { ok: true, value: { slug: 'filing', subject: subject.value } } : subject
     },
     post: (request) => {
       posted.push(request)

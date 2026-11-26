@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // The `aplat` command: docs/format.md, "The CLI". Every command prints one JSON object, `report --markdown` aside.
-import { report, type Actor, type Json } from '@aplat/engine'
+import { closes, report, type Actor, type Json } from '@aplat/engine'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -16,18 +16,7 @@ import { SLUG, subjectsRoot } from './location.ts'
 import { markdown } from './markdown.ts'
 import { deepIssue, Ops, SESSION, Stored, tooDeep } from './schema.ts'
 import { serve } from './server.ts'
-import {
-  answered,
-  closesRound,
-  exists,
-  files,
-  headOf,
-  invariantBroken,
-  lastDone,
-  load,
-  Owner,
-  PRIVATE,
-} from './store.ts'
+import { answered, exists, files, headOf, invariantBroken, lastDone, load, Owner, PRIVATE } from './store.ts'
 
 const USAGE = `aplat <command> <slug> [options]
   new <slug> [--title <t>]                           create a subject
@@ -146,6 +135,7 @@ async function patiently<T>(attempt: () => T | undefined, deadline = Date.now() 
 
 // What each route answers when it succeeds ("The server"). Anything else is not this subject's owner.
 const Probed = z.strictObject({
+  slug: z.string(),
   version: z.number().int().nonnegative(),
   subject: z.looseObject({ version: z.number() }),
 })
@@ -403,7 +393,7 @@ async function wait(): Promise<unknown> {
   const cursor = integer('after')
   const seconds = values.timeout === undefined ? undefined : Number(values.timeout)
   if (seconds !== undefined && !(seconds > 0)) return usage('--timeout <s> is a number of seconds, more than 0')
-  const done = loaded(dir).log.find((entry) => entry.v > cursor && closesRound(entry))
+  const done = loaded(dir).log.find((entry) => entry.v > cursor && closes(entry))
   if (done) return { done: done.v }
   const signal = seconds ? AbortSignal.timeout(seconds * 1000) : undefined
   return patiently(async () => {

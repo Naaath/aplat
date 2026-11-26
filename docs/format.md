@@ -201,7 +201,7 @@ The owner (the server, or `aplat apply` when no server runs) handles one request
 
 On start the owner:
 
-1. Opens `lock` and takes `flock(LOCK_EX | LOCK_NB)` on it. The kernel holds this lock for the life of the process and releases it however the process ends, in any PID namespace; there is nothing to clean up. If the lock is held, an owner already runs: the CLI talks to it through `<slug>/server.json` once a probe, `GET /subject` with the agent token, answers `{ version, subject }` within a second. While no server answers so (another `aplat apply` holds the lock for one call, a server starts or stops, or `<slug>/server.json` is stale and its port refuses, hangs or answers something else), the CLI retries for two seconds (`APLAT_LOCK_WAIT_MS` changes the wait), then answers `locked`. It sends nothing else to a port that failed the probe, and an answer of a probed server that no route gives is `internal`. An owner that takes the lock removes the `<slug>/server.json` and `<slug>/open.html` a dead server left.
+1. Opens `lock` and takes `flock(LOCK_EX | LOCK_NB)` on it. The kernel holds this lock for the life of the process and releases it however the process ends, in any PID namespace; there is nothing to clean up. If the lock is held, an owner already runs: the CLI talks to it through `<slug>/server.json` once a probe, `GET /subject` with the agent token, answers `{ slug, version, subject }` within a second. While no server answers so (another `aplat apply` holds the lock for one call, a server starts or stops, or `<slug>/server.json` is stale and its port refuses, hangs or answers something else), the CLI retries for two seconds (`APLAT_LOCK_WAIT_MS` changes the wait), then answers `locked`. It sends nothing else to a port that failed the probe, and an answer of a probed server that no route gives is `internal`. An owner that takes the lock removes the `<slug>/server.json` and `<slug>/open.html` a dead server left.
 2. Cuts `<slug>/log.jsonl` after its last newline: a partial last line is a write that crashed before step 5 finished, so it was never answered.
 3. Reads `<slug>/subject.json`. If it is missing or not valid JSON, it is rebuilt from the log. If it is valid but its `version` is past the log's last entry, or replaying the log up to its `version` gives something else, it was edited outside aplat: the owner refuses to start with `edited` and prints the paths that differ.
 4. Replays the entries after the snapshot's `version`.
@@ -228,7 +228,7 @@ What the tokens protect: they keep the agent's tools from acting as the user by 
 
 | Route                   | Answer                                                                                                 |
 | ----------------------- | ------------------------------------------------------------------------------------------------------ |
-| `GET /subject`          | `{ version, subject }`                                                                                 |
+| `GET /subject`          | `{ slug, version, subject }`                                                                           |
 | `POST /ops`             | the entry as `aplat apply` prints it, `warnings` included, or the refusal                              |
 | `GET /events?after=<v>` | server-sent events, one per entry with a greater `v`                                                   |
 | `GET /done?after=<v>`   | held open until a `done` entry with a greater `v` exists, then `{ done: <v> }`                         |
