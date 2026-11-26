@@ -36,6 +36,7 @@ Before a PR, `mise run check` and `mise run e2e` are green.
 - [docs/standards/guards.md](docs/standards/guards.md): adding or changing a lint rule, a guard or a CI gate, or when a review comment repeats.
 - [docs/standards/git.md](docs/standards/git.md): committing, opening a PR, or splitting work into PRs.
 - [docs/adr/README.md](docs/adr/README.md): making a decision that is hard to undo.
+- [docs/sources.md](docs/sources.md): choosing a library or a pattern, or questioning a design choice.
 - [.claude/skills/subject-protocol/SKILL.md](.claude/skills/subject-protocol/SKILL.md): changing `docs/format.md` or ADR 0001, or code that writes the log, starts the owner, undoes, redoes, or computes conflicts.
 
 ## Rules

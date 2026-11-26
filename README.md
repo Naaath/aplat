@@ -37,7 +37,8 @@ mise run e2e     # Playwright flows
 ## Decided
 
 - How two actors share a subject, and why: [ADR 0001](docs/adr/0001-one-owner-and-a-log.md). One owner per open subject, the log as the record, conflicts refused instead of overwritten, per-actor undo.
-- The files, operations, server and CLI: [the subject format](docs/format.md). A subject lives in `.aplat/` at the root of the repository you work in, else in your home directory.
+- The files, operations, server and CLI: [the subject format](docs/format.md). Inside a git repository, a subject lives in `aplat/` under the repository's git common directory, shared by every worktree and never committed; outside one, in `~/.aplat/`.
+- The sources the design stands on, and what aplat took from each: [sources](docs/sources.md).
 
 ## Next
 
