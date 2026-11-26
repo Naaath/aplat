@@ -2,6 +2,7 @@ import type { KnipConfig } from 'knip'
 
 // Tests are entries too: `bun test` runs from mise, where knip's Bun plugin does not look.
 const config: KnipConfig = {
+  ignoreBinaries: ['java'],
   workspaces: {
     '.': {
       entry: ['scripts/**/*.test.ts'],

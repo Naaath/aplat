@@ -78,6 +78,13 @@ description = "The repository's own rules (scripts/guards): workspace imports, s
 dir = "{{config_root}}"
 run = "bun scripts/guards/run.ts"
 
+# Java is a tool of this task only: `mise install`, which CI runs, installs [tools] but not task tools.
+[tasks.tla]
+description = "Model-check the subject protocol in formal/ with TLC (names filter the checks)"
+dir = "{{config_root}}"
+tools = { java = "temurin-21.0.13+9.0.LTS" }
+run = "bun scripts/tla.ts"
+
 [tasks.check]
 description = "The CI gates, in parallel: lint, format, types, dead code, guards, tests, build"
 depends = ["lint", "fmt:check", "typecheck", "knip", "guards", "test", "build"]
