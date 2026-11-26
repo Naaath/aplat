@@ -26,7 +26,8 @@ CONSTANTS
     Break        \* "none", or the name of a broken variant
 
 Breaks == {"none", "decide-footprint-fork-only", "agent-changes-decided",
-           "context-stops-one-level", "own-entries-conflict", "footprint-without-parents"}
+           "context-stops-one-level", "own-entries-conflict", "footprint-without-parents",
+           "footprint-now-only", "agent-changes-decided-danger"}
 ASSUME Break \in Breaks
 
 Actors == {"user"} \cup Agents
@@ -150,7 +151,7 @@ Valid(op, s) ==
     /\ op.type = "connect" => Exists(op.value, s)
     /\ op.type \in {"set", "connect", "decide"} => s[<<op.x, op.field>>] # op.value
 
-(* "Conflicts": the footprint, computed by the owner on the current subject. *)
+(* "Conflicts": the footprint of op, computed by the owner on subject s.    *)
 (* Variant footprint-without-parents drops "every fork with a branch to";   *)
 (* variant decide-footprint-fork-only keeps only the fork for `decide`.     *)
 Up(xs, s) == IF Break = "footprint-without-parents" THEN {} ELSE UNION {Parents(x, s) : x \in xs}
@@ -174,18 +175,32 @@ ConflictSince(a, footprint, since) ==
         /\ log[i].actor # a \/ Break = "own-entries-conflict"
         /\ ItemsOf(log[i].patch) \cap footprint # {}
 
-Conflict(a, op, base) == ConflictSince(a, Footprint(op, Subject), base)
+(* The footprint is computed on the subject at `base` and on the current   *)
+(* subject, and is the union of both, so an item removed since `base`       *)
+(* still counts. Variant footprint-now-only computes it on the current      *)
+(* subject alone.                                                           *)
+FootprintBetween(op, then) ==
+    IF Break = "footprint-now-only" THEN Footprint(op, Subject)
+    ELSE Footprint(op, then) \cup Footprint(op, Subject)
+
+Conflict(a, op, base) == ConflictSince(a, FootprintBetween(op, At(base)), base)
 
 (* Refused with `forbidden`: while a fork is decided, an agent changes      *)
-(* something in its decision context. Notes and dangers are not in it, so   *)
-(* attaching one passes. Variant agent-changes-decided drops the rule.      *)
+(* something in its decision context, or a note or a danger already         *)
+(* attached to it. Attaching a new one passes: it is not in the subject     *)
+(* yet. Variant agent-changes-decided drops the rule; variant               *)
+(* agent-changes-decided-danger leaves attached dangers out of it.          *)
+Frozen(f, s) ==
+    IF Break = "agent-changes-decided-danger" THEN Context(f, s)
+    ELSE Context(f, s) \cup Attached(Context(f, s), s)
+
 Forbidden(a, op, s) ==
     /\ a # "user"
     /\ Break # "agent-changes-decided"
     /\ \E f \in Forks :
         /\ Exists(f, s)
         /\ s[<<f, "chosen">>] # "null"
-        /\ ItemsOf(Patch(op, s)) \cap Context(f, s) # {}
+        /\ ItemsOf(Patch(op, s)) \cap Frozen(f, s) # {}
 
 (* An actor's base never goes back: it is at least the base of its last     *)
 (* request, and at most the current version ("Requests and operations").    *)
@@ -208,8 +223,8 @@ Request(a) ==
 (* the user's undo stack: here, not undone yet, since this model has no     *)
 (* redo. The undo puts `chosen` back where it still holds the entry's `to`, *)
 (* else it is refused with `nothing-to-undo`. Its footprint is that of the  *)
-(* entry's operation, computed now, and every item in its patch, checked    *)
-(* against the entries after v ("Conflicts").                               *)
+(* entry's operation, computed after v and now, and every item in its       *)
+(* patch, checked against the entries after v ("Conflicts").                *)
 UndoDecision ==
     /\ Len(log) < MaxEntries
     /\ \E v \in DOMAIN log :
@@ -220,7 +235,7 @@ UndoDecision ==
            /\ e.op.type = "decide"
            /\ ~\E u \in DOMAIN log : log[u].undoes = v
            /\ Subject[c.path] = c.to
-           /\ ~ConflictSince("user", Footprint(e.op, Subject) \cup ItemsOf(e.patch), v)
+           /\ ~ConflictSince("user", FootprintBetween(e.op, At(v)) \cup ItemsOf(e.patch), v)
            /\ log' = Append(log, [actor |-> "user", base |-> LastBase("user"),
                                   op |-> Op("undo", e.op.x, "chosen", c.from), undoes |-> v, patch |-> patch])
            /\ history' = Append(history, Apply(Subject, patch))
@@ -279,13 +294,15 @@ DecisionsLandOnTheDangersTheUserSaw ==
     \A i \in UserDecisions :
         DangerView(log[i].op.x, At(i - 1)) = DangerView(log[i].op.x, SeenByDecision(i))
 
-(* While a fork is decided, no agent entry changes its decision context.    *)
+(* While a fork is decided, no agent entry changes its decision context or  *)
+(* a note or a danger already attached to it.                               *)
 DecidedContextFrozenForAgents ==
     \A i \in DOMAIN log :
         log[i].actor # "user" =>
             \A f \in Forks :
                 (Exists(f, At(i - 1)) /\ At(i - 1)[<<f, "chosen">>] # "null")
-                    => ItemsOf(log[i].patch) \cap ({f} \cup Reach(f, At(i - 1))) = {}
+                    => LET context == {f} \cup Reach(f, At(i - 1))
+                       IN ItemsOf(log[i].patch) \cap (context \cup Attached(context, At(i - 1))) = {}
 
 (* An actor's own entries never make its request conflict: when every entry *)
 (* after its base is its own, no request it could send is refused with      *)
