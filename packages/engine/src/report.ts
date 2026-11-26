@@ -65,6 +65,8 @@ export function report(log: readonly Entry[], round: number): ReportAnswer {
     if (!mine.includes(entry)) continue
     for (const { path } of entry.patch) {
       const key = keyOf(path)
+      // A position carries no meaning: a move or a resize is no change.
+      if (POSITION.test(key)) continue
       if (!found.has(key)) found.set(key, read(before, key))
       left.set(key, read(subject, key))
     }
