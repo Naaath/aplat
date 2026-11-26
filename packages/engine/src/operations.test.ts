@@ -218,6 +218,29 @@ describe('a request', () => {
     ).toEqual({ ok: false, error: 'invalid', detail: { reason: 'unchanged' } })
   })
 
+  test('judges every path of the patch: a later real change is accepted after a first path that cancels', () => {
+    const s = session(FILING)
+    expect(
+      s.send('agent:a', [
+        create('n9', note('f2', 'x')),
+        { type: 'delete', id: id('n9') },
+        { type: 'set', path: path('o3.text'), value: 'Portal' },
+      ]),
+    ).toMatchObject({ ok: true })
+  })
+
+  test('is refused as unchanged when every path of the patch cancels out', () => {
+    const s = session(FILING)
+    expect(
+      s.send('agent:a', [
+        create('n9', note('f2', 'x')),
+        { type: 'delete', id: id('n9') },
+        { type: 'set', path: path('o3.text'), value: 'Portal' },
+        { type: 'set', path: path('o3.text'), value: 'Manual filing on the portal' },
+      ]),
+    ).toEqual({ ok: false, error: 'invalid', detail: { reason: 'unchanged' } })
+  })
+
   test.each<Op[][]>([
     [[{ type: 'done' }, { type: 'done' }]],
     [[{ type: 'done' }, { type: 'set', path: path('o3.text'), value: 'Manual filing on the portal' }]],
