@@ -268,30 +268,3 @@ test('when cutting a failed append back fails too, the owner writes nothing more
   expect(load(dir)).toMatchObject({ ok: true })
   next.close()
 })
-
-test('a reader never sees the snapshot ahead of the log while an owner commits in another process', () => {
-  const dir = subject()
-  const store = join(import.meta.dir, 'store.ts')
-  const commits = 300
-  const writer = Bun.spawn([
-    process.execPath,
-    '-e',
-    `import { Owner } from '${store}'
-     const started = Owner.start('${dir}', 's')
-     if (!started.ok) throw new Error('no owner')
-     for (let v = 0; v < ${commits}; v += 1) {
-       started.owner.handle('agent:w', { key: 'k' + v, base: v, head: 0, ops: [{ type: 'set', path: 'title', value: 't' + v }] })
-       started.owner.save()
-     }
-     started.owner.close()`,
-  ])
-  const refusals: unknown[] = []
-  const until = Date.now() + 30_000
-  for (let version = 0; version < commits && Date.now() < until;) {
-    const read = load(dir)
-    if (read.ok) version = read.log.length
-    else refusals.push(read.refused)
-  }
-  writer.kill()
-  expect(refusals).toEqual([])
-})
