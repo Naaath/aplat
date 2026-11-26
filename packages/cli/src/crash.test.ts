@@ -165,3 +165,28 @@ test('a temporary snapshot a crash left behind does not stop the next owner', ()
     json: { v: 3 },
   })
 })
+
+test('trust-snapshot: a snapshot that lacks a field the format always writes counts as edited, even where it is null', () => {
+  const w = started()
+  apply(w)
+  const snapshot = join(w.subject('s'), 'subject.json')
+  const subject = JSON.parse(readFileSync(snapshot, 'utf8'))
+  delete subject.items.o3.at
+  writeFileSync(snapshot, JSON.stringify(subject))
+  expect(w.aplat(['validate', 's'])).toMatchObject({
+    code: 2,
+    json: { error: 'edited', detail: { file: 'subject.json', paths: ['o3.at'] } },
+  })
+})
+
+test('snapshot-first: a snapshot ahead of the log is edited at its version, whatever else it holds', () => {
+  const w = started()
+  const snapshot = join(w.subject('s'), 'subject.json')
+  // What a snapshot written before its entry would hold: the next version, with that entry's change.
+  const ahead = { ...JSON.parse(readFileSync(snapshot, 'utf8')), version: 2, title: 'Never committed' }
+  writeFileSync(snapshot, JSON.stringify(ahead))
+  expect(w.aplat(['validate', 's'])).toMatchObject({
+    code: 2,
+    json: { error: 'edited', detail: { file: 'subject.json', paths: ['version'] } },
+  })
+})

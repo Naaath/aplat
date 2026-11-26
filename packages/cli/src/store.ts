@@ -28,7 +28,7 @@ import process from 'node:process'
 import { canonical, isRecord, sha256 } from './canonical.ts'
 import { malformed, refusedBy, type Refused } from './errors.ts'
 import { tryLock, unlock } from './flock.ts'
-import { Stored, type RequestBody } from './schema.ts'
+import { deepIssue, issuesOf, RequestBody, Stored, tooDeep } from './schema.ts'
 
 export const files = (dir: string) => ({
   log: join(dir, 'log.jsonl'),
@@ -39,15 +39,23 @@ export const files = (dir: string) => ({
 
 /**
  * Crash points for the tests of the commit protocol, named after the steps of formal/CommitProtocol.tla.
- * `APLAT_FAILPOINT=<name>` kills the process there, as a crash would, or for `append-fails` makes the append fail.
+ * `APLAT_FAILPOINT=<name>` kills the process there, as a crash would; `append-fails` makes the append fail instead,
+ * and `cut-fails` makes the append fail and then its cut-back.
  */
-type Failpoint = 'append-torn' | 'append-fails' | 'after-append' | 'before-snapshot' | 'mid-snapshot'
+type Failpoint = 'append-torn' | 'append-fails' | 'cut-fails' | 'after-append' | 'before-snapshot' | 'mid-snapshot'
+
+const FAILING: readonly Failpoint[] = ['append-fails', 'cut-fails']
 
 function reached(point: Failpoint): boolean {
   if (process.env.APLAT_FAILPOINT !== point) return false
-  if (point !== 'append-fails') process.kill(process.pid, 'SIGKILL')
+  if (!FAILING.includes(point)) process.kill(process.pid, 'SIGKILL')
   return true
 }
+
+/** The mode of every file aplat writes in a subject's folder: only its user reads it ("Where a subject lives"). */
+export const PRIVATE = 0o600
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 /** What the owner answers a request: the entry, stored or found under its key, or the refusal. */
 export type Answer =
@@ -57,14 +65,16 @@ type Loaded = { ok: true; log: Stored[]; subject: Subject } | { ok: false; refus
 
 const edited = (detail: Json, hint: string): Loaded => ({ ok: false, refused: { error: 'edited', detail, hint } })
 
-// The dotted paths where two JSON values differ, `items.` dropped so they read as the format's paths.
-function differences(a: Json, b: Json, at = ''): string[] {
+// The dotted paths where two JSON values differ, `items.` dropped so they read as the format's paths. The snapshot
+// writes every field, `null` included ("The snapshot"), so a field missing on one side is a difference.
+function differences(a: Json | undefined, b: Json | undefined, at = ''): string[] {
   if (isRecord(a) && isRecord(b)) {
     return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) =>
-      differences(a[key] ?? null, b[key] ?? null, at === '' ? key : `${at}.${key}`),
+      differences(a[key], b[key], at === '' ? key : `${at}.${key}`),
     )
   }
-  return canonical(a) === canonical(b) ? [] : [at.replace(/^items\./, '')]
+  const same = a !== undefined && b !== undefined && canonical(a) === canonical(b)
+  return same ? [] : [at.replace(/^items\./, '')]
 }
 
 /**
@@ -93,8 +103,8 @@ export function load(dir: string): Loaded {
     } catch {
       parsed = undefined
     }
-    const entry = Stored.safeParse(parsed)
-    if (!entry.success || entry.data.v !== index + 1) {
+    const entry = tooDeep(parsed) === null ? Stored.safeParse(parsed) : null
+    if (!entry?.success || entry.data.v !== index + 1) {
       return edited(
         { file: 'log.jsonl', line: index + 1 },
         `Line ${index + 1} of ${files(dir).log} is not entry ${index + 1}: the log was edited outside aplat. Restore it from a backup.`,
@@ -135,14 +145,18 @@ export class Owner {
   private readonly dir: string
   private readonly slug: string
   private lock: number | null
-  private log: Stored[]
+  private readonly log: Stored[]
+  private readonly byKey: Map<string, Stored>
   private current: Subject
+  // Set when a failed append could not be cut back: the log may end in a torn line, so the owner writes nothing more.
+  private stopped: string | null = null
 
   private constructor(dir: string, slug: string, lock: number, log: Stored[], subject: Subject) {
     this.dir = dir
     this.slug = slug
     this.lock = lock
     this.log = log
+    this.byKey = new Map(log.map((entry) => [entry.key, entry]))
     this.current = subject
   }
 
@@ -178,37 +192,56 @@ export class Owner {
     return this.log
   }
 
-  /** "Commit protocol", steps 1 to 6, for a request already parsed. Step 7 is `save`, which may lag. */
-  handle(actor: Actor, request: RequestBody): Answer {
+  /**
+   * "Commit protocol", steps 1 to 6, for a request as it arrived: the one place a request is parsed, whoever sent
+   * it. Step 7 is `save`, which may lag.
+   */
+  handle(actor: Actor, body: unknown): Answer {
     const started = performance.now()
-    const answer = this.commit(actor, request)
+    const deep = tooDeep(body)
+    const parsed = deep === null ? RequestBody.safeParse(body) : null
+    const version = this.current.version
+    const issues = parsed === null ? [deepIssue(deep ?? '')] : parsed.success ? [] : issuesOf(parsed.error)
+    const answer: Answer = parsed?.success
+      ? this.commit(actor, parsed.data)
+      : { ok: false, refused: malformed({ reason: 'malformed', issues }, this.slug, version) }
+    const request = parsed?.success
+      ? { key: parsed.data.key, base: parsed.data.base, ops: parsed.data.ops.map((op) => op.type) }
+      : {}
     const line = {
       at: new Date().toISOString(),
       actor,
-      key: request.key,
-      base: request.base,
-      ops: request.ops.map((op) => op.type),
+      ...request,
       ...(answer.ok ? { v: answer.entry.v, replayed: answer.replayed } : { error: answer.refused.error }),
       ms: Math.round(performance.now() - started),
     }
-    appendFileSync(files(this.dir).requests, `${JSON.stringify(line)}\n`)
+    try {
+      appendFileSync(files(this.dir).requests, `${JSON.stringify(line)}\n`, { mode: PRIVATE })
+    } catch (error) {
+      // The request log is written, never read: a line it loses must not fail a request already committed.
+      process.stderr.write(`aplat: ${files(this.dir).requests} was not written: ${messageOf(error)}\n`)
+    }
     return answer
   }
 
   private commit(actor: Actor, { key, base, head, ops }: RequestBody): Answer {
     const version = this.current.version
+    if (this.stopped) return { ok: false, refused: this.failed(this.stopped) }
     if (head > version)
       return { ok: false, refused: malformed({ reason: 'head-ahead', head, version }, this.slug, version) }
     const hash = `sha256:${sha256(canonical({ base, head, ops }))}`
-    const stored = this.log.find((entry) => entry.key === key)
+    const stored = this.byKey.get(key)
     if (stored) {
-      if (stored.hash === hash) return { ok: true, entry: stored, replayed: true, warnings: warnings(this.current) }
+      if (stored.actor === actor && stored.hash === hash) {
+        return { ok: true, entry: stored, replayed: true, warnings: warnings(this.current) }
+      }
+      const what = stored.actor === actor ? 'with other operations' : 'for another actor'
       return {
         ok: false,
         refused: {
           error: 'key-reused',
           detail: { key, v: stored.v },
-          hint: `Key ${key} already committed entry ${stored.v} with other operations: send this change under a new key, or without --key.`,
+          hint: `Key ${key} already committed entry ${stored.v} ${what}: send this change under a new key, or without --key.`,
         },
       }
     }
@@ -227,40 +260,47 @@ export class Owner {
       kept: [],
     }
     const failure = this.append(entry)
-    if (failure) {
-      return {
-        ok: false,
-        refused: {
-          error: 'io',
-          detail: { message: failure },
-          hint: `Writing ${files(this.dir).log} failed (${failure}): free disk space or fix its permissions, then send the same request again.`,
-        },
-      }
-    }
-    this.log = [...this.log, entry]
-    this.current = replay(this.log)
+    if (failure) return { ok: false, refused: this.failed(failure) }
+    this.log.push(entry)
+    this.byKey.set(key, entry)
+    this.current = replay([entry], this.current)
     return { ok: true, entry, replayed: false, warnings: judged.warnings }
   }
 
-  // Step 5: append and flush; on failure, cut the file back to its length before the write.
+  private failed(message: string): Refused {
+    const log = files(this.dir).log
+    const hint = this.stopped
+      ? `Writing ${log} failed and cutting it back failed too (${message}): this owner writes nothing more. Fix the disk, restart the owner, then send the same request again.`
+      : `Writing ${log} failed (${message}): free disk space or fix its permissions, then send the same request again.`
+    return { error: 'io', detail: { message }, hint }
+  }
+
+  // Step 5: append and flush; on failure, cut the file back to its length before the write. If the cut fails too,
+  // the next entry would be glued to a torn line: the owner stops writing, and the next start cuts the line.
   private append(entry: Stored): string | null {
     const line = Buffer.from(`${JSON.stringify(entry)}\n`)
     const fd = openSync(files(this.dir).log, 'a')
     const size = fstatSync(fd).size
     try {
-      const failing = ['append-torn', 'append-fails'].includes(process.env.APLAT_FAILPOINT ?? '')
+      const failing = ['append-torn', ...FAILING].includes(process.env.APLAT_FAILPOINT ?? '')
       const end = failing ? line.length >> 1 : line.length
       let written = 0
       while (written < end) written += writeSync(fd, line, written, end - written)
       reached('append-torn')
-      if (reached('append-fails')) throw new Error('the append failed after a partial write')
+      if (FAILING.some(reached)) throw new Error('the append failed after a partial write')
       fsyncSync(fd)
       reached('after-append')
       return null
     } catch (error) {
-      ftruncateSync(fd, size)
-      fsyncSync(fd)
-      return error instanceof Error ? error.message : String(error)
+      try {
+        if (reached('cut-fails')) throw new Error('the cut-back failed', { cause: error })
+        ftruncateSync(fd, size)
+        fsyncSync(fd)
+        return messageOf(error)
+      } catch (cut) {
+        this.stopped = `${messageOf(error)}; ${messageOf(cut)}`
+        return this.stopped
+      }
     } finally {
       closeSync(fd)
     }
@@ -270,7 +310,7 @@ export class Owner {
   save(): void {
     reached('before-snapshot')
     const temporary = `${files(this.dir).snapshot}.${process.pid}.tmp`
-    const fd = openSync(temporary, 'w')
+    const fd = openSync(temporary, 'w', PRIVATE)
     try {
       writeSync(fd, `${JSON.stringify(this.current, null, 2)}\n`)
       fsyncSync(fd)

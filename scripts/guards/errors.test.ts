@@ -4,8 +4,13 @@ import { check } from './errors.ts'
 
 const fixture = (name: string) => join(import.meta.dir, 'fixtures/errors', name)
 
+const found = (prefix: RegExp) =>
+  check(fixture('bad'))
+    .filter(({ message }) => prefix.test(message))
+    .map(({ line, message }) => `${line ?? ''} ${message}`)
+
 test('flags every row of the error table that differs from the CLI, with its fix', () => {
-  expect(check(fixture('bad')).map(({ line, message }) => `${line ?? ''} ${message}`)).toEqual([
+  expect(found(/^(?!aplat )/)).toEqual([
     '9 conflict exits 3 in docs/format.md, 2 in the CLI',
     '16 stale is in docs/format.md, not in the CLI',
     ' edited is in the CLI, not in docs/format.md',
@@ -19,6 +24,16 @@ test('allows the undo refusals and the server answers only as planned codes, whi
   )
 })
 
-test('accepts a table equal to the CLI, planned codes aside', () => {
+test('flags every command whose Exit column differs from the exits of its ANSWERS, with its fix', () => {
+  expect(found(/^aplat /)).toEqual([
+    '25 aplat apply exits 0, 2, 3, 4 in docs/format.md, 0, 2, 3 from its ANSWERS',
+    '26 aplat frob is in docs/format.md, not in ANSWERS',
+    ' aplat schema is in ANSWERS, not in docs/format.md',
+  ])
+  const apply = check(fixture('bad')).find(({ message }) => message.startsWith('aplat apply'))
+  expect(apply?.fix).toBe('write 0, 2, 3 in its Exit column, or change its ANSWERS in packages/cli/src/errors.ts')
+})
+
+test('accepts tables equal to the CLI, planned codes and commands aside', () => {
   expect(check(fixture('good'))).toEqual([])
 })

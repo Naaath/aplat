@@ -9,14 +9,14 @@ A subject is a folder named by its slug (`[a-z0-9-]+`):
 - Inside a git repository: `<git-common-dir>/aplat/<slug>/`, where `<git-common-dir>` is `git rev-parse --path-format=absolute --git-common-dir`. Every worktree of the repository, Claude Code's included, opens the same subjects; nothing there is ever committed, and `git clean` never touches it.
 - Outside any repository: `~/.aplat/<slug>/`, one namespace for the whole machine.
 
-A subject's files are working state. What a subject decided is kept by exporting its report (`aplat report --markdown`), which a project may commit.
+A subject's files are working state. What a subject decided is kept by exporting its report (`aplat report --markdown`), which a project may commit. The folder is mode 0700 and every file aplat writes in it 0600: only its user reads them.
 
 ```
 <slug>/
   log.jsonl      the record: one committed entry per line
   subject.json   the snapshot: the subject after entry `version`
   lock           held with flock(2) by the owning process for its whole life
-  server.json    the running server: { pid, port, pageToken, agentToken }, mode 0600
+  server.json    the running server: { pid, port, pageToken, agentToken }
   requests.jsonl one line per request the owner handled, answered or refused; written, never read
   crash-<time>.txt  the stack of an unexpected error, which the CLI's `internal` answer names
 ```
@@ -116,7 +116,7 @@ One JSON object per line, appended, each line ending with a newline, never rewri
 
 ## Requests and operations
 
-A request is `{ key, base, head, ops }`, applied entirely or not at all. `base` is the version of the subject the actor last saw, `head` the `v` of its own latest entry (0 if none); either one greater than the current version is refused with `invalid`.
+A request is `{ key, base, head, ops }`, applied entirely or not at all. `base` is the version of the subject the actor last saw, `head` the `v` of its own latest entry (0 if none); either one greater than the current version is refused with `invalid`. A request that nests more than 32 levels deep is refused as `malformed` before the rest of it is read.
 
 | `type`    | Fields                 | Effect                                                                                                                                                          |
 | --------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -162,8 +162,8 @@ Before applying a request, the owner looks at the entries written after `base` b
 ## Idempotency
 
 - The key is chosen by the client. The CLI's default key is the SHA-256 of the slug, the session and the canonical `{ base, head, ops }`, and the CLI's `head` is the `v` of the session's latest entry up to `base`: what it had seen of its own work when it read version `base`. A retry after a lost answer has the same `base`, so the same `head`, and is one request; the same change sent again from a later `base`, after the agent committed anything, has a new `head`, so it is a new one.
-- A key already in the log with the same `hash` returns the stored entry, marked `replayed: true`, without appending.
-- A key already in the log with a different `hash` is refused with `key-reused`.
+- A key already in the log, from the same actor with the same `hash`, returns the stored entry, marked `replayed: true`, without appending. Its `warnings` describe the subject now, not the subject the entry left: they advise the actor's next step, so the log stores none.
+- A key already in the log from another actor, or with a different `hash`, is refused with `key-reused`: a retry never hands an actor someone else's entry, and never skips the checks of its own actor.
 - A refused request stores nothing, so the same key can be retried once the cause is fixed.
 
 ## Undo and redo
@@ -185,15 +185,15 @@ Each actor has an undo stack of entries and a redo stack of undo entries, derive
 
 ## Commit protocol
 
-The CLI implements this section, "The log" and "Idempotency" in `packages/cli/src/store.ts`. Its tests kill the real command between the steps, one crash per broken variant of `formal/CommitProtocol.tla` (`crash.test.ts`), and drive the owner against a model of these promises (`owner.test.ts`).
+The CLI implements this section, "The log" and "Idempotency" in `packages/cli/src/store.ts`. Its tests kill the real command between the steps, one crash per broken variant of `formal/CommitProtocol.tla` that a crash shows (`crash.test.ts`), and drive the owner against a model of these promises (`owner.test.ts`), where `key-ignores-actor` and `write-after-failed-cut` are replayed as requests.
 
 The owner (the server, or `aplat apply` when no server runs) handles one request at a time:
 
-1. Authenticate; parse and validate the request.
+1. Authenticate; parse and validate the request. The owner parses every request in one place, whether `aplat apply` or `POST /ops` sent it.
 2. Look up `key` in the log.
 3. Check conflicts against `base`.
 4. Apply the operations to a copy of the subject and check the invariants. On any refusal, discard the copy and write nothing.
-5. Append the entry to `<slug>/log.jsonl` and flush it to disk. If the write fails, cut the file back to its length before the write, discard the copy, and answer `io`: the subject and the log stay what they were.
+5. Append the entry to `<slug>/log.jsonl` and flush it to disk. If the write fails, cut the file back to its length before the write, discard the copy, and answer `io`: the subject and the log stay what they were. If cutting back fails too, the log may end in a partial line that the next entry would be glued to: the owner writes nothing more and answers `io` to every request until it restarts, and the next start cuts the line ("On start", step 2).
 6. Replace the subject with the copy, answer, and push the entry to every connected page.
 7. Write `<slug>/subject.json` to a temporary file, flush it, and rename it over the old one. This step may lag; it never decides anything.
 
@@ -206,7 +206,7 @@ On start the owner:
 
 A complete log line that is not the entry its position numbers was edited outside aplat too: the owner refuses to start with `edited` and the line.
 
-The owner appends one line per request it handles, answered or refused, to `<slug>/requests.jsonl`: `{ at, actor, key, base, ops, v, replayed, ms }` for an entry, `error` in place of `v` and `replayed` for a refusal, `ops` holding the operations' types. It never reads the file back: the file says after the fact why a request was refused. An unexpected error writes its stack to `<slug>/crash-<time>.txt` (to the system's temporary folder outside any subject), and the CLI answers `internal` with the file in `detail`. Nothing leaves the machine.
+The owner appends one line per request it handles, answered or refused, to `<slug>/requests.jsonl`: `{ at, actor, key, base, ops, v, replayed, ms }` for an entry, `error` in place of `v` and `replayed` for a refusal, `ops` holding the operations' types; a request too malformed to read has only `at`, `actor`, `error` and `ms`. It never reads the file back: the file says after the fact why a request was refused. If the line cannot be written, the request stands and the owner says so on stderr. An unexpected error writes its stack to `<slug>/crash-<time>.txt` (to the system's temporary folder outside any subject), and the CLI answers `internal` with the file in `detail`. Nothing leaves the machine.
 
 ## The server
 
@@ -239,20 +239,20 @@ Every command but `report --markdown` prints one JSON object on stdout and nothi
 | `aplat show <slug>`                                         | `{ version, subject, lastDone }`, read from the files; `lastDone` is the `v` of the last `done`, 0 if none                                                        | 0, 2, 3      |
 | `aplat validate <slug>`                                     | `{ version }` once the log replays to the snapshot and every invariant holds                                                                                      | 0, 2, 3      |
 | `aplat open <slug>`                                         | `{ url, port }`, starting the owner in the background, or pointing at the one already running                                                                     | 0, 2, 3      |
-| `aplat apply <slug> <ops.json \| -> --base <v> [--key <k>]` | the entry, `replayed: true` on a retry, and the engine's `warnings` on the subject it leaves; `<ops.json>` is a JSON array of operations, `-` reads it from stdin | 0, 2, 3, 4   |
+| `aplat apply <slug> <ops.json \| -> --base <v> [--key <k>]` | the entry, `replayed: true` on a retry, and the engine's `warnings` on the subject it leaves; `<ops.json>` is a JSON array of operations, `-` reads it from stdin | 0, 2, 3      |
 | `aplat wait <slug> --after <cursor> [--timeout <s>]`        | `{ done }`                                                                                                                                                        | 0, 3, 4, 124 |
 | `aplat report <slug> --round <v> [--markdown]`              | the report, or its Markdown with `--markdown`                                                                                                                     | 0, 2, 3      |
 | `aplat close <slug>`                                        | `{ closed: true }`                                                                                                                                                | 0, 3, 4      |
 | `aplat schema`                                              | the JSON Schema (draft 2020-12) of the array of operations `apply` reads                                                                                          | 0            |
 
-A command that succeeds exits 0. Every other answer is `{ error, detail, hint }`, `hint` being one sentence that names the fix, and exits with the code of its `error`. The table lists every `error` the CLI answers [guard: scripts/guards/errors.ts]:
+A command that succeeds exits 0. Every other answer is `{ error, detail, hint }`, `hint` being one sentence that names the fix, and exits with the code of its `error`. The Exit column of the command table lists the exits of the errors each command answers (`ANSWERS` in `packages/cli/src/errors.ts`), leaving out 1: any command may answer `usage` or `internal`. The table below lists every `error` the CLI answers [guard: scripts/guards/errors.ts]:
 
 | Error             | Exit | When                                                                                     |
 | ----------------- | ---- | ---------------------------------------------------------------------------------------- |
 | `usage`           | 1    | the command line is wrong                                                                |
 | `internal`        | 1    | aplat failed unexpectedly; `detail.file` holds the stack                                 |
 | `conflict`        | 2    | another actor changed the request's footprint since `base` ("Conflicts")                 |
-| `key-reused`      | 2    | the key committed other operations ("Idempotency")                                       |
+| `key-reused`      | 2    | the key committed other operations, or another actor's ("Idempotency")                   |
 | `invalid`         | 2    | the request's shape, a version, an operation or an invariant ("Requests and operations") |
 | `forbidden`       | 2    | an operation of the user's, or a change to a decided fork's context                      |
 | `not-on-stack`    | 2    | an `undo` or a `redo` of an entry off the actor's stack (#15)                            |
@@ -262,7 +262,7 @@ A command that succeeds exits 0. Every other answer is `{ error, detail, hint }`
 | `exists`          | 2    | `new` on a slug that already has a subject                                               |
 | `locked`          | 2    | another command held the subject past the wait                                           |
 | `edited`          | 2    | the log or the snapshot was edited outside aplat ("On start")                            |
-| `io`              | 2    | the append failed and was cut back                                                       |
+| `io`              | 2    | the append failed and was cut back, or the owner stopped writing ("Commit protocol")     |
 | `no-such-subject` | 3    | the slug has no subject                                                                  |
 | `no-owner`        | 4    | no owner answers: none started, or it stopped                                            |
 | `timeout`         | 124  | `wait --timeout` ran out                                                                 |

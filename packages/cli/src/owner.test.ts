@@ -80,17 +80,20 @@ class Send implements fc.Command<Model, Real> {
     const sent = this.key === 'retry' && earlier ? earlier.body : body
     const key = this.key !== 'fresh' && earlier ? earlier.key : `k${(model.keys += 1)}`
     if (this.fails) process.env.APLAT_FAILPOINT = 'append-fails'
-    const answer = real.owner.handle(this.key === 'retry' && earlier ? earlier.actor : this.actor, { key, ...sent })
+    // A retry may come from the actor that sent the request or from another one: the actor is drawn at random.
+    const actor = this.actor
+    const answer = real.owner.handle(actor, { key, ...sent })
     delete process.env.APLAT_FAILPOINT
     const known = model.committed.findIndex((entry) => entry.key === key)
-    if (known >= 0 && canonical(model.committed[known]?.body ?? null) === canonical(sent)) {
+    const mine = model.committed[known]?.actor === actor
+    if (known >= 0 && mine && canonical(model.committed[known]?.body ?? null) === canonical(sent)) {
       expect(answer).toMatchObject({ ok: true, replayed: true, entry: { v: known + 1 } })
     } else if (known >= 0) {
       expect(answer).toMatchObject({ ok: false, refused: { error: 'key-reused' } })
     } else if (answer.ok) {
       expect(this.fails).toBe(false)
       expect(answer).toMatchObject({ replayed: false, entry: { v: version + 1, key } })
-      model.committed.push({ key, body: sent, actor: this.actor })
+      model.committed.push({ key, body: sent, actor })
     } else {
       expect(['conflict', 'invalid', 'forbidden', ...(this.fails ? ['io'] : [])]).toContain(answer.refused.error)
     }
@@ -166,4 +169,129 @@ test('the owner keeps the commit protocol over random requests, failed appends, 
     }),
     { numRuns: 100 },
   )
+})
+
+/** A new subject's folder, with its empty log. */
+function subject(): string {
+  const dir = join(temporary(), 's')
+  mkdirSync(dir)
+  writeFileSync(files(dir).log, '')
+  return dir
+}
+
+const titled = (key: string, base: number, title: string) => ({
+  key,
+  base,
+  head: 0,
+  ops: [{ type: 'set', path: 'title', value: title }],
+})
+
+test('a key another actor committed is refused with key-reused, never answered with their entry', () => {
+  const owner = start(subject())
+  expect(owner.handle('user', { key: 'done', base: 0, head: 0, ops: [{ type: 'done' }] })).toMatchObject({ ok: true })
+  // The same body under the user's key: replaying it would hand the agent the user's entry and skip user-only.
+  expect(owner.handle('agent:a', { key: 'done', base: 0, head: 0, ops: [{ type: 'done' }] })).toMatchObject({
+    ok: false,
+    refused: { error: 'key-reused', detail: { key: 'done', v: 1 } },
+  })
+  owner.close()
+})
+
+test('a head past the version is refused with invalid before the key or the engine, and writes nothing', () => {
+  const dir = subject()
+  const owner = start(dir)
+  expect(owner.handle('agent:a', { ...titled('k', 0, 'Filing'), head: 1 })).toMatchObject({
+    ok: false,
+    refused: { error: 'invalid', detail: { reason: 'head-ahead', head: 1, version: 0 } },
+  })
+  expect(lines(dir)).toEqual([])
+  owner.close()
+})
+
+test('a request is parsed once, by the owner: an empty key or a value nested too deep is invalid, never a crash', () => {
+  const dir = subject()
+  const owner = start(dir)
+  expect(owner.handle('agent:a', titled('', 0, 'Filing'))).toMatchObject({
+    ok: false,
+    refused: { error: 'invalid', detail: { reason: 'malformed', issues: [{ at: 'key' }] } },
+  })
+  const deep = JSON.parse(`${'['.repeat(20_000)}${']'.repeat(20_000)}`)
+  expect(
+    owner.handle('agent:a', { key: 'k', base: 0, head: 0, ops: [{ type: 'set', path: 'title', value: deep }] }),
+  ).toMatchObject({
+    ok: false,
+    refused: {
+      error: 'invalid',
+      detail: { reason: 'malformed', issues: [{ at: expect.stringMatching(/^ops\.0\.value\.0/) }] },
+    },
+  })
+  expect(lines(dir)).toEqual([])
+  owner.close()
+})
+
+test('every request leaves a line in requests.jsonl, and a request log that cannot be written fails no request', () => {
+  const dir = subject()
+  const owner = start(dir)
+  expect(owner.handle('agent:a', titled('k1', 0, 'Filing'))).toMatchObject({ ok: true })
+  expect(owner.handle('agent:a', titled('k2', 1, 'Filing'))).toMatchObject({ ok: false })
+  const logged = readFileSync(files(dir).requests, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+  expect(logged).toMatchObject([
+    { actor: 'agent:a', key: 'k1', base: 0, ops: ['set'], v: 1, replayed: false },
+    { actor: 'agent:a', key: 'k2', base: 1, ops: ['set'], error: 'invalid' },
+  ])
+  rmSync(files(dir).requests)
+  mkdirSync(files(dir).requests)
+  expect(owner.handle('agent:a', titled('k3', 1, 'Automatic filing'))).toMatchObject({ ok: true, entry: { v: 2 } })
+  expect(lines(dir)).toHaveLength(2)
+  owner.close()
+})
+
+test('when cutting a failed append back fails too, the owner writes nothing more, and the next start cuts the tail', () => {
+  const dir = subject()
+  const owner = start(dir)
+  expect(owner.handle('agent:a', titled('k1', 0, 'Filing'))).toMatchObject({ ok: true })
+  process.env.APLAT_FAILPOINT = 'cut-fails'
+  const failed = owner.handle('agent:a', titled('k2', 1, 'Automatic filing'))
+  delete process.env.APLAT_FAILPOINT
+  expect(failed).toMatchObject({ ok: false, refused: { error: 'io' } })
+  // The torn line is still there: a later entry would be glued to it, so every request is refused.
+  expect(owner.handle('agent:a', titled('k3', 1, 'Manual filing'))).toMatchObject({
+    ok: false,
+    refused: { error: 'io', hint: expect.stringContaining('restart') },
+  })
+  owner.close()
+  const next = start(dir)
+  expect(next.handle('agent:a', titled('k3', 1, 'Manual filing'))).toMatchObject({ ok: true, entry: { v: 2 } })
+  expect(load(dir)).toMatchObject({ ok: true })
+  next.close()
+})
+
+test('a reader never sees the snapshot ahead of the log while an owner commits in another process', () => {
+  const dir = subject()
+  const store = join(import.meta.dir, 'store.ts')
+  const commits = 300
+  const writer = Bun.spawn([
+    process.execPath,
+    '-e',
+    `import { Owner } from '${store}'
+     const started = Owner.start('${dir}', 's')
+     if (!started.ok) throw new Error('no owner')
+     for (let v = 0; v < ${commits}; v += 1) {
+       started.owner.handle('agent:w', { key: 'k' + v, base: v, head: 0, ops: [{ type: 'set', path: 'title', value: 't' + v }] })
+       started.owner.save()
+     }
+     started.owner.close()`,
+  ])
+  const refusals: unknown[] = []
+  const until = Date.now() + 30_000
+  for (let version = 0; version < commits && Date.now() < until;) {
+    const read = load(dir)
+    if (read.ok) version = read.log.length
+    else refusals.push(read.refused)
+  }
+  writer.kill()
+  expect(refusals).toEqual([])
 })

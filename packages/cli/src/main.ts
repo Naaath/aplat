@@ -11,8 +11,8 @@ import { canonical, sha256 } from './canonical.ts'
 import { ERRORS, malformed, type Refused } from './errors.ts'
 import { SLUG, subjectsRoot } from './location.ts'
 import { markdown } from './markdown.ts'
-import { Ops, issuesOf } from './schema.ts'
-import { exists, files, headOf, invariantBroken, lastDone, load, Owner } from './store.ts'
+import { deepIssue, Ops, tooDeep } from './schema.ts'
+import { exists, files, headOf, invariantBroken, lastDone, load, Owner, PRIVATE } from './store.ts'
 
 const USAGE = `aplat <command> <slug> [options]
   new <slug> [--title <t>]                         create a subject
@@ -109,7 +109,7 @@ function loaded(dir: string) {
 const defaultKey = (name: string, body: { base: number; head: number; ops: Json }) =>
   sha256(`${slug}\n${name}\n${canonical(body)}`)
 
-function readOps(): unknown {
+function readOps(): Json {
   if (file === undefined) return usage('apply needs a file of operations, or - for stdin')
   let text: string
   try {
@@ -117,20 +117,22 @@ function readOps(): unknown {
   } catch (error) {
     return usage(`cannot read ${file}: ${error instanceof Error ? error.message : String(error)}`)
   }
+  let ops: Json
   try {
-    return JSON.parse(text)
+    ops = JSON.parse(text)
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return refuse(malformed({ reason: 'malformed', issues: [{ at: '', problem: message }] }, slug, 0))
   }
+  // The default key hashes the operations before the owner parses them: refuse what would overflow the hash.
+  const deep = tooDeep(ops)
+  return deep === null ? ops : refuse(malformed({ reason: 'malformed', issues: [deepIssue(`ops.${deep}`)] }, slug, 0))
 }
 
 function apply(): unknown {
   const dir = existing()
   const base = integer('base')
-  const parsed = Ops.safeParse(readOps())
-  if (!parsed.success) return refuse(malformed({ reason: 'malformed', issues: issuesOf(parsed.error) }, slug, base))
-  const ops = parsed.data
+  const ops = readOps()
   const name = session()
   const actor: Actor = `agent:${name}`
   return withOwner(dir, (owner) => {
@@ -144,9 +146,9 @@ function apply(): unknown {
 
 function create(): unknown {
   const dir = subjectDir()
-  mkdirSync(dir, { recursive: true })
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
   try {
-    writeFileSync(files(dir).log, '', { flag: 'wx' })
+    writeFileSync(files(dir).log, '', { flag: 'wx', mode: PRIVATE })
   } catch {
     return refuse({
       error: 'exists',
@@ -157,8 +159,7 @@ function create(): unknown {
   const title = values.title
   return withOwner(dir, (owner) => {
     if (title) {
-      const ops = Ops.parse([{ type: 'set', path: 'title', value: title }])
-      const body = { base: 0, head: 0, ops }
+      const body = { base: 0, head: 0, ops: [{ type: 'set', path: 'title', value: title }] }
       const answer = owner.handle(`agent:${session()}`, { key: defaultKey(session(), body), ...body })
       if (!answer.ok) return refuse(answer.refused)
     }
@@ -210,7 +211,7 @@ function crash(error: unknown): Exit {
   const at = SLUG.test(slug) && exists(join(subjectsRoot(), slug)) ? join(subjectsRoot(), slug) : tmpdir()
   const crashFile = join(at, `crash-${new Date().toISOString().replaceAll(':', '-')}.txt`)
   const stack = error instanceof Error ? (error.stack ?? error.message) : String(error)
-  writeFileSync(crashFile, `aplat ${process.argv.slice(2).join(' ')}\n\n${stack}\n`)
+  writeFileSync(crashFile, `aplat ${process.argv.slice(2).join(' ')}\n\n${stack}\n`, { mode: PRIVATE })
   const message = error instanceof Error ? error.message : String(error)
   return new Exit(
     {

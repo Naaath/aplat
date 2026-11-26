@@ -5,8 +5,8 @@
 (* Models docs/format.md, "Commit protocol" (steps 1 to 7 and "On start"   *)
 (* steps 1 to 4), "The log", "Idempotency", and                            *)
 (* docs/adr/0001-one-owner-and-a-log.md, "Decision". The subject itself    *)
-(* is reduced to the keys of the requests applied, in order: replaying the *)
-(* log must give it back exactly.                                          *)
+(* is reduced to the requests applied, in order, each a key and the actor *)
+(* that sent it: replaying the log must give it back exactly.              *)
 (*                                                                         *)
 (* Break = "none" is the spec. Every other value is a broken variant that  *)
 (* scripts/tla.ts runs to prove each invariant can fail.                   *)
@@ -16,11 +16,13 @@ EXTENDS Naturals, Sequences, FiniteSets
 CONSTANTS
     Procs,       \* processes that can become the owner: `aplat open` or `aplat apply`
     Keys,        \* idempotency keys of the requests clients send ("Idempotency")
+    Actors,      \* who sends a request: the user or an agent session ("The log", `actor`)
     MaxCrashes,  \* bound on crashes over a whole behavior
     Break        \* "none", or the name of a broken variant
 
 Breaks == {"none", "swap-5-6", "no-cut-on-start", "no-cut-back",
-           "snapshot-first", "trust-snapshot", "pid-lock", "no-key-lookup"}
+           "snapshot-first", "trust-snapshot", "pid-lock", "no-key-lookup",
+           "key-ignores-actor", "write-after-failed-cut"}
 ASSUME Break \in Breaks
 
 VARIABLES
@@ -28,9 +30,9 @@ VARIABLES
     snap,      \* <slug>/subject.json ("The snapshot"): missing, not JSON, or a version and a subject
     lock,      \* the process holding flock(2) on <slug>/lock, or "nobody" ("On start", step 1)
     pc,        \* where each process is in "On start" or "Commit protocol"
-    mem,       \* each owner's subject in memory: the keys applied, in order
+    mem,       \* each owner's subject in memory: the requests applied, in order
     pending,   \* each owner's entry between step 4 and step 6, or "none"
-    answered,  \* history: every entry an owner answered (step 6, or a replay in step 2)
+    answered,  \* history: every entry an owner answered (step 6, or a replay in step 2), and to whom
     outside,   \* history: whether someone already damaged or edited subject.json
     crashes    \* number of crashes so far
 
@@ -39,7 +41,7 @@ vars == <<log, snap, lock, pc, mem, pending, answered, outside, crashes>>
 (* A line of log.jsonl. A torn line is the start of a write cut short: it   *)
 (* has no newline. A garbled line ends with a newline but is not JSON: it  *)
 (* is what a write appended after a torn line leaves.                       *)
-Entry(v, k) == [kind |-> "entry", v |-> v, key |-> k]
+Entry(v, k, a) == [kind |-> "entry", v |-> v, key |-> k, actor |-> a]
 Torn == [kind |-> "torn"]
 Garbled == [kind |-> "garbled"]
 
@@ -51,8 +53,11 @@ AppendLine(l, line) ==
 
 Entries(l) == SelectSeq(l, LAMBDA line : line.kind = "entry")
 
+(* What an entry applies to the subject: its request, a key and an actor. *)
+Applied(e) == [key |-> e.key, actor |-> e.actor]
+
 (* Replaying the log from the empty subject ("The snapshot", first bullet). *)
-Replay(l) == [i \in 1..Len(Entries(l)) |-> Entries(l)[i].key]
+Replay(l) == [i \in 1..Len(Entries(l)) |-> Applied(Entries(l)[i])]
 
 Range(s) == {s[i] : i \in DOMAIN s}
 
@@ -62,7 +67,7 @@ NotJson == [file |-> "not json", version |-> 0, subject |-> <<>>]
 Json(v, s) == [file |-> "json", version |-> v, subject |-> s]
 
 (* The edit someone made to subject.json outside aplat. *)
-EditMark == "edited outside aplat"
+EditMark == [key |-> "edited outside aplat", actor |-> "nobody"]
 
 Init ==
     /\ log = <<>>
@@ -128,18 +133,22 @@ Load(p) ==
 (* Commit protocol: the owner handles one request at a time. *)
 
 (* Steps 1 to 4 only read and compute in memory, so they are one step.      *)
-(* Step 2: a key already in the log answers the stored entry, marked        *)
-(* replayed, without appending ("Idempotency"). Steps 3 and 4 refuse        *)
-(* requests without writing anything; a refusal is a step that changes     *)
-(* nothing, so it is left out. Clients may send or resend any key at any   *)
-(* time: a retry after a lost answer is the same request.                  *)
-Receive(p, k) ==
+(* Step 2: a key already in the log, from the same actor, answers the       *)
+(* stored entry, marked replayed, without appending ("Idempotency"); from  *)
+(* another actor it is refused with `key-reused`. Variant                  *)
+(* key-ignores-actor: the lookup answers the stored entry whoever asks.     *)
+(* Steps 3 and 4 refuse requests without writing anything; a refusal is a  *)
+(* step that changes nothing, so it is left out. Any actor may send or      *)
+(* resend any key at any time: a retry after a lost answer is the same      *)
+(* request.                                                                 *)
+Receive(p, a, k) ==
     /\ pc[p] = "idle"
-    /\ IF k \in Range(mem[p]) /\ Break # "no-key-lookup"
-       THEN /\ answered' = answered \cup
-                    {Entry(CHOOSE i \in DOMAIN mem[p] : mem[p][i] = k, k)}
-            /\ UNCHANGED <<pc, pending>>
-       ELSE /\ pending' = [pending EXCEPT ![p] = [v |-> Len(mem[p]) + 1, key |-> k, len |-> Len(log)]]
+    /\ IF k \in {r.key : r \in Range(mem[p])} /\ Break # "no-key-lookup"
+       THEN LET i == CHOOSE i \in DOMAIN mem[p] : mem[p][i].key = k
+            IN /\ mem[p][i].actor = a \/ Break = "key-ignores-actor"
+               /\ answered' = answered \cup {[to |-> a, entry |-> Entry(i, k, mem[p][i].actor)]}
+               /\ UNCHANGED <<pc, pending>>
+       ELSE /\ pending' = [pending EXCEPT ![p] = [v |-> Len(mem[p]) + 1, key |-> k, actor |-> a, len |-> Len(log)]]
             /\ pc' = [pc EXCEPT ![p] = CASE Break = "swap-5-6" -> "replace"
                                          [] Break = "snapshot-first" -> "early-snapshot"
                                          [] OTHER -> "append"]
@@ -150,7 +159,7 @@ Receive(p, k) ==
 (* line is on disk, whole, when the step ends.                              *)
 AppendAndFlush(p) ==
     /\ pc[p] = "append"
-    /\ log' = AppendLine(log, Entry(pending[p].v, pending[p].key))
+    /\ log' = AppendLine(log, Entry(pending[p].v, pending[p].key, pending[p].actor))
     /\ pc' = [pc EXCEPT ![p] = IF Break = "swap-5-6" THEN "snapshot" ELSE "replace"]
     /\ UNCHANGED <<snap, lock, mem, pending, answered, outside, crashes>>
 
@@ -159,7 +168,7 @@ AppendAndFlush(p) ==
 AppendFails(p) ==
     /\ pc[p] = "append"
     /\ log' \in {log, AppendLine(log, Torn),
-                 AppendLine(log, Entry(pending[p].v, pending[p].key))}
+                 AppendLine(log, Entry(pending[p].v, pending[p].key, pending[p].actor))}
     /\ pc' = [pc EXCEPT ![p] = "cut-back"]
     /\ UNCHANGED <<snap, lock, mem, pending, answered, outside, crashes>>
 
@@ -172,11 +181,22 @@ CutBack(p) ==
     /\ pc' = [pc EXCEPT ![p] = "idle"]
     /\ UNCHANGED <<snap, lock, mem, answered, outside, crashes>>
 
+(* Step 5, failure branch: the cut itself fails, so the log may end in a    *)
+(* torn line or in an entry nobody was answered. The owner writes nothing   *)
+(* more until it restarts, whose step 2 cuts a torn line. Variant           *)
+(* write-after-failed-cut: the owner goes on serving requests.              *)
+CutBackFails(p) ==
+    /\ pc[p] = "cut-back"
+    /\ pending' = [pending EXCEPT ![p] = "none"]
+    /\ pc' = [pc EXCEPT ![p] = IF Break = "write-after-failed-cut" THEN "idle" ELSE "stopped"]
+    /\ UNCHANGED <<log, snap, lock, mem, answered, outside, crashes>>
+
 (* Step 6: replace the subject with the copy and answer. *)
 ReplaceAndAnswer(p) ==
     /\ pc[p] = "replace"
-    /\ mem' = [mem EXCEPT ![p] = Append(@, pending[p].key)]
-    /\ answered' = answered \cup {Entry(pending[p].v, pending[p].key)}
+    /\ mem' = [mem EXCEPT ![p] = Append(@, Applied(pending[p]))]
+    /\ answered' = answered \cup
+            {[to |-> pending[p].actor, entry |-> Entry(pending[p].v, pending[p].key, pending[p].actor)]}
     /\ pc' = [pc EXCEPT ![p] = CASE Break = "swap-5-6" -> "append"
                                  [] Break = "snapshot-first" -> "idle"
                                  [] OTHER -> "snapshot"]
@@ -203,14 +223,14 @@ SnapshotLags(p) ==
 (* before the log (ADR 0001, "Context", failure 1).                         *)
 EarlySnapshot(p) ==
     /\ pc[p] = "early-snapshot"
-    /\ snap' = Json(pending[p].v, Append(mem[p], pending[p].key))
+    /\ snap' = Json(pending[p].v, Append(mem[p], Applied(pending[p])))
     /\ pc' = [pc EXCEPT ![p] = "append"]
     /\ UNCHANGED <<log, lock, mem, pending, answered, outside, crashes>>
 
 (* `POST /close`: the owner writes the snapshot and exits; the kernel frees *)
-(* the lock ("The server").                                                 *)
+(* the lock ("The server"). An owner that stopped writing may close too.    *)
 Close(p) ==
-    /\ pc[p] = "idle"
+    /\ pc[p] \in {"idle", "stopped"}
     /\ snap' = Json(Len(mem[p]), mem[p])
     /\ pc' = [pc EXCEPT ![p] = "down"]
     /\ lock' = IF lock = p THEN "nobody" ELSE lock
@@ -258,10 +278,11 @@ Next ==
         \/ TakeLock(p)
         \/ CutAfterLastNewline(p)
         \/ Load(p)
-        \/ \E k \in Keys : Receive(p, k)
+        \/ \E a \in Actors, k \in Keys : Receive(p, a, k)
         \/ AppendAndFlush(p)
         \/ AppendFails(p)
         \/ CutBack(p)
+        \/ CutBackFails(p)
         \/ ReplaceAndAnswer(p)
         \/ WriteSnapshot(p)
         \/ SnapshotLags(p)
@@ -290,7 +311,12 @@ NoGapNoDuplicate ==
 (* An entry the owner answered is on its line of the log, whole, whatever  *)
 (* crashed since (step 5 before step 6).                                    *)
 AnsweredEntriesSurvive ==
-    \A e \in answered : e.v <= Len(log) /\ log[e.v] = e
+    \A a \in answered : a.entry.v <= Len(log) /\ log[a.entry.v] = a.entry
+
+(* An actor is only ever answered its own entry ("Idempotency"): a retry    *)
+(* under another actor's key never returns that actor's entry.              *)
+AnswersAreOwn ==
+    \A a \in answered : a.entry.actor = a.to
 
 (* Between two requests, the owner's subject is the replay of the log       *)
 (* (ADR 0001: "a crash at any point leaves a state that replays to the     *)

@@ -26,6 +26,29 @@ const path: z.ZodType<Path, string> = z
       (ctx.addIssue({ code: 'custom', message: 'a path is title, framing.<field> or <id>.<field>' }), z.NEVER),
   )
 
+/** How deep a value may nest: far more than any field holds, far less than what overflows Zod's recursion. */
+const MAX_DEPTH = 32
+
+/**
+ * Where `value` nests deeper than `MAX_DEPTH`, as a dotted path, or `null`. Measured level by level, without
+ * recursion, so no input overflows the stack: run it before Zod, whose parse of nested JSON recurses.
+ */
+export function tooDeep(value: unknown): string | null {
+  let level: [string, unknown][] = [['', value]]
+  for (let depth = 0; level.length > 0; depth += 1) {
+    if (depth > MAX_DEPTH) return level[0]?.[0] ?? ''
+    level = level.flatMap(([at, inner]) =>
+      typeof inner === 'object' && inner !== null
+        ? Object.entries(inner).map(([key, nested]): [string, unknown] => [at === '' ? key : `${at}.${key}`, nested])
+        : [],
+    )
+  }
+  return null
+}
+
+/** The issue `tooDeep` found, as `malformed` lists it. */
+export const deepIssue = (at: string) => ({ at, problem: `nests more than ${MAX_DEPTH} levels deep` })
+
 const json: z.ZodType<Json> = z.json()
 const branchIndex = z.literal([0, 1])
 const point = z.strictObject({ x: z.number(), y: z.number() })

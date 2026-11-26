@@ -19,6 +19,20 @@ export const ERRORS = {
 
 type ErrorCode = keyof typeof ERRORS
 
+/**
+ * The errors each command answers besides `usage` and `internal`, which every command may answer. The command table
+ * of docs/format.md lists their exits [guard: scripts/guards/errors.ts], and every run of the real command in the
+ * tests answers only these (`testing.ts`).
+ */
+export const ANSWERS: Record<string, readonly ErrorCode[]> = {
+  new: ['exists', 'locked', 'edited', 'io'],
+  show: ['no-such-subject', 'edited'],
+  validate: ['no-such-subject', 'edited', 'invalid'],
+  apply: ['no-such-subject', 'edited', 'locked', 'io', 'invalid', 'conflict', 'forbidden', 'key-reused'],
+  report: ['no-such-subject', 'edited', 'not-a-round'],
+  schema: [],
+}
+
 export type Refused = { error: ErrorCode; detail: Json; hint: string }
 
 /** Why a request's shape or `head` is refused before the engine sees it: what the engine's `Invalid` lacks. */

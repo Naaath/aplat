@@ -3,14 +3,22 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { ANSWERS } from './errors.ts'
 
 export const MAIN = join(import.meta.dir, 'main.ts')
 
 const made: string[] = []
+// Refusals of runs whose command does not declare them in ANSWERS (packages/cli/src/errors.ts).
+const undeclared: string[] = []
 
-/** Removes every directory `temporary` made: each test file runs it after each test. */
+/**
+ * Removes every directory `temporary` made, then fails the test if a run answered a refusal its command does not
+ * declare: each test file runs it after each test.
+ */
 export function cleanup(): void {
   for (const dir of made.splice(0)) rmSync(dir, { recursive: true, force: true })
+  const found = undeclared.splice(0)
+  if (found.length > 0) throw new Error(`a refusal missing from ANSWERS: ${found.join('; ')}`)
 }
 
 export function temporary(): string {
@@ -42,6 +50,16 @@ const parse = (out: string): Record<string, unknown> => {
   }
 }
 
+/** Every refusal of a run is one its command declares in ANSWERS, or `usage` or `internal`, which any may answer. */
+function answered(args: string[], run: Run): Run {
+  const declared = ANSWERS[args[0] ?? '']
+  const allowed: unknown[] = [...(declared ?? []), 'usage', 'internal']
+  if (declared && run.code !== 0 && run.signal === null && !allowed.includes(run.json.error)) {
+    undeclared.push(`aplat ${args.join(' ')} answered ${String(run.json.error)}, not one of ${allowed.join(', ')}`)
+  }
+  return run
+}
+
 /** A git repository with its own home, and `aplat` run inside it. */
 export function workspace() {
   const root = temporary()
@@ -63,14 +81,14 @@ export function workspace() {
     ): Run {
       const run = Bun.spawnSync([process.execPath, MAIN, ...args], { ...options(env, cwd), stdin: Buffer.from(stdin) })
       const out = run.stdout.toString()
-      return { code: run.exitCode, signal: signalOf(run.signalCode), out, json: parse(out) }
+      return answered(args, { code: run.exitCode, signal: signalOf(run.signalCode), out, json: parse(out) })
     },
     /** Starts `aplat` without waiting, for runs that overlap. */
     async spawn(args: string[], env: Record<string, string> = {}): Promise<Run> {
       const child = Bun.spawn([process.execPath, MAIN, ...args], { ...options(env, repo), stdout: 'pipe' })
       const out = await new Response(child.stdout).text()
       await child.exited
-      return { code: child.exitCode, signal: signalOf(child.signalCode), out, json: parse(out) }
+      return answered(args, { code: child.exitCode, signal: signalOf(child.signalCode), out, json: parse(out) })
     },
   }
 }

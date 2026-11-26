@@ -20,7 +20,7 @@ function flock(fd: number, operation: number): number {
 
 /** Takes the exclusive lock on `file` without waiting: the open descriptor that holds it, or `null` if it is held. */
 export function tryLock(file: string): number | null {
-  const fd = openSync(file, 'a')
+  const fd = openSync(file, 'a', 0o600)
   if (flock(fd, LOCK_EX | LOCK_NB) === 0) return fd
   closeSync(fd)
   return null

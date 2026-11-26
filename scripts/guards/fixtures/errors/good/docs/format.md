@@ -21,3 +21,13 @@
 | `no-such-subject` | 3    | no such subject          |
 | `no-owner`        | 4    | planned                  |
 | `timeout`         | 124  | planned                  |
+
+| Command                           | Prints    | Exit    |
+| --------------------------------- | --------- | ------- |
+| `aplat new <slug>`                | the slug  | 0, 2    |
+| `aplat show <slug>`               | a subject | 0, 2, 3 |
+| `aplat validate <slug>`           | a version | 0, 2, 3 |
+| `aplat open <slug>`               | planned   | 0, 2, 3 |
+| `aplat apply <slug> <ops \| ->`   | an entry  | 0, 2, 3 |
+| `aplat report <slug> --round <v>` | a report  | 0, 2, 3 |
+| `aplat schema`                    | a schema  | 0       |

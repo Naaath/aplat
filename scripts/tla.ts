@@ -13,6 +13,8 @@ const MODULES: Record<string, Record<string, string>> = {
     'trust-snapshot': 'ServedSubjectIsReplay',
     'pid-lock': 'OneOwner',
     'no-key-lookup': 'KeyCommittedOnce',
+    'key-ignores-actor': 'AnswersAreOwn',
+    'write-after-failed-cut': 'NoGapNoDuplicate',
   },
   UndoRedo: {
     'no-undo-conflict': 'UndoLandsOnlyOnUntouchedItems',
