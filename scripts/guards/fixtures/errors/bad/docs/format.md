@@ -1,0 +1,27 @@
+# The subject format
+
+## The CLI
+
+| Error             | Exit | When                     |
+| ----------------- | ---- | ------------------------ |
+| `usage`           | 1    | a bad command line       |
+| `internal`        | 1    | aplat failed             |
+| `conflict`        | 3    | another actor changed it |
+| `key-reused`      | 2    | the key is taken         |
+| `invalid`         | 2    | the request is wrong     |
+| `forbidden`       | 2    | the user's alone         |
+| `not-a-round`     | 2    | no such round            |
+| `exists`          | 2    | the subject exists       |
+| `locked`          | 2    | another command holds it |
+| `stale`           | 2    | not a code               |
+| `io`              | 2    | a write failed           |
+| `no-such-subject` | 3    | no such subject          |
+
+| Command                           | Prints    | Exit       |
+| --------------------------------- | --------- | ---------- |
+| `aplat new <slug>`                | the slug  | 0, 2       |
+| `aplat show <slug>`               | a subject | 0, 2, 3    |
+| `aplat validate <slug>`           | a version | 0, 2, 3    |
+| `aplat apply <slug> <ops \| ->`   | an entry  | 0, 2, 3, 4 |
+| `aplat frob <slug>`               | nothing   | 0          |
+| `aplat report <slug> --round <v>` | a report  | 0, 2, 3    |

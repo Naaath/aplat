@@ -1,1 +1,1 @@
-export type Placeholder = never
+export { ANSWERS, ERRORS } from './errors.ts'

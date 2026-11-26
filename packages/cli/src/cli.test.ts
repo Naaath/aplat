@@ -1,0 +1,272 @@
+// The CLI table of docs/format.md, run as an agent runs it: the real command in a throwaway repository.
+// Carried over from the third review's system scripts (proto-r3/sys: s00, s12, s17, s18).
+import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { cleanup, FILING, json, MALFORMED, workspace } from './testing.ts'
+
+// Each test runs the real command several times: a loaded machine needs more than the default 5 s.
+setDefaultTimeout(60_000)
+afterEach(cleanup)
+
+test('new creates a subject whose title is the first entry of its log', () => {
+  const w = workspace()
+  const created = w.aplat(['new', 'filing', '--title', 'Automatic filing'])
+  expect(created).toMatchObject({ code: 0, json: { slug: 'filing', version: 1 } })
+  expect(realpathSync(String(created.json.path))).toBe(realpathSync(w.subject('filing')))
+  const [entry] = w
+    .log('filing')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line))
+  expect(entry).toMatchObject({
+    v: 1,
+    actor: 'agent:a',
+    ops: [{ type: 'set', path: 'title', value: 'Automatic filing' }],
+  })
+  expect(w.aplat(['new', 'filing'])).toMatchObject({ code: 2, json: { error: 'exists' } })
+  expect(w.aplat(['new', 'blank'])).toMatchObject({ code: 0, json: { slug: 'blank', version: 0 } })
+})
+
+test('apply reads operations from a file or from stdin and answers the entry with its warnings', () => {
+  const w = workspace()
+  w.aplat(['new', 's', '--title', 'Filing'])
+  writeFileSync(join(w.root, 'ops.json'), json(FILING.slice(0, 3)))
+  const fromFile = w.aplat(['apply', 's', join(w.root, 'ops.json'), '--base', '1'])
+  expect(fromFile).toMatchObject({ code: 0, json: { v: 2, base: 1, actor: 'agent:a', kept: [] } })
+  const fromStdin = w.aplat(['apply', 's', '-', '--base', '2'], { stdin: json(FILING.slice(3)) })
+  expect(fromStdin.code).toBe(0)
+  expect(fromStdin.json).toMatchObject({ v: 3, warnings: [] })
+  const loose = w.aplat(['apply', 's', '-', '--base', '3'], {
+    stdin: json([{ type: 'connect', fork: 'f2', branch: 1, to: null }]),
+  })
+  expect(loose.json.warnings).toEqual([
+    { warning: 'empty-port', item: 'f2', branch: 1 },
+    { warning: 'unreachable-outcome', item: 'o5', branch: null },
+  ])
+})
+
+test('show answers the version, the subject and the last done; validate checks the files', () => {
+  const w = workspace()
+  w.aplat(['new', 's', '--title', 'Filing'])
+  w.aplat(['apply', 's', '-', '--base', '1'], { stdin: json(FILING) })
+  const shown = w.aplat(['show', 's'])
+  expect(shown).toMatchObject({ code: 0, json: { version: 2, lastDone: 0 } })
+  expect(shown.json.subject).toMatchObject({ version: 2, title: 'Filing', items: { o3: { at: null } } })
+  expect(w.aplat(['validate', 's'])).toMatchObject({ code: 0, json: { version: 2 } })
+})
+
+test('every refusal has a stable code, a detail and a hint, and the exit code of its kind', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  const malformed = w.aplat(['apply', 's', '-', '--base', '0'], { stdin: json([{ type: 'create', id: 'F1' }]) })
+  expect(malformed).toMatchObject({ code: 2, json: { error: 'invalid', detail: { reason: 'malformed' } } })
+  expect(malformed.json.detail).toMatchObject({
+    issues: expect.arrayContaining([{ at: 'ops.0.id', problem: expect.any(String) }]),
+  })
+  const decide = w.aplat(['apply', 's', '-', '--base', '0'], { stdin: json([{ type: 'done' }]) })
+  expect(decide).toMatchObject({ code: 2, json: { error: 'forbidden', detail: { reason: 'user-only', op: 0 } } })
+  expect(String(decide.json.hint)).toContain('operation 0 (done) belongs to the user')
+  const ahead = w.aplat(['apply', 's', '-', '--base', '7'], { stdin: json(FILING.slice(0, 1)) })
+  expect(ahead).toMatchObject({ code: 2, json: { error: 'invalid', detail: { reason: 'base-ahead' } } })
+  expect(w.aplat(['report', 's', '--round', '1'])).toMatchObject({ code: 2, json: { error: 'not-a-round' } })
+  expect(w.aplat(['show', 'missing'])).toMatchObject({ code: 3, json: { error: 'no-such-subject' } })
+  expect(w.aplat(['apply', 's', '-'])).toMatchObject({ code: 1, json: { error: 'usage' } })
+  expect(w.aplat(['show', 'Not A Slug'])).toMatchObject({ code: 1, json: { error: 'usage' } })
+  expect(w.aplat(['frobnicate'])).toMatchObject({ code: 1, json: { error: 'usage' } })
+  for (const run of [malformed, decide, ahead]) expect(run.json.hint).toEqual(expect.any(String))
+})
+
+test('an unexpected error answers internal and leaves its stack in a crash file next to the subject', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  rmSync(join(w.subject('s'), 'log.jsonl'))
+  mkdirSync(join(w.subject('s'), 'log.jsonl'))
+  const failed = w.aplat(['show', 's'])
+  expect(failed).toMatchObject({ code: 1, json: { error: 'internal', hint: expect.stringContaining('crash-') } })
+  const detail = failed.json.detail
+  const file = typeof detail === 'object' && detail !== null && 'file' in detail ? String(detail.file) : ''
+  expect(file.startsWith(w.subject('s'))).toBe(true)
+  expect(readFileSync(file, 'utf8')).toContain('aplat show s')
+})
+
+test('apply refuses a malformed request with invalid before the engine sees it, and writes nothing', () => {
+  const w = workspace()
+  w.aplat(['new', 's', '--title', 'Filing'])
+  for (const [name, ops] of Object.entries(MALFORMED)) {
+    const run = w.aplat(['apply', 's', '-', '--base', '1'], { stdin: json(ops) })
+    expect({ name, code: run.code, error: run.json.error, detail: run.json.detail }).toMatchObject({
+      name,
+      code: 2,
+      error: 'invalid',
+      detail: { reason: 'malformed', issues: expect.any(Array) },
+    })
+  }
+  for (const base of ['-1', '1.5', 'one']) {
+    const run = w.aplat(['apply', 's', '-', '--base', base], { stdin: json(FILING) })
+    expect(run).toMatchObject({ code: 1, json: { error: 'usage' } })
+  }
+  expect(w.log('s').trim().split('\n')).toHaveLength(1)
+})
+
+test('a conflict names the item, the entry and the actor, and its hint names the version to re-plan on', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  w.aplat(['apply', 's', '-', '--base', '0'], { stdin: json(FILING) })
+  const edit = json([{ type: 'set', path: 'o4.text', value: 'API filing, signed' }])
+  expect(w.aplat(['apply', 's', '-', '--base', '1'], { stdin: edit, env: { CLAUDE_CODE_SESSION_ID: 'b' } }).code).toBe(
+    0,
+  )
+  const stale = w.aplat(['apply', 's', '-', '--base', '1'], { stdin: json([{ type: 'delete', id: 'o4' }]) })
+  expect(stale).toMatchObject({ code: 2, json: { error: 'conflict', detail: { item: 'o4', v: 2, actor: 'agent:b' } } })
+  expect(String(stale.json.hint)).toContain('--base 2')
+})
+
+test('the same apply sent twice is one request; a key reused for other operations is refused', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  const ops = json(FILING.slice(0, 1))
+  const first = w.aplat(['apply', 's', '-', '--base', '0'], { stdin: ops })
+  const again = w.aplat(['apply', 's', '-', '--base', '0'], { stdin: ops })
+  expect(again.json).toEqual({ ...first.json, replayed: true })
+  expect(w.log('s').trim().split('\n')).toHaveLength(1)
+  const keyed = w.aplat(['apply', 's', '-', '--base', '1', '--key', 'k1'], { stdin: json(FILING.slice(1, 2)) })
+  expect(keyed).toMatchObject({ code: 0, json: { v: 2, key: 'k1' } })
+  const reused = w.aplat(['apply', 's', '-', '--base', '2', '--key', 'k1'], { stdin: json(FILING.slice(2, 3)) })
+  expect(reused).toMatchObject({ code: 2, json: { error: 'key-reused', detail: { key: 'k1', v: 2 } } })
+})
+
+const ops = (index: number) => json(FILING.slice(index, index + 1))
+
+// A user's entry, as the owner writes it: the server, which takes the user's requests, lands in the next PR.
+const user = (v: number, operations: unknown[], patch: unknown[]) =>
+  json({
+    formatVersion: 1,
+    v,
+    at: new Date(0).toISOString(),
+    actor: 'user',
+    key: `u${v}`,
+    hash: 'sha256:0',
+    base: v - 1,
+    ops: operations,
+    patch,
+    kept: [],
+  })
+
+test('the session comes from --session, else CLAUDE_CODE_SESSION_ID, else default', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  expect(w.aplat(['apply', 's', '-', '--base', '0'], { stdin: ops(0) }).json.actor).toBe('agent:a')
+  expect(w.aplat(['apply', 's', '-', '--base', '1', '--session', 'x'], { stdin: ops(1) }).json.actor).toBe('agent:x')
+  const unnamed = w.aplat(['apply', 's', '-', '--base', '2'], { stdin: ops(2), env: { CLAUDE_CODE_SESSION_ID: '' } })
+  expect(unnamed.json.actor).toBe('agent:default')
+})
+
+test('report answers what the user did in a round, as JSON or as Markdown', () => {
+  const w = workspace()
+  w.aplat(['new', 's', '--title', 'Filing'])
+  w.aplat(['apply', 's', '-', '--base', '1'], { stdin: json(FILING) })
+  writeFileSync(
+    join(w.subject('s'), 'log.jsonl'),
+    `${w.log('s')}${user(3, [{ type: 'decide', fork: 'f1', branch: 1 }], [{ path: 'f1.chosen', from: null, to: 1 }])}\n${user(4, [{ type: 'done' }], [])}\n`,
+  )
+  expect(w.aplat(['show', 's']).json.lastDone).toBe(4)
+  const round = w.aplat(['report', 's', '--round', '4'])
+  expect(round).toMatchObject({
+    code: 0,
+    json: { round: 4, decisions: [{ fork: 'f1', chosen: 1, label: 'No' }], removed: [] },
+  })
+  const page = w.aplat(['report', 's', '--round', '4', '--markdown'])
+  expect(page.code).toBe(0)
+  expect(page.out).toContain('# Filing, round 4')
+  expect(page.out).toContain('- Does the filing leave without a manual step? (f1): **No**')
+})
+
+test('schema prints the JSON Schema of the operations apply reads', () => {
+  const schema = workspace().aplat(['schema'])
+  expect(schema).toMatchObject({
+    code: 0,
+    json: { $schema: 'https://json-schema.org/draft/2020-12/schema', type: 'array' },
+  })
+})
+
+test('every worktree of a repository opens the same subjects, which git clean leaves alone', () => {
+  const w = workspace()
+  w.git('-c', 'user.email=a@b', '-c', 'user.name=a', 'commit', '-q', '--allow-empty', '-m', 'init')
+  w.git('worktree', 'add', '-q', join(w.root, 'linked'))
+  w.aplat(['new', 's', '--title', 'Shared'])
+  expect(w.aplat(['show', 's'], { cwd: join(w.root, 'linked') }).json).toMatchObject({ version: 1 })
+  w.git('clean', '-qfdx')
+  expect(w.aplat(['show', 's']).code).toBe(0)
+})
+
+test('outside any repository a subject lives under ~/.aplat', () => {
+  const w = workspace()
+  const elsewhere = join(w.root, 'elsewhere')
+  mkdirSync(elsewhere)
+  const created = w.aplat(['new', 'pricing'], { cwd: elsewhere, env: { GIT_CEILING_DIRECTORIES: w.root } })
+  expect(created.json.path).toBe(join(w.home, '.aplat', 'pricing'))
+})
+
+test('twenty applies at once, with no server, commit twenty entries without a gap, and show reads between them', async () => {
+  const w = workspace()
+  w.aplat(['new', 's', '--title', 't'])
+  const runs = await Promise.all(
+    Array.from({ length: 20 }, (_, index) => {
+      const file = join(w.root, `ops${index}.json`)
+      writeFileSync(file, json([{ type: 'create', id: `o${index + 1}`, item: { kind: 'outcome', text: `${index}` } }]))
+      const env = { CLAUDE_CODE_SESSION_ID: `s${index}`, APLAT_LOCK_WAIT_MS: '30000' }
+      const apply = w.spawn(['apply', 's', file, '--base', '1'], env)
+      return Promise.all([apply, w.spawn(['show', 's'])])
+    }),
+  )
+  // A reader never sees the snapshot ahead of the log it reads, however the commits interleave.
+  expect(runs.map(([apply, show]) => [apply.code, show.code])).toEqual(Array.from({ length: 20 }, () => [0, 0]))
+  const versions = readFileSync(join(w.subject('s'), 'log.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line).v)
+  expect(versions).toEqual(Array.from({ length: 21 }, (_, index) => index + 1))
+})
+
+test('a key another session committed is refused with key-reused, and an empty key is invalid', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  const first = json(FILING.slice(0, 1))
+  expect(w.aplat(['apply', 's', '-', '--base', '0', '--key', 'shared'], { stdin: first })).toMatchObject({
+    code: 0,
+    json: { v: 1, actor: 'agent:a' },
+  })
+  const other = w.aplat(['apply', 's', '-', '--base', '0', '--key', 'shared', '--session', 'b'], { stdin: first })
+  expect(other).toMatchObject({ code: 2, json: { error: 'key-reused', detail: { key: 'shared', v: 1 } } })
+  const empty = w.aplat(['apply', 's', '-', '--base', '1', '--key', ''], { stdin: json(FILING.slice(1, 2)) })
+  expect(empty).toMatchObject({ code: 2, json: { error: 'invalid', detail: { issues: [{ at: 'key' }] } } })
+})
+
+test('the default key is per session: the same change from another session is its own request', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  const title = json([{ type: 'set', path: 'title', value: 'Filing' }])
+  expect(w.aplat(['apply', 's', '-', '--base', '0'], { stdin: title }).code).toBe(0)
+  const other = w.aplat(['apply', 's', '-', '--base', '0', '--session', 'b'], { stdin: title })
+  expect(other).toMatchObject({
+    code: 2,
+    json: { error: 'conflict', detail: { item: 'title', v: 1, actor: 'agent:a' } },
+  })
+})
+
+const mode = (path: string) => (statSync(path).mode & 0o777).toString(8)
+
+test('only the user reads a subject: its folder is 0700 and every file in it 0600', () => {
+  const w = workspace()
+  w.aplat(['new', 's', '--title', 'Filing'])
+  w.aplat(['apply', 's', '-', '--base', '1'], { stdin: json(FILING) })
+  const dir = w.subject('s')
+  expect(mode(dir)).toBe('700')
+  expect(Object.fromEntries(readdirSync(dir).map((name) => [name, mode(join(dir, name))]))).toEqual({
+    'log.jsonl': '600',
+    'subject.json': '600',
+    lock: '600',
+    'requests.jsonl': '600',
+  })
+})

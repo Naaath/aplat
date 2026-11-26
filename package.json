@@ -11,6 +11,7 @@
     "node": ">=24"
   },
   "devDependencies": {
+    "@aplat/cli": "workspace:*",
     "@aplat/engine": "workspace:*",
     "@playwright/test": "^1.65.1",
     "@types/bun": "^1.4.4",

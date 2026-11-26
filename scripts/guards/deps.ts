@@ -108,7 +108,8 @@ export function check(root: string): Violation[] {
     const source = readFileSync(join(root, file), 'utf8')
     const lines = source.split('\n')
     const deps = declared(root, pkg)
-    for (const { path: spec } of transpiler.scanImports(source)) {
+    // The transpiler reads modules, not scripts: a shebang (the CLI's entry point) is blanked first.
+    for (const { path: spec } of transpiler.scanImports(source.replace(/^#!.*/, ''))) {
       const found = breach(pkg, policy, deps, file, spec)
       if (!found) continue
       const index = lines.findIndex((line) => line.includes(`'${spec}'`) || line.includes(`"${spec}"`))

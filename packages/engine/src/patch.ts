@@ -70,7 +70,7 @@ export function applyPatch(subject: Subject, patch: readonly Change[]): Subject 
   return next
 }
 
-/** The subject the log gives: each entry's patch in order, from the empty subject. */
-export function replay(log: readonly Entry[]): Subject {
-  return log.reduce((subject, entry) => ({ ...applyPatch(subject, entry.patch), version: entry.v }), empty())
+/** The subject the log gives: each entry's patch in order, from the empty subject or from `from`. */
+export function replay(log: readonly Entry[], from: Subject = empty()): Subject {
+  return log.reduce((subject, entry) => ({ ...applyPatch(subject, entry.patch), version: entry.v }), from)
 }
