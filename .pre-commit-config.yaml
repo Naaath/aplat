@@ -11,6 +11,6 @@ repos:
 
       - id: lint
         name: oxlint --fix (staged files)
-        entry: bunx oxlint --fix --deny-warnings
+        entry: bunx oxlint --fix --deny-warnings --no-error-on-unmatched-pattern
         language: system
         files: \.(ts|tsx|js|mjs)$
