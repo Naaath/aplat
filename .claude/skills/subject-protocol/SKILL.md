@@ -5,7 +5,7 @@ description: Model-check aplat's subject protocol with TLA+ and TLC (formal/, `m
 
 # Subject protocol
 
-Three TLA+ models check, over every order of steps within small bounds, that the protocol in `docs/format.md` keeps its promises. TLC explores every reachable state of each model. A pass covers the model under its bounds, not the engine: the engine has no code for these sections yet.
+Three TLA+ models check, over every order of steps within small bounds, that the protocol in `docs/format.md` keeps its promises. TLC explores every reachable state of each model. A pass covers the model under its bounds, not the engine. The engine implements the conflicts and the decision context, and its tests replay each variant's path of `formal/Conflicts.tla`; the commit protocol and undo and redo have no code yet.
 
 ## Run
 
@@ -74,7 +74,7 @@ The undo's conflict check is modeled twice: `Conflicts` in `formal/UndoRedo.tla`
 - A snapshot whose version is past the log's last entry counts as `edited`. The spec does not cover that case.
 - An agent may set a position, as the "explicit tidy" of "The snapshot". The decision-context rule covers every path of a decided fork, positions included.
 - An undo or a redo by an agent is subject to the decision-context rule.
-- A `set` to the value a path already holds, a `delete` of a missing item, and a request on a missing item are refused. The spec does not say.
+- A `set` to the value a path already holds, a `delete` of a missing item, and a request on a missing item are refused, as the format now says (`unchanged`, `no-such-item`).
 - While a fork is decided, an agent may attach a new danger to its decision context but may not delete one already attached. The models have no `set` of a danger's `on`, so moving a danger into or out of a decided context is left out.
 - Left out: the redo of a decision, a second agent session around a decision (`formal/UndoRedo.tla` has two), `done` and rounds, `key-reused`, multi-operation requests, `create` of a fork, the server, its tokens and events, the CLI, and refusals in steps 3 and 4 of the commit protocol, which write nothing.
 
@@ -82,11 +82,11 @@ The undo's conflict check is modeled twice: `Conflicts` in `formal/UndoRedo.tla`
 
 Sync commit: the last commit that touched `formal/`. The models describe `docs/format.md` and `docs/adr/0001-one-owner-and-a-log.md` at that commit.
 
-| Model                       | Sections of `docs/format.md`                                                                                                                 | Engine files |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| `formal/CommitProtocol.tla` | Commit protocol (steps and "On start"), The log, Idempotency; ADR 0001 Decision                                                              | none yet     |
-| `formal/UndoRedo.tla`       | Undo and redo, The log, Requests and operations (`undo`, `redo`, decision context), Conflicts (`undo`, `redo` row), Invariants (`premortem`) | none yet     |
-| `formal/Conflicts.tla`      | Conflicts, Requests and operations (operations, decision context), Undo and redo (the undo of a decision), The log (`base`, `patch`)         | none yet     |
+| Model                       | Sections of `docs/format.md`                                                                                                                 | Engine files                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `formal/CommitProtocol.tla` | Commit protocol (steps and "On start"), The log, Idempotency; ADR 0001 Decision                                                              | none yet                                                                                           |
+| `formal/UndoRedo.tla`       | Undo and redo, The log, Requests and operations (`undo`, `redo`, decision context), Conflicts (`undo`, `redo` row), Invariants (`premortem`) | none yet                                                                                           |
+| `formal/Conflicts.tla`      | Conflicts, Requests and operations (operations, decision context), Undo and redo (the undo of a decision), The log (`base`, `patch`)         | `packages/engine/src/conflicts.ts`, `evaluate.ts`; tests `conflicts.test.ts`, `properties.test.ts` |
 
 To see whether a change touches verified ground, diff from the sync commit:
 

@@ -1,0 +1,66 @@
+import { targetOf } from './conflicts.ts'
+import { empty, isId, isTop, type BranchIndex, type Entry, type Id, type Json, type Path } from './model.ts'
+import { applyPatch, read, same } from './patch.ts'
+
+export type Decision = { fork: Id; chosen: BranchIndex | null; label: string | null }
+export type Written = { path: Path; found: Json; left: Json; now?: Json }
+export type Removal = { id: Id; cascade: Id[] }
+export type Report = { round: number; decisions: Decision[]; changes: Written[]; removed: Removal[] }
+export type ReportAnswer = { ok: true; report: Report } | { ok: false; error: 'not-a-round'; detail: { round: number } }
+
+const closes = (entry: Entry) => entry.ops.length === 1 && entry.ops[0]?.type === 'done'
+
+/** What the user did in the round that ends at the `done` entry `round`: docs/format.md, "Rounds and the report". */
+export function report(log: readonly Entry[], round: number): ReportAnswer {
+  const end = log.find((entry) => entry.v === round)
+  if (!end || !closes(end)) return { ok: false, error: 'not-a-round', detail: { round } }
+  const start = log.findLast((entry) => entry.v < round && closes(entry))?.v ?? 0
+  const mine = log.filter((entry) => entry.v > start && entry.v < round && entry.actor === 'user')
+  // A write to a field of an item whose `$item` the user wrote in the round is a write to that `$item`.
+  const whole = new Set(
+    mine
+      .flatMap((entry) => entry.patch.filter(({ path }) => path.endsWith('.$item')))
+      .map(({ path }) => targetOf(path)),
+  )
+  const keyOf = (path: Path): Path => {
+    const target = targetOf(path)
+    return target && !isTop(target) && whole.has(target) ? `${target}.$item` : path
+  }
+  const found = new Map<Path, Json>()
+  const left = new Map<Path, Json>()
+  const removed: Removal[] = []
+  let subject = empty()
+  let atEnd = subject
+  for (const entry of log) {
+    const before = subject
+    subject = applyPatch(subject, entry.patch)
+    if (entry.v === round) atEnd = subject
+    if (!mine.includes(entry)) continue
+    for (const { path } of entry.patch) {
+      const key = keyOf(path)
+      if (!found.has(key)) found.set(key, read(before, key))
+      left.set(key, read(subject, key))
+    }
+    // An entry's patch lists each deleted item, then what its cascade took.
+    const deletes = new Set(entry.ops.flatMap((op) => (op.type === 'delete' ? [op.id] : [])))
+    for (const { path, to } of entry.patch) {
+      const id = targetOf(path)
+      if (!path.endsWith('.$item') || to !== null || !id || !isId(id)) continue
+      if (deletes.has(id)) removed.push({ id, cascade: [] })
+      else removed.at(-1)?.cascade.push(id)
+    }
+  }
+  const changes = [...found.entries()].flatMap(([path, first]): Written[] => {
+    const last = left.get(path) ?? null
+    if (path.endsWith('.$item') && first === null && last === null) return []
+    const now = read(subject, path)
+    return [same(now, last) ? { path, found: first, left: last } : { path, found: first, left: last, now }]
+  })
+  const decisions = [...found.keys()].flatMap((path): Decision[] => {
+    const fork = targetOf(path)
+    const item = fork && !isTop(fork) ? atEnd.items[fork] : undefined
+    if (!path.endsWith('.chosen') || !fork || isTop(fork) || item?.kind !== 'fork') return []
+    return [{ fork, chosen: item.chosen, label: item.chosen === null ? null : item.branches[item.chosen].label }]
+  })
+  return { ok: true, report: { round, decisions, changes, removed } }
+}

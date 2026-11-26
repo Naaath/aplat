@@ -13,6 +13,27 @@ export function targets(item: Item | undefined): Id[] {
   return item?.kind === 'fork' ? item.branches.flatMap((branch) => (branch.to === null ? [] : [branch.to])) : []
 }
 
+/** Every fork with a branch to one of `ids`. */
+export function parents(subject: Subject, ids: ReadonlySet<Id>): Id[] {
+  return forksOf(subject)
+    .filter(([, fork]) => targets(fork).some((to) => ids.has(to)))
+    .map(([id]) => id)
+}
+
+/** Every item reachable from `from` through branches, `from` included. */
+export function reach(subject: Subject, from: Id): Set<Id> {
+  const found = new Set([from])
+  for (const id of found) targets(subject.items[id]).forEach((to) => found.add(to))
+  return found
+}
+
+/** What deleting `id` removes: the item and every note and danger attached to it, or to anything removed with it. */
+export function cascade(subject: Subject, id: Id): Set<Id> {
+  const removed = new Set([id])
+  for (const one of removed) attached(subject, new Set([one])).forEach((next) => removed.add(next))
+  return removed
+}
+
 /** The notes and dangers attached to one of `ids`. */
 export function attached(subject: Subject, ids: ReadonlySet<Id>): Id[] {
   return itemsOf(subject)

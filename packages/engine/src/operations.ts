@@ -1,4 +1,4 @@
-import { attached, forksOf } from './graph.ts'
+import { cascade, forksOf } from './graph.ts'
 import {
   isId,
   isTop,
@@ -95,13 +95,6 @@ function onFork(draft: Draft, id: Id, field: Field, to: Json): OpProblem | null 
   if (item.kind !== 'fork') return 'not-a-fork'
   draft.change(`${id}.${field}`, to)
   return null
-}
-
-// A deleted item takes every note and danger attached to it, or to anything removed with it.
-function cascade(subject: Subject, id: Id): Set<Id> {
-  const removed = new Set([id])
-  for (const one of removed) attached(subject, new Set([one])).forEach((next) => removed.add(next))
-  return removed
 }
 
 function set(draft: Draft, path: Path, value: Json): OpProblem | null {

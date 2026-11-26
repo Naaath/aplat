@@ -2,8 +2,8 @@
 // sessions of the real operations. Each oracle is written from the format's sentence, not from the engine.
 import { expect, test } from 'bun:test'
 import * as fc from 'fast-check'
-import { evaluate } from './evaluate.ts'
-import type { Actor, BranchIndex, Fork, Id, Op, Subject } from './model.ts'
+import { evaluate, type Evaluation } from './evaluate.ts'
+import type { Actor, BranchIndex, Entry, Fork, Id, Item, Op, Subject } from './model.ts'
 import { applyOps } from './operations.ts'
 import { applyPatch, replay } from './patch.ts'
 import { create, danger, fork, id, note, outcome, path, session } from './testing.ts'
@@ -111,7 +111,16 @@ const START: Op[] = [
   }),
 ]
 
-type Turn = { ops: Op[]; before: Subject; after: Subject | null }
+/** One request of a session: who sent what on which base, the subject before it, and the answer. */
+type Turn = {
+  actor: Actor
+  ops: Op[]
+  base: number
+  before: Subject
+  after: Subject | null
+  answer: Evaluation
+  log: Entry[]
+}
 
 /** Plays the steps; each request's base lags behind the current version, never before its actor's last base. */
 function play(steps: Step[], each: (turn: Turn) => void = () => {}) {
@@ -120,17 +129,21 @@ function play(steps: Step[], each: (turn: Turn) => void = () => {}) {
   for (const { actor, ops, lag } of steps) {
     const before = s.subject
     const base = Math.max(last.get(actor) ?? 0, before.version - lag)
+    const log = [...s.log]
     const answer = s.send(actor, ops, base)
     if (answer.ok) last.set(actor, base)
-    each({ ops, before, after: answer.ok ? s.subject : null })
+    each({ actor, ops, base, before, after: answer.ok ? s.subject : null, answer, log })
   }
   return s
 }
 
-/** Holds `rule` on every accepted request of every random session. */
-function always(rule: (turn: Turn & { after: Subject }) => void) {
+/** Holds `rule` on every request of every random session. */
+function always(rule: (turn: Turn) => void) {
   fc.assert(
-    fc.property(aSession, (steps) => void play(steps, (turn) => turn.after && rule({ ...turn, after: turn.after }))),
+    fc.property(aSession, (steps) => {
+      play(steps, rule)
+    }),
+    { numRuns: 300 },
   )
 }
 
@@ -141,7 +154,7 @@ const forksIn = (subject: Subject) =>
 
 /** Holds `rule` on the subject after every accepted request of every random session. */
 function holds(rule: (subject: Subject) => boolean) {
-  always(({ after }) => expect(rule(after)).toBe(true))
+  always(({ after }) => expect(after === null || rule(after)).toBe(true))
 }
 
 test('no-dangling: every to names an existing fork or outcome, every on an existing item', () => {
@@ -189,13 +202,13 @@ const content = ({ title, framing, items }: Subject) => ({ title, framing, items
 test('the subject the invariants judged is the subject the log gives', () => {
   always(({ ops, before, after }) => {
     const applied = applyOps(before, ops)
-    expect('subject' in applied && content(applied.subject)).toEqual(content(after))
+    if (after) expect('subject' in applied && content(applied.subject)).toEqual(content(after))
   })
 })
 
 test('unchanged: an accepted request changes the subject, a lone done aside', () => {
   always(({ ops, before, after }) => {
-    if (ops.length !== 1 || ops[0]?.type !== 'done') expect(content(after)).not.toEqual(content(before))
+    if (after && (ops.length !== 1 || ops[0]?.type !== 'done')) expect(content(after)).not.toEqual(content(before))
   })
 })
 
@@ -219,10 +232,91 @@ test('ServedSubjectIsReplay: the log replays to the subject at each version, and
 test('a refused request changes nothing, and evaluating never touches the subject it reads', () => {
   fc.assert(
     fc.property(aSession, aStep, (steps, { actor, ops }) => {
-      const subject = play(steps).subject
-      const copy = structuredClone(subject)
-      evaluate(subject, actor, { base: subject.version, ops })
-      expect(subject).toEqual(copy)
+      const { log, subject } = play(steps)
+      const copy = structuredClone({ log, subject })
+      evaluate(subject, log, actor, { base: 0, ops })
+      expect({ log, subject }).toEqual(copy)
     }),
   )
+})
+
+// formal/Conflicts.tla, "Properties". What an actor saw is the subject at its base, with its own entries since.
+const seen = ({ log, actor, base }: Turn) =>
+  log
+    .filter((entry) => entry.v > base && entry.actor === actor)
+    .reduce((subject, entry) => applyPatch(subject, entry.patch), replay(log.slice(0, base)))
+
+const context = (subject: Subject, start: Id) => {
+  const found = [start]
+  for (const x of found) found.push(...next(subject, x).filter((to) => !found.includes(to)))
+  return found
+}
+const attachedTo = (subject: Subject, among: string[]) =>
+  Object.entries(subject.items).flatMap(([x, item]) =>
+    'on' in item && item.on !== null && among.includes(item.on) ? [x] : [],
+  )
+
+// Positions carry no meaning, so the views leave them out.
+const unplaced = (item: Item | undefined) => {
+  if (!item) return null
+  const { at: _at, ...rest } = item
+  return 'size' in rest ? { ...rest, size: null } : rest
+}
+const view = (subject: Subject, among: string[]) =>
+  Object.fromEntries(
+    Object.entries(subject.items).flatMap(([x, item]) => (among.includes(x) ? [[x, unplaced(item)]] : [])),
+  )
+
+const decides = (turn: Turn) =>
+  turn.after !== null && turn.actor === 'user' && turn.ops.every((op) => op.type === 'decide')
+    ? turn.ops.flatMap((op) => (op.type === 'decide' ? [op.fork] : []))
+    : []
+
+test('DecisionsLandOnWhatTheUserSaw: a decision lands only if its fork and everything under it are what the user saw', () => {
+  always((turn) => {
+    for (const f of decides(turn)) {
+      expect(view(turn.before, context(turn.before, f))).toEqual(view(seen(turn), context(seen(turn), f)))
+    }
+  })
+})
+
+test('DecisionsLandOnTheDangersTheUserSaw: a decision lands only with the notes and dangers the user saw', () => {
+  always((turn) => {
+    for (const f of decides(turn)) {
+      const before = attachedTo(turn.before, context(turn.before, f))
+      const then = attachedTo(seen(turn), context(seen(turn), f))
+      expect(view(turn.before, before)).toEqual(view(seen(turn), then))
+    }
+  })
+})
+
+test('DecidedContextFrozenForAgents: no agent entry changes a decided context or what is attached to it', () => {
+  always(({ actor, before, answer }) => {
+    if (actor === 'user' || !answer.ok) return
+    const touched = answer.patch.map((change) => change.path.split('.')[0] ?? '')
+    for (const [f, item] of forksIn(before)) {
+      if (item.chosen === null) continue
+      const frozen = new Set<string>([...context(before, f), ...attachedTo(before, context(before, f))])
+      expect(touched.filter((x) => frozen.has(x))).toEqual([])
+    }
+  })
+})
+
+test('OwnEntriesNeverConflict: a request gets no conflict when every entry since its base is its own', () => {
+  always(({ actor, base, log, answer }) => {
+    if (log.slice(base).every((entry) => entry.actor === actor)) expect(answer.ok || answer.error).not.toBe('conflict')
+  })
+})
+
+test('EditsKeepTheirQuestion: an edit lands only under the questions its actor saw', () => {
+  always((turn) => {
+    const [op] = turn.ops
+    if (!turn.after || turn.ops.length !== 1 || !op) return
+    const x =
+      op.type === 'delete' ? op.id : op.type === 'connect' ? op.fork : op.type === 'set' ? op.path.split('.')[0] : null
+    if (!x) return
+    for (const [f, item] of forksIn(turn.before)) {
+      if (item.branches.some(({ to }) => to === x)) expect(unplaced(item)).toEqual(unplaced(seen(turn).items[f]))
+    }
+  })
 })

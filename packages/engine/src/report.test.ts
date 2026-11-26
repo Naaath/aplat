@@ -1,0 +1,100 @@
+import { expect, test } from 'bun:test'
+import { report } from './report.ts'
+import { create, danger, FILING, fork, id, note, outcome, path, session } from './testing.ts'
+
+const done = { type: 'done' } as const
+
+test('a v that is not a done entry is not a round', () => {
+  const s = session(FILING)
+  s.send('user', [done])
+  expect(report(s.log, 1)).toEqual({ ok: false, error: 'not-a-round', detail: { round: 1 } })
+})
+
+test('describes what the user decided, wrote and deleted in the round', () => {
+  const s = session(FILING)
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 1 }])
+  s.send('user', [{ type: 'set', path: path('o3.text'), value: 'Portal' }])
+  s.send('user', [{ type: 'delete', id: id('f2') }])
+  s.send('user', [done])
+  expect(report(s.log, 5)).toEqual<unknown>({
+    ok: true,
+    report: {
+      round: 5,
+      decisions: [{ fork: 'f1', chosen: 1, label: 'No' }],
+      changes: [
+        { path: 'f1.chosen', found: null, left: 1 },
+        { path: 'o3.text', found: 'Manual filing on the portal', left: 'Portal' },
+        { path: 'f2.$item', found: fork('Does every funder have an API?', 'o4', 'o5'), left: null },
+        { path: 'f1.branches.0.to', found: 'f2', left: null },
+      ],
+      removed: [{ id: 'f2', cascade: [] }],
+    },
+  })
+})
+
+test('a deletion lists what its cascade took', () => {
+  const s = session(FILING)
+  s.send('user', [{ type: 'delete', id: id('f1') }])
+  s.send('user', [done])
+  expect(report(s.log, 3)).toMatchObject({ report: { removed: [{ id: 'f1', cascade: ['n1', 'd1'] }] } })
+})
+
+test('says what a path is now when another actor changed it since', () => {
+  const s = session(FILING)
+  s.send('user', [{ type: 'set', path: path('o3.text'), value: 'Portal' }])
+  s.send('user', [done])
+  s.send('agent:a', [{ type: 'set', path: path('o3.text'), value: 'Portal only' }])
+  expect(report(s.log, 3)).toMatchObject({
+    report: {
+      changes: [{ path: 'o3.text', found: 'Manual filing on the portal', left: 'Portal', now: 'Portal only' }],
+    },
+  })
+})
+
+test('keeps a path the user put back after another actor’s edit, and leaves out the agent’s own writes', () => {
+  const s = session(FILING)
+  s.send('agent:a', [{ type: 'set', path: path('o3.text'), value: 'Portal only' }])
+  s.send('user', [{ type: 'set', path: path('o3.text'), value: 'Manual filing on the portal' }])
+  s.send('user', [done])
+  expect(report(s.log, 4)).toMatchObject({
+    report: { changes: [{ path: 'o3.text', found: 'Portal only', left: 'Manual filing on the portal' }] },
+  })
+})
+
+test('folds the writes to an item the user created into its $item, and leaves out one created and deleted in the round', () => {
+  const s = session(FILING)
+  s.send('user', [create('o9', outcome('draft'))])
+  s.send('user', [{ type: 'set', path: path('o9.text'), value: 'Courier' }])
+  s.send('user', [{ type: 'delete', id: id('o9') }])
+  s.send('user', [
+    create('n9', note('f2', 'draft')),
+    { type: 'set', path: path('n9.text'), value: 'Funder X, by phone' },
+  ])
+  s.send('user', [done])
+  expect(report(s.log, 6)).toMatchObject({
+    report: {
+      changes: [{ path: 'n9.$item', found: null, left: note('f2', 'Funder X, by phone') }],
+      removed: [{ id: 'o9', cascade: [] }],
+    },
+  })
+})
+
+test('a round starts after the previous done', () => {
+  const s = session(FILING)
+  s.send('user', [create('d9', danger('f2', 'Some funders reject batch files'))])
+  s.send('user', [done])
+  s.send('user', [
+    { type: 'reopen', fork: id('f1') },
+    { type: 'decide', fork: id('f2'), branch: 0 },
+  ])
+  s.send('user', [done])
+  expect(report(s.log, 5)).toEqual<unknown>({
+    ok: true,
+    report: {
+      round: 5,
+      decisions: [{ fork: 'f2', chosen: 0, label: 'Yes' }],
+      changes: [{ path: 'f2.chosen', found: null, left: 0 }],
+      removed: [],
+    },
+  })
+})
