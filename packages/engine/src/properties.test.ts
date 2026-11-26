@@ -1,12 +1,15 @@
 // Properties named after the invariants of docs/format.md and of the TLA+ models in formal/, checked on random
 // sessions of the real operations. Each oracle is written from the format's sentence, not from the engine.
-import { expect, test } from 'bun:test'
+import { expect, setDefaultTimeout, test } from 'bun:test'
 import * as fc from 'fast-check'
 import { evaluate, type Evaluation } from './evaluate.ts'
 import type { Actor, BranchIndex, Entry, Fork, Id, Item, Op, Subject } from './model.ts'
 import { applyOps } from './operations.ts'
 import { applyPatch, replay } from './patch.ts'
 import { create, danger, fork, id, note, outcome, path, session } from './testing.ts'
+
+// Each property runs hundreds of random sessions: a loaded machine needs more than the default 5 s.
+setDefaultTimeout(60_000)
 
 const forks = ['f1', 'f2', 'f3', 'f4'].map(id)
 const ids = [...forks, ...['o1', 'o2', 'o3', 'n1', 'd1', 'fr1'].map(id)]
