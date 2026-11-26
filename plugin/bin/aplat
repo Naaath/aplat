@@ -1,14 +1,18 @@
 #!/bin/sh
 # The aplat command while the plugin is enabled: the CLI of the checkout this plugin sits in, run with the Bun
-# that checkout pins (mise.toml). A local-path marketplace loads the plugin in place, so the checkout is two
-# folders up. The compiled binary replaces this script (#19).
+# that checkout pins through mise (mise.toml). A local-path marketplace loads the plugin in place, so the checkout
+# is two folders up. The compiled binary replaces this script (#19).
 root="$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)"
 fail() {
   echo "aplat: $1" >&2
   exit 127
 }
 [ -f "$root/packages/cli/src/main.ts" ] || fail "no aplat checkout at $root: install the plugin from a local clone of the aplat repository."
-bun="$(cd "$root" && mise which bun 2>/dev/null)" || bun="$(command -v bun)" || fail "no bun: run mise run setup in $root."
+command -v mise >/dev/null 2>&1 || fail "mise is missing, and aplat runs on the Bun that $root/mise.toml pins: install mise (https://mise.jdx.dev), then run mise run setup in $root."
+bun="$(cd "$root" && mise which bun 2>/dev/null)" || fail "mise has no Bun for $root: run mise run setup in $root."
 [ -d "$root/node_modules" ] || fail "the checkout has no dependencies: run mise run setup in $root."
-[ -f "$root/packages/ui/dist/index.html" ] || fail "the page is not built: run mise run build in $root."
+# Only the canvas needs the built page: `open` starts the owner that serves it.
+if [ "$1" = open ]; then
+  [ -f "$root/packages/ui/dist/index.html" ] || fail "the page is not built: run mise run build in $root."
+fi
 exec "$bun" "$root/packages/cli/src/main.ts" "$@"
