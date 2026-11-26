@@ -10,6 +10,28 @@ export type ReportAnswer = { ok: true; report: Report } | { ok: false; error: 'n
 
 const closes = (entry: Entry) => entry.ops.length === 1 && entry.ops[0]?.type === 'done'
 
+const POSITION = /\.(at|size)$/
+
+/**
+ * The items an agent created or changed since the user's last `done`, which the page marks as new. Before the
+ * first `done` the whole subject is new, so nothing is. A position carries no meaning, so a move alone marks
+ * nothing; an item deleted since is still listed.
+ */
+export function newSinceDone(log: readonly Entry[]): Set<Id> {
+  const last = log.findLastIndex(closes)
+  if (last < 0) return new Set()
+  const changed = log
+    .slice(last + 1)
+    .filter((entry) => entry.actor !== 'user')
+    .flatMap((entry) => entry.patch.map(({ path }) => path))
+    .filter((path) => !POSITION.test(path))
+    .flatMap((path) => {
+      const target = targetOf(path)
+      return target && isId(target) ? [target] : []
+    })
+  return new Set(changed)
+}
+
 /** What the user did in the round that ends at the `done` entry `round`: docs/format.md, "Rounds and the report". */
 export function report(log: readonly Entry[], round: number): ReportAnswer {
   const end = log.find((entry) => entry.v === round)

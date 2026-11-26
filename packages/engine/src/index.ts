@@ -29,8 +29,16 @@ export {
   type Size,
   type Subject,
 } from './model.ts'
-export { OPERATIONS, type OpProblem } from './operations.ts'
+export { applyOps, OPERATIONS, type OpProblem } from './operations.ts'
 export { replay } from './patch.ts'
 export { place } from './place.ts'
-export { report, type Decision, type Removal, type Report, type ReportAnswer, type Written } from './report.ts'
+export {
+  newSinceDone,
+  report,
+  type Decision,
+  type Removal,
+  type Report,
+  type ReportAnswer,
+  type Written,
+} from './report.ts'
 export { warnings, type Warning } from './warnings.ts'

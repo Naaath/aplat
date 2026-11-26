@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { report } from './report.ts'
+import { newSinceDone, report } from './report.ts'
 import { create, danger, FILING, fork, id, note, outcome, path, session } from './testing.ts'
 
 const done = { type: 'done' } as const
@@ -118,4 +118,18 @@ test('gives each decision as it stood at the end of its round, whatever the user
   s.send('user', [done])
   const answer = report(s.log, 3)
   expect(answer.ok && answer.report.decisions).toEqual<unknown>([{ fork: 'f1', chosen: 1, label: 'No' }])
+})
+
+test('marks what an agent created or changed since the last done, not its moves nor what the user did', () => {
+  const s = session(FILING)
+  expect(newSinceDone(s.log).size).toBe(0)
+  s.send('user', [done])
+  s.send('agent:a', [create('o6', outcome('Paper filing'))])
+  s.send('agent:a', [{ type: 'set', path: path('f2.text'), value: 'Does each funder have an API?' }])
+  s.send('agent:a', [{ type: 'set', path: path('o3.at'), value: { x: 0, y: 400 } }])
+  s.send('agent:a', [{ type: 'set', path: path('title'), value: 'Filing' }])
+  s.send('user', [{ type: 'set', path: path('o4.text'), value: 'API' }])
+  expect<string[]>([...newSinceDone(s.log)].toSorted()).toEqual(['f2', 'o6'])
+  s.send('user', [done])
+  expect(newSinceDone(s.log).size).toBe(0)
 })
