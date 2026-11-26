@@ -44,5 +44,5 @@ Two more adversarial reviews ran against prototypes of drafts of this format. Th
 
 - Authorship, the report of what the user touched, history and undo are all reads of one log.
 - A crash at any point leaves a state that replays to the same result.
-- Two actors on one machine are covered; editing the same subject from two machines is not. That would need a CRDT (Yjs is the fallback named by the research), at the cost of a binary canonical file and of the refusals above.
+- Two actors on one machine are covered; editing the same subject from two machines is not. That would need a CRDT, at the cost of a binary canonical file and of the refusals above.
 - The log grows with every committed gesture. Drags commit on release only, so a subject's log stays small (about 900 KB after 2,000 drags in the review's probe). Compaction waits until a real log passes 10 MB.

@@ -74,7 +74,7 @@ dir = "{{config_root}}"
 run = "bun scripts/ci/pr-size.ts"
 
 [tasks."pr-title"]
-description = "Fail unless a PR title (the argument) is type(scope): summary"
+description = "Fail unless the PR title (env PR_TITLE) is type(scope): summary"
 dir = "{{config_root}}"
 run = "bun scripts/ci/pr-title.ts"
 

@@ -1,6 +1,6 @@
 # Bad
 
-See [the standards](docs/missing.md), [a renamed heading](docs/standards.md#rules), [here](#nowhere) and `docs/gone.md`.
+See [the standards](docs/missing.md), [a renamed heading](docs/standards.md#rules), [here](#nowhere) and `docs/gone.md`, [a bad escape](docs/standards.md#100%).
 
 - rule 1
 - rule 2

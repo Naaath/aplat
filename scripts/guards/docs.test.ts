@@ -10,6 +10,7 @@ test('flags dead links, dead anchors, dead paths, dead guard markers and an AGEN
     'AGENTS.md:3 dead link docs/missing.md',
     'AGENTS.md:3 dead anchor docs/standards.md#rules',
     'AGENTS.md:3 dead anchor #nowhere',
+    'AGENTS.md:3 malformed link docs/standards.md#100%',
     'AGENTS.md:3 dead path `docs/gone.md`',
     'docs/standards.md:3 guard scripts/guards/missing.ts does not exist',
   ])
