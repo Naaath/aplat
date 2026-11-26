@@ -1,5 +1,5 @@
 ---
-description: mets-a-plat's own example: the framing, a world fork, an irreversible fork with its pre-mortem.
+description: The example of mets-a-plat, with a framing, a world fork and an irreversible fork with its pre-mortem.
 max_turns: 40
 timeout_seconds: 900
 allowed_tools: [Bash, Read, Write, Skill]
