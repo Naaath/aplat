@@ -51,5 +51,5 @@ A rule a tool enforces cites it; `[convention]` marks the rules review holds.
 - No dependency, export, file or code path "just in case": add it with its first caller [guard: knip.ts].
 - No import cycle, and a `switch` on a union covers every member [guard: .oxlintrc.json].
 - No suppression comment and no warning: fix the code, or delete the rule [guard: scripts/guards/suppressions.ts] [guard: mise.toml].
-- Every path a doc cites exists, and this file stays under 200 lines [guard: scripts/guards/docs.ts].
+- Every path and heading anchor a doc cites exists, and this file stays under 200 lines [guard: scripts/guards/docs.ts].
 - Name things with the words of the glossary. [convention]
