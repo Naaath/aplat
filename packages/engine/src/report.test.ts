@@ -98,3 +98,24 @@ test('a round starts after the previous done', () => {
     },
   })
 })
+
+test('lists a decision on a fork the user created in the same round', () => {
+  const s = session(FILING)
+  s.send('user', [create('f9', fork('Does the funder sign receipts?', 'o4', 'o5'))])
+  s.send('user', [{ type: 'decide', fork: id('f9'), branch: 1 }])
+  s.send('user', [done])
+  expect(report(s.log, 4)).toMatchObject({ report: { decisions: [{ fork: 'f9', chosen: 1, label: 'No' }] } })
+})
+
+test('gives each decision as it stood at the end of its round, whatever the user decided later', () => {
+  const s = session(FILING)
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 1 }])
+  s.send('user', [done])
+  s.send('user', [
+    { type: 'decide', fork: id('f1'), branch: 0 },
+    { type: 'decide', fork: id('f2'), branch: 0 },
+  ])
+  s.send('user', [done])
+  const answer = report(s.log, 3)
+  expect(answer.ok && answer.report.decisions).toEqual<unknown>([{ fork: 'f1', chosen: 1, label: 'No' }])
+})

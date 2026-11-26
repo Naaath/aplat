@@ -8,8 +8,8 @@ import { applyOps } from './operations.ts'
 import { applyPatch, replay } from './patch.ts'
 import { create, danger, fork, id, note, outcome, path, session } from './testing.ts'
 
-const forks = ['f1', 'f2', 'f3'].map(id)
-const ids = [...forks, ...['o1', 'o2', 'n1', 'd1', 'fr1'].map(id)]
+const forks = ['f1', 'f2', 'f3', 'f4'].map(id)
+const ids = [...forks, ...['o1', 'o2', 'o3', 'n1', 'd1', 'fr1'].map(id)]
 const anId = fc.constantFrom(...ids)
 const aTarget = fc.option(anId, { nil: null, freq: 2 })
 const aBranch = fc.constantFrom<BranchIndex>(0, 1)
@@ -33,7 +33,7 @@ const aFork = fc
 // Each id keeps one kind, mostly, so that random sessions build subjects that grow.
 const aCreate: fc.Arbitrary<Op> = fc.oneof(
   { weight: 4, arbitrary: fc.tuple(fc.constantFrom(...forks), aFork).map(([raw, item]) => create(raw, item)) },
-  { weight: 2, arbitrary: fc.constantFrom('o1', 'o2').map((raw) => create(raw, outcome('Manual filing'))) },
+  { weight: 2, arbitrary: fc.constantFrom('o1', 'o2', 'o3').map((raw) => create(raw, outcome('Manual filing'))) },
   { weight: 1, arbitrary: anId.map((on) => create('n1', note(on, '3 schools out of 4'))) },
   { weight: 1, arbitrary: anId.map((on) => create('d1', danger(on, 'Cannot be recalled'))) },
   { weight: 1, arbitrary: aSize.map((size) => create('fr1', { kind: 'frame', text: 'Track', at: null, size })) },
@@ -86,9 +86,19 @@ const anOp: fc.Arbitrary<Op> = fc.oneof(
 )
 
 type Step = { actor: Actor; ops: Op[]; lag: number }
+// A request that re-points a branch and decides on it, the gesture a decision on what it reaches depends on.
+const aConnectThenDecide = fc.tuple(fc.constantFrom(...forks), aBranch, aTarget).map(([f, branch, to]): Op[] => [
+  { type: 'connect', fork: f, branch, to },
+  { type: 'decide', fork: f, branch },
+])
+
 const aStep: fc.Arbitrary<Step> = fc.record({
   actor: fc.constantFrom<Actor>('user', 'agent:a', 'agent:b'),
-  ops: fc.oneof({ weight: 2, arbitrary: anOp.map((op) => [op]) }, fc.array(anOp, { minLength: 2, maxLength: 4 })),
+  ops: fc.oneof(
+    { weight: 2, arbitrary: anOp.map((op) => [op]) },
+    { weight: 2, arbitrary: fc.array(anOp, { minLength: 2, maxLength: 4 }) },
+    aConnectThenDecide,
+  ),
   lag: fc.oneof(fc.constant(0), fc.nat({ max: 6 })),
 })
 const aSession = fc.array(aStep, { minLength: 5, maxLength: 40 })
@@ -101,6 +111,8 @@ const START: Op[] = [
   create('f3', fork('Is the API stable?', 'o1', 'o2', { irreversible: true })),
   create('f2', fork('Does every funder have an API?', 'f3', 'o1')),
   create('f1', fork('Does the filing leave without a manual step?', 'f2', 'o2')),
+  create('o3', outcome('Courier')),
+  create('f4', fork('Does the funder accept paper?', 'o3', null)),
   create('n1', note('f1', '3 schools out of 4 ask for it')),
   create('d1', danger('f2', 'A filing cannot be recalled')),
   create('fr1', {
@@ -138,9 +150,9 @@ function play(steps: Step[], each: (turn: Turn) => void = () => {}) {
 }
 
 /** Holds `rule` on every request of every random session. */
-function always(rule: (turn: Turn) => void) {
+function always(rule: (turn: Turn) => void, sessions = aSession) {
   fc.assert(
-    fc.property(aSession, (steps) => {
+    fc.property(sessions, (steps) => {
       play(steps, rule)
     }),
     { numRuns: 300 },
@@ -267,25 +279,45 @@ const view = (subject: Subject, among: string[]) =>
     Object.entries(subject.items).flatMap(([x, item]) => (among.includes(x) ? [[x, unplaced(item)]] : [])),
   )
 
-const decides = (turn: Turn) =>
-  turn.after !== null && turn.actor === 'user' && turn.ops.every((op) => op.type === 'decide')
-    ? turn.ops.flatMap((op) => (op.type === 'decide' ? [op.fork] : []))
-    : []
+/** Each decision of an accepted user request: its fork, the subject it landed on and the one the user saw, both after the operations before it in the request. */
+const decisions = (turn: Turn): [Id, Subject, Subject][] => {
+  if (!turn.after || turn.actor !== 'user') return []
+  return turn.ops.flatMap((op, k): [Id, Subject, Subject][] => {
+    if (op.type !== 'decide') return []
+    const landed = applyOps(turn.before, turn.ops.slice(0, k))
+    const saw = applyOps(seen(turn), turn.ops.slice(0, k))
+    return 'subject' in landed && 'subject' in saw ? [[op.fork, landed.subject, saw.subject]] : []
+  })
+}
+
+// Sessions of agents rewording boxes and the user re-pointing a branch and deciding on it in one request.
+const aRewordAndDecideSession = fc.array(
+  fc.oneof(
+    fc.record({
+      actor: fc.constantFrom<Actor>('agent:a', 'agent:b'),
+      ops: fc.tuple(anId, aText).map(([x, value]): Op[] => [{ type: 'set', path: path(`${x}.text`), value }]),
+      lag: fc.nat({ max: 3 }),
+    }),
+    fc.record({ actor: fc.constant<Actor>('user'), ops: aConnectThenDecide, lag: fc.nat({ max: 3 }) }),
+  ),
+  { minLength: 2, maxLength: 12 },
+)
+
+const landsOnWhatTheUserSaw = (turn: Turn) => {
+  for (const [f, landed, saw] of decisions(turn)) {
+    expect(view(landed, context(landed, f))).toEqual(view(saw, context(saw, f)))
+  }
+}
 
 test('DecisionsLandOnWhatTheUserSaw: a decision lands only if its fork and everything under it are what the user saw', () => {
-  always((turn) => {
-    for (const f of decides(turn)) {
-      expect(view(turn.before, context(turn.before, f))).toEqual(view(seen(turn), context(seen(turn), f)))
-    }
-  })
+  always(landsOnWhatTheUserSaw)
+  always(landsOnWhatTheUserSaw, aRewordAndDecideSession)
 })
 
 test('DecisionsLandOnTheDangersTheUserSaw: a decision lands only with the notes and dangers the user saw', () => {
   always((turn) => {
-    for (const f of decides(turn)) {
-      const before = attachedTo(turn.before, context(turn.before, f))
-      const then = attachedTo(seen(turn), context(seen(turn), f))
-      expect(view(turn.before, before)).toEqual(view(seen(turn), then))
+    for (const [f, landed, saw] of decisions(turn)) {
+      expect(view(landed, attachedTo(landed, context(landed, f)))).toEqual(view(saw, attachedTo(saw, context(saw, f))))
     }
   })
 })
@@ -308,12 +340,19 @@ test('OwnEntriesNeverConflict: a request gets no conflict when every entry since
   })
 })
 
-test('EditsKeepTheirQuestion: an edit lands only under the questions its actor saw', () => {
+test('EditsKeepTheirQuestion: an edit lands only under the questions its actor saw, a move aside', () => {
   always((turn) => {
     const [op] = turn.ops
     if (!turn.after || turn.ops.length !== 1 || !op) return
+    const moves = op.type === 'set' && /\.(at|size)$/.test(op.path)
     const x =
-      op.type === 'delete' ? op.id : op.type === 'connect' ? op.fork : op.type === 'set' ? op.path.split('.')[0] : null
+      op.type === 'delete'
+        ? op.id
+        : op.type === 'connect'
+          ? op.fork
+          : op.type === 'set' && !moves
+            ? op.path.split('.')[0]
+            : null
     if (!x) return
     for (const [f, item] of forksIn(turn.before)) {
       if (item.branches.some(({ to }) => to === x)) expect(unplaced(item)).toEqual(unplaced(seen(turn).items[f]))

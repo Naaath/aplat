@@ -76,7 +76,7 @@ The undo's conflict check is modeled twice: `Conflicts` in `formal/UndoRedo.tla`
 - An undo or a redo by an agent is subject to the decision-context rule.
 - A `set` to the value a path already holds, a `delete` of a missing item, and a request on a missing item are refused, as the format now says (`unchanged`, `no-such-item`).
 - While a fork is decided, an agent may attach a new danger to its decision context but may not delete one already attached. The models have no `set` of a danger's `on`, so moving a danger into or out of a decided context is left out.
-- Left out: the redo of a decision, a second agent session around a decision (`formal/UndoRedo.tla` has two), `done` and rounds, `key-reused`, multi-operation requests, `create` of a fork, the server, its tokens and events, the CLI, and refusals in steps 3 and 4 of the commit protocol, which write nothing.
+- Left out: the redo of a decision, a second agent session around a decision (`formal/UndoRedo.tla` has two), `done` and rounds, `key-reused`, multi-operation requests (each operation's footprint after the ones before it is tested in the engine: `conflicts.test.ts`, `properties.test.ts`), `create` of a fork, the server, its tokens and events, the CLI, and refusals in steps 3 and 4 of the commit protocol, which write nothing.
 
 ## Coverage record
 

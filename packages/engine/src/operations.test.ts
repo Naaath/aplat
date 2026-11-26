@@ -85,6 +85,14 @@ describe('set', () => {
     })
   })
 
+  test('records what a moved box held before', () => {
+    const s = session(FILING, [{ type: 'set', path: path('o3.at'), value: { x: 290, y: 76 } }])
+    expect(s.send('user', [{ type: 'set', path: path('o3.at'), value: { x: 300, y: 80 } }])).toMatchObject({
+      ok: true,
+      patch: [{ path: path('o3.at'), from: { x: 290, y: 76 }, to: { x: 300, y: 80 } }],
+    })
+  })
+
   test.each(['f1.$item', 'f1.chosen', 'f1.branches.1.to', 'f1.kind', 'o3.on'])('refuses to set %s', (raw) => {
     const s = session(FILING)
     expect(s.send('agent:a', [{ type: 'set', path: path(raw), value: null }])).toEqual({

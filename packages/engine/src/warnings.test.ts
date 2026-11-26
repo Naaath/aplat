@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { Op } from './model.ts'
-import { FILING, id, path, session } from './testing.ts'
+import { create, FILING, id, note, path, session } from './testing.ts'
 import { warnings } from './warnings.ts'
 
 const after = (...ops: Op[]) => warnings(session(FILING, ops).subject)
@@ -31,6 +31,26 @@ test('warns of two equal labels and of an empty label, fork by fork in the order
   ])
 })
 
+test('two empty ports are not the same target', () => {
+  expect(
+    after(
+      { type: 'connect', fork: id('f2'), branch: 0, to: null },
+      { type: 'connect', fork: id('f2'), branch: 1, to: null },
+    ),
+  ).toEqual<unknown>([
+    { warning: 'empty-port', item: 'f2', branch: 0 },
+    { warning: 'empty-port', item: 'f2', branch: 1 },
+    { warning: 'unreachable-outcome', item: 'o4', branch: null },
+    { warning: 'unreachable-outcome', item: 'o5', branch: null },
+  ])
+})
+
+test('labels equal but for their spaces are duplicates', () => {
+  expect(after(set('f2.branches.1.label', ' Yes '))).toEqual<unknown>([
+    { warning: 'duplicate-labels', item: 'f2', branch: null },
+  ])
+})
+
 test('warns of a recommended branch without a note on its fork', () => {
   expect(after(set('f1.recommended', 0), set('f2.recommended', 1))).toEqual<unknown>([
     { warning: 'recommended-without-note', item: 'f2', branch: 1 },
@@ -52,4 +72,10 @@ test('an accepted request answers the warnings of the subject it leaves', () => 
       { warning: 'unreachable-outcome', item: 'o3', branch: null },
     ],
   })
+})
+
+test('a note on an irreversible fork does not stand for a danger', () => {
+  expect(after(set('f2.irreversible', true), create('n2', note('f2', 'Funder X signs by hand')))).toEqual<unknown>([
+    { warning: 'irreversible-without-danger', item: 'f2', branch: null },
+  ])
 })

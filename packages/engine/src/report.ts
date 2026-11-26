@@ -56,10 +56,13 @@ export function report(log: readonly Entry[], round: number): ReportAnswer {
     const now = read(subject, path)
     return [same(now, last) ? { path, found: first, left: last } : { path, found: first, left: last, now }]
   })
-  const decisions = [...found.keys()].flatMap((path): Decision[] => {
-    const fork = targetOf(path)
+  // From the user's own `.chosen` writes, before they fold into a `$item`, so a fork created and decided counts.
+  const decided = new Set(
+    mine.flatMap((entry) => entry.patch.flatMap(({ path }) => (path.endsWith('.chosen') ? [targetOf(path)] : []))),
+  )
+  const decisions = [...decided].flatMap((fork): Decision[] => {
     const item = fork && !isTop(fork) ? atEnd.items[fork] : undefined
-    if (!path.endsWith('.chosen') || !fork || isTop(fork) || item?.kind !== 'fork') return []
+    if (!fork || isTop(fork) || item?.kind !== 'fork') return []
     return [{ fork, chosen: item.chosen, label: item.chosen === null ? null : item.branches[item.chosen].label }]
   })
   return { ok: true, report: { round, decisions, changes, removed } }
