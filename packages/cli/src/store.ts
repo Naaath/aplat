@@ -72,6 +72,14 @@ function differences(a: Json, b: Json, at = ''): string[] {
  * line is a write that was never answered, so it is ignored here and cut by the owner.
  */
 export function load(dir: string): Loaded {
+  // The snapshot first: it never runs ahead of the log, so a log read after it holds every entry it covers,
+  // even while an owner commits.
+  let snapshot: Json = null
+  try {
+    snapshot = JSON.parse(readFileSync(files(dir).snapshot, 'utf8'))
+  } catch {
+    // Missing or not JSON: rebuilt from the log.
+  }
   const text = readFileSync(files(dir).log, 'utf8')
   const lines = text
     .slice(0, text.lastIndexOf('\n') + 1)
@@ -93,12 +101,6 @@ export function load(dir: string): Loaded {
       )
     }
     log.push(entry.data)
-  }
-  let snapshot: Json = null
-  try {
-    snapshot = JSON.parse(readFileSync(files(dir).snapshot, 'utf8'))
-  } catch {
-    // Missing or not JSON: rebuilt from the log.
   }
   if (snapshot !== null) {
     const version = isRecord(snapshot) ? snapshot.version : undefined

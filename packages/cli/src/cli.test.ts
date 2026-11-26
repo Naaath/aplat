@@ -206,17 +206,19 @@ test('outside any repository a subject lives under ~/.aplat', () => {
   expect(created.json.path).toBe(join(w.home, '.aplat', 'pricing'))
 })
 
-test('twenty applies at once, with no server, commit twenty entries without a gap', async () => {
+test('twenty applies at once, with no server, commit twenty entries without a gap, and show reads between them', async () => {
   const w = workspace()
   w.aplat(['new', 's', '--title', 't'])
   const runs = await Promise.all(
     Array.from({ length: 20 }, (_, index) => {
       const file = join(w.root, `ops${index}.json`)
       writeFileSync(file, json([{ type: 'create', id: `o${index + 1}`, item: { kind: 'outcome', text: `${index}` } }]))
-      return w.spawn(['apply', 's', file, '--base', '1'], { CLAUDE_CODE_SESSION_ID: `s${index}` })
+      const apply = w.spawn(['apply', 's', file, '--base', '1'], { CLAUDE_CODE_SESSION_ID: `s${index}` })
+      return Promise.all([apply, w.spawn(['show', 's'])])
     }),
   )
-  expect(runs.map(({ code }) => code)).toEqual(Array.from({ length: 20 }, () => 0))
+  // A reader never sees the snapshot ahead of the log it reads, however the commits interleave.
+  expect(runs.map(([apply, show]) => [apply.code, show.code])).toEqual(Array.from({ length: 20 }, () => [0, 0]))
   const versions = readFileSync(join(w.subject('s'), 'log.jsonl'), 'utf8')
     .trim()
     .split('\n')
