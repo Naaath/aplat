@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import type { Op } from './model.ts'
 import { create, danger, FILING, fork, id, note, outcome, path, session } from './testing.ts'
 
 describe('create', () => {
@@ -93,9 +94,20 @@ describe('set', () => {
     })
   })
 
-  test('refuses a value of the wrong type for the field', () => {
-    const s = session(FILING)
-    expect(s.send('agent:a', [{ type: 'set', path: path('f1.irreversible'), value: 'yes' }])).toEqual({
+  test.each([
+    ['f1.irreversible', 'yes'],
+    ['f1.recommended', 2],
+    ['f1.decidedBy', 'agent'],
+    ['f1.premortem', 3],
+    ['f1.branches.0.label', null],
+    ['n1.on', 'title'],
+    ['o3.at', { x: 0 }],
+    ['o3.at', { x: 0, y: 0, z: 0 }],
+    ['fr1.size', { w: 520 }],
+    ['framing.later', [{ text: 'Funders without an API' }]],
+  ] as const)('refuses to set %s to %o, a value of the wrong type', (raw, value) => {
+    const s = session(FILING, [create('fr1', { kind: 'frame', text: 'Track', at: null, size: null })])
+    expect(s.send('agent:a', [{ type: 'set', path: path(raw), value }])).toEqual({
       ok: false,
       error: 'invalid',
       detail: { reason: 'wrong-value', op: 0 },
@@ -186,6 +198,34 @@ describe('a request', () => {
         { path: path('o9.text'), from: 'draft', to: 'Regional hub' },
       ],
     })
+  })
+
+  test('is refused as unchanged when its operations leave the subject as it was', () => {
+    const s = session(FILING)
+    expect(
+      s.send('agent:a', [
+        { type: 'set', path: path('o3.text'), value: 'Portal' },
+        { type: 'set', path: path('o3.text'), value: 'Manual filing on the portal' },
+      ]),
+    ).toEqual({ ok: false, error: 'invalid', detail: { reason: 'unchanged' } })
+  })
+
+  test.each<Op[][]>([
+    [[{ type: 'done' }, { type: 'done' }]],
+    [[{ type: 'done' }, { type: 'set', path: path('o3.text'), value: 'Manual filing on the portal' }]],
+  ])('is refused as unchanged when a done does not stand alone: %o', (ops) => {
+    const s = session(FILING)
+    expect(s.send('user', ops)).toEqual({ ok: false, error: 'invalid', detail: { reason: 'unchanged' } })
+  })
+
+  test('writes in its patch only the paths that change', () => {
+    const s = session(FILING)
+    expect(
+      s.send('agent:a', [
+        { type: 'set', path: path('o3.text'), value: 'Manual filing on the portal' },
+        { type: 'set', path: path('o4.text'), value: 'Filing through the API' },
+      ]),
+    ).toEqual({ ok: true, patch: [{ path: path('o4.text'), from: 'API filing', to: 'Filing through the API' }] })
   })
 
   test('refuses a base the subject has not reached', () => {

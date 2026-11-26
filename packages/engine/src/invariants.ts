@@ -45,7 +45,8 @@ const CHECKS: [InvariantName, (subject: Subject) => Id | undefined][] = [
   ],
   [
     'premortem',
-    (subject) => forksOf(subject).find(([, fork]) => fork.irreversible && fork.chosen !== null && !fork.premortem)?.[0],
+    (subject) =>
+      forksOf(subject).find(([, fork]) => fork.irreversible && fork.chosen !== null && !fork.premortem?.trim())?.[0],
   ],
 ]
 

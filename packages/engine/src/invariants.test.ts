@@ -43,6 +43,13 @@ test('world-undecided: refuses a decision on a world fork', () => {
   expect(s.send('user', [{ type: 'decide', fork: id('w1'), branch: 0 }])).toEqual(refused('world-undecided', 'w1'))
 })
 
+test('world-undecided: refuses a recommendation on a world fork', () => {
+  const s = session([create('w1', fork('Will the funder open its API?', null, null, { decidedBy: 'world' }))])
+  expect(s.send('agent:a', [{ type: 'set', path: path('w1.recommended'), value: 0 }])).toEqual(
+    refused('world-undecided', 'w1'),
+  )
+})
+
 test('world-undecided: refuses turning a decided fork into a world fork', () => {
   const s = session(FILING)
   s.send('user', [{ type: 'decide', fork: id('f2'), branch: 0 }])
@@ -53,6 +60,14 @@ test('world-undecided: refuses turning a decided fork into a world fork', () => 
 
 test('premortem: refuses deciding an irreversible fork without a premortem', () => {
   const s = session(FILING, [{ type: 'set', path: path('f1.irreversible'), value: true }])
+  expect(s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])).toEqual(refused('premortem', 'f1'))
+})
+
+test('premortem: a premortem of only spaces is empty', () => {
+  const s = session(FILING, [
+    { type: 'set', path: path('f1.irreversible'), value: true },
+    { type: 'set', path: path('f1.premortem'), value: '   ' },
+  ])
   expect(s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])).toEqual(refused('premortem', 'f1'))
 })
 

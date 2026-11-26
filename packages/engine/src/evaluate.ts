@@ -1,6 +1,7 @@
 import { broken, type Broken } from './invariants.ts'
 import type { Actor, Change, Request, Subject } from './model.ts'
 import { applyOps, type OpProblem } from './operations.ts'
+import { read, same } from './patch.ts'
 
 export type Invalid = { reason: 'base-ahead' } | { reason: 'unchanged' } | { reason: OpProblem; op: number } | Broken
 export type Forbidden = { reason: 'user-only'; op: number }
@@ -24,7 +25,9 @@ export function evaluate(subject: Subject, actor: Actor, request: Request): Eval
   }
   const applied = applyOps(subject, request.ops)
   if ('reason' in applied) return { ok: false, error: 'invalid', detail: applied }
-  if (applied.patch.length === 0 && !request.ops.some((op) => op.type === 'done')) {
+  // A path the patch does not name was not written, so the subject is as it was when every written path is.
+  const lone = request.ops.length === 1 && request.ops[0]?.type === 'done'
+  if (!lone && applied.patch.every(({ path }) => same(read(subject, path), read(applied.subject, path)))) {
     return { ok: false, error: 'invalid', detail: { reason: 'unchanged' } }
   }
   const breach = broken(applied.subject)

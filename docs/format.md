@@ -83,7 +83,7 @@ Checked after the last of a request's operations is applied, before anything is 
 2. `no-dangling`: every `to` names an existing fork or outcome, and every `on` an existing item.
 3. `no-cycle`: no path through branches returns to a fork it left.
 4. `world-undecided`: a world fork has `chosen` and `recommended` equal to `null`.
-5. `premortem`: a decided irreversible fork has a non-empty `premortem`.
+5. `premortem`: a decided irreversible fork has a non-empty `premortem`; spaces alone are empty.
 
 ## The log
 
@@ -130,7 +130,7 @@ A request is `{ key, base, head, ops }`, applied entirely or not at all. `base` 
 
 The engine implements every operation but `undo` and `redo` (#15), in `packages/engine/src/operations.ts`; this table lists the fields of each [guard: scripts/guards/operations.ts].
 
-The operations of a request apply in order, each on the subject the previous ones left, so a request may create an item and then set its text. The invariants are judged once, after the last one. A request is refused with `invalid` and a `reason`: `base-ahead`; `unchanged` when it would change nothing (a lone `done` aside); one of `no-such-item`, `id-taken`, `created-decided`, `not-a-fork`, `not-settable`, `wrong-value`, with the index `op` of the operation; or an invariant's name.
+The operations of a request apply in order, each on the subject the previous ones left, so a request may create an item and then set its text. The invariants are judged once, after the last one. A request is refused with `invalid` and a `reason`: `base-ahead`; `unchanged` when its operations leave the subject as it was, even if each one changes something (a request that is only one `done` aside); one of `no-such-item`, `id-taken`, `created-decided`, `not-a-fork`, `not-settable`, `wrong-value`, with the index `op` of the operation; or an invariant's name.
 
 An `undo` or a `redo` is alone in its request; one whose `v` is not on the right stack is refused with `not-on-stack`. `decide`, `reopen` and `done` from an agent are refused with `forbidden`.
 
