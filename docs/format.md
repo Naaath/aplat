@@ -236,7 +236,7 @@ What the tokens protect: they keep the agent's tools from acting as the user by 
 
 ## The CLI
 
-`packages/cli/src/main.ts` implements this section; `packages/cli/src/cli.test.ts` runs it as an agent does.
+`packages/cli/src/main.ts` implements this section; `packages/cli/src/cli.test.ts` runs it as an agent does. The commands of the table below, of `packages/cli/src/commands.ts` and of the aplat skill (`plugin/skills/aplat/`) are the same [guard: scripts/guards/cli-surface.ts].
 
 Every command but `report --markdown` prints one JSON object on stdout and nothing else. That output is a public interface: it changes only with a test that shows the new form. The agent's session is `--session <name>`, else `CLAUDE_CODE_SESSION_ID`, which Claude Code sets in every Bash command it runs (an `export` does not survive from one Bash call to the next), else `default`.
 
@@ -251,6 +251,7 @@ Every command but `report --markdown` prints one JSON object on stdout and nothi
 | `aplat report <slug> --round <v> [--markdown]`              | the report, or its Markdown with `--markdown`                                                                                                                                                    | 0, 2, 3         |
 | `aplat close <slug>`                                        | `{ closed: true }`, with `snapshot` saying why when the owner could not write the snapshot                                                                                                       | 0, 2, 3, 4      |
 | `aplat schema`                                              | the JSON Schema (draft 2020-12) of the array of operations `apply` reads                                                                                                                         | 0               |
+| `aplat --version`                                           | `{ version }`, the version of aplat; the skill names the lowest it works with                                                                                                                    | 0               |
 
 A command that succeeds exits 0. Every other answer is `{ error, detail, hint }`, `hint` being one sentence that names the fix, and exits with the code of its `error`. The Exit column of the command table lists the exits of the errors each command answers (`ANSWERS` in `packages/cli/src/errors.ts`), leaving out 1: any command may answer `usage` or `internal`. The table below lists every `error` the CLI answers [guard: scripts/guards/errors.ts]:
 

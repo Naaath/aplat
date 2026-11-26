@@ -56,6 +56,11 @@ test('show answers the version, the subject and the last done; validate checks t
   expect(w.aplat(['validate', 's'])).toMatchObject({ code: 0, json: { version: 2 } })
 })
 
+test('--version answers the version of aplat, which the skill compares with the lowest it works with', () => {
+  const w = workspace()
+  expect(w.aplat(['--version'])).toMatchObject({ code: 0, json: { version: expect.stringMatching(/^\d+\.\d+\.\d+$/) } })
+})
+
 test('every refusal has a stable code, a detail and a hint, and the exit code of its kind', () => {
   const w = workspace()
   w.aplat(['new', 's'])

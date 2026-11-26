@@ -10,6 +10,7 @@ Bun workspaces under `packages/`. A package imports another only by its name (`@
 - `packages/ui/` (`@aplat/ui`): the React page (React Flow), built by Vite into `packages/ui/dist/`. It renders the engine's state and sends the user's gestures back to it; it holds no decision logic. `sync/` is the only folder that talks to the server, `canvas/` draws one file per item kind, `app/` composes them.
 - `packages/cli/` (`@aplat/cli`): the `aplat` command and its local server.
 - `e2e/`: Playwright flows against the built page.
+- `plugin/`: the Claude Code plugin the root `.claude-plugin/marketplace.json` lists: the `aplat` skill, `bin/aplat` (the checkout's CLI, run with Bun) and the skill's eval cases.
 - `scripts/guards/`: the repository's own rules, one module each, run by `mise run guards`.
 - `scripts/ci/`: helpers CI runs; `scripts/doctor.ts`: what this machine lacks.
 - `formal/`: TLA+ models of the subject protocol, checked by `mise run tla` (`scripts/tla.ts`), outside CI.
@@ -26,6 +27,7 @@ Bun workspaces under `packages/`. A package imports another only by its name (`@
 - `mise run test <path>`: tests of a path.
 - `mise run e2e [-- <specs>]`: Playwright flows on the built page.
 - `mise run fmt`: format the repository.
+- `mise run evals [-- <claude plugin eval options>]`: the skill's eval cases, real model calls; never part of `check`.
 
 Before a PR, `mise run check` and `mise run e2e` are green.
 
@@ -49,6 +51,7 @@ A rule a tool enforces cites it; `[convention]` marks the rules review holds.
 - The engine imports nothing outside itself [guard: scripts/guards/deps.ts] and sees no DOM, Bun or Node types [guard: packages/engine/tsconfig.json].
 - A package imports another by its name, declared in its `package.json`, never by a path into it [guard: scripts/guards/deps.ts] [guard: .oxlintrc.json].
 - Decision logic lives in the engine. If the UI needs a rule (what is live, what falls, what to decide next), the engine exposes it and tests it. [convention]
+- The CLI table of `docs/format.md`, the CLI's commands and the commands the aplat skill runs are the same [guard: scripts/guards/cli-surface.ts].
 - Validation lives at the boundaries: the subject file read from disk, the HTTP routes of the CLI, user input. Inside, the types are trusted. [convention]
 - In the page, a feature folder imports only itself and `sync/`; only `app/` composes features [guard: scripts/guards/deps.ts].
 - No dependency, export, file or code path "just in case": add it with its first caller [guard: knip.ts].

@@ -5,3 +5,5 @@ playwright-report/
 test-results/
 .DS_Store
 .claude/worktrees/
+plugin/.eval/
+plugin/evals/results/

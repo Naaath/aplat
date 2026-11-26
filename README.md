@@ -4,6 +4,10 @@ Lay a subject flat and decide it. Aplat draws a subject as a binary decision gra
 
 Private for now.
 
+## Why build it
+
+Issue mapping (IBIS, gIBIS, Compendium) already drew a question as a graph of positions to weigh. Outside facilitated meetings it failed on the cost of formalizing: people found the extra steps heavy, disagreed on what was an issue and what an argument, and kept the structure going only with a trained facilitator ([Shipman and Marshall, "Formality Considered Harmful", 1999](docs/sources.md)). In aplat the agent is that facilitator. It drafts every fork, outcome, note and danger; you decide, annotate and correct, and never type structure. The cost that sank issue mapping is the part the agent now pays.
+
 ## Status
 
 The prototype is validated: a Figma-like canvas in three columns. It lives in the obelisk repository at `worktree-prototype-mets-a-plat-compendium:claude/skills/mets-a-plat/prototype-toile.html` (branch:file). It established:
@@ -22,6 +26,23 @@ The prototype is validated: a Figma-like canvas in three columns. It lives in th
 - **UI** (`packages/ui/`, `@aplat/ui`): React, React Flow (`@xyflow/react`), built by Vite into a static page.
 - **CLI** (`packages/cli/`, `@aplat/cli`): `aplat new`, `open`, `apply`, `wait`, `report`. While a subject is open, its server is the only process that writes it; the page and the agent send it operations.
 - **Toolchain**: Bun workspaces. Bun installs, tests (`bun test`), type-checks (`bun check`) and formats (`bun fmt`). oxlint lints, type-aware. knip finds dead code. Playwright plays the flows with a real mouse. mise is the single entry point.
+
+## Use it from Claude Code
+
+The aplat skill and the `aplat` command ship as a Claude Code plugin from this repository (`plugin/`). Install it from a local clone: the plugin runs the clone's CLI with Bun, so the clone needs its dependencies and its built page.
+
+```sh
+mise run setup && mise run build   # in the clone, once
+```
+
+Then, in Claude Code:
+
+```
+/plugin marketplace add /path/to/aplat
+/plugin install aplat@aplat
+```
+
+Ask Claude to lay a subject flat, or type `/aplat:aplat <subject>`. A local marketplace loads the plugin in place, so a pull in the clone (then `mise run build`) reaches the next session, or the current one after `/reload-plugins`.
 
 ## Develop
 
