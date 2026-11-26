@@ -313,14 +313,16 @@ test('each commit writes the snapshot at once, before the owner closes', async (
 
 test('routes held open outlive the idle timeout of every other connection', async () => {
   const s = started({ idleTimeout: 1 })
+  await s.send(TOKENS.agent, 0, FILING.slice(0, 1))
   const waiting = fetch(`${s.origin}/done?after=0`, { headers: s.as(TOKENS.agent) })
-  // The stream sends its headers with its first event: its fetch resolves after the Done below.
-  const events = fetch(`${s.origin}/events?after=0`, { headers: s.as(TOKENS.page) })
-  // Past the idle timeout, which the test lowered to a second.
+  const events = await fetch(`${s.origin}/events?after=0`, { headers: s.as(TOKENS.page) })
+  const reader = events.body?.getReader()
+  const decoder = new TextDecoder()
+  expect(decoder.decode((await reader?.read())?.value)).toStartWith('id: 1\n')
+  // Both connections now sit idle past the idle timeout, which the test lowered to a second.
   await Bun.sleep(2500)
-  await s.send(TOKENS.page, 0, [{ type: 'done' }])
-  expect(await (await waiting).json()).toEqual({ done: 1 })
-  const reader = (await events).body?.getReader()
-  expect(new TextDecoder().decode((await reader?.read())?.value)).toStartWith('id: 1\n')
+  await s.send(TOKENS.page, 1, [{ type: 'done' }])
+  expect(await (await waiting).json()).toEqual({ done: 2 })
+  expect(decoder.decode((await reader?.read())?.value)).toStartWith('id: 2\n')
   await reader?.cancel()
-})
+}, 15_000)

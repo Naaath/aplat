@@ -194,20 +194,30 @@ async function holding(w: Workspace) {
 test('an owner past its probe that answers what no route answers gets internal, never no-owner', async () => {
   const w = workspace()
   w.aplat(['new', 'filing'])
+  const answers: Record<string, () => Response> = {
+    '/subject': () => Response.json({ version: 0, subject: { version: 0 } }),
+    '/ops': () => Response.json({ accepted: true }),
+  }
   const broken = Bun.serve({
     port: 0,
-    fetch: (request) =>
-      new URL(request.url).pathname === '/subject'
-        ? Response.json({ version: 0, subject: { version: 0 } })
-        : new Response('Bad Gateway', { status: 502 }),
+    fetch: (request) => answers[new URL(request.url).pathname]?.() ?? new Response('Bad Gateway', { status: 502 }),
   })
   writeFileSync(serverJson(w), json({ pid: 1, port: broken.port, pageToken: 'p', agentToken: 'a' }))
   const holder = await holding(w)
-  const answer = await w.spawn(['apply', 'filing', opsFile(w, 0), '--base', '0'])
-  expect(answer).toMatchObject({
+  expect(await w.spawn(['apply', 'filing', opsFile(w, 0), '--base', '0'])).toMatchObject({
+    code: 1,
+    json: { error: 'internal', detail: { message: expect.stringContaining('200') } },
+  })
+  expect(await w.spawn(['close', 'filing'])).toMatchObject({
     code: 1,
     json: { error: 'internal', detail: { message: expect.stringContaining('502') } },
   })
+  // A closing owner answers 503 no-owner: the next owner will take the request, so apply waits for it.
+  const stopping = { error: 'no-owner', detail: { slug: 'filing' }, hint: 'The owner stopped.' }
+  answers['/ops'] = () => Response.json(stopping, { status: 503 })
+  expect(await w.spawn(['apply', 'filing', opsFile(w, 0), '--base', '0'], { APLAT_LOCK_WAIT_MS: '300' })).toMatchObject(
+    { code: 2, json: { error: 'locked' } },
+  )
   holder.kill('SIGKILL')
   await holder.exited
   void broken.stop(true)
