@@ -190,7 +190,7 @@ SetRequest(actor) ==
         /\ Valid(Apply(subject, patch))
         /\ Commit(NewEntry(actor, "do", 0, patch, <<>>), Apply(subject, patch))
 
-(* `decide f1 0`, or `decide f1 null` to reopen it. Only the user decides. *)
+(* `decide f1 0`, or `reopen f1`. Only the user decides or reopens.       *)
 DecideRequest ==
     /\ Len(log) < MaxEntries
     /\ \E b \in {"0", "null"} \ {subject[Chosen]} :

@@ -2,10 +2,11 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import * as deps from './deps.ts'
 import * as docs from './docs.ts'
+import * as operations from './operations.ts'
 import * as suppressions from './suppressions.ts'
 import * as verdictNeeds from './verdict-needs.ts'
 
-const GUARDS = [deps, docs, suppressions, verdictNeeds]
+const GUARDS = [deps, docs, operations, suppressions, verdictNeeds]
 
 const root = resolve(import.meta.dir, '../..')
 const violations = GUARDS.flatMap((guard) => guard.check(root))

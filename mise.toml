@@ -35,8 +35,7 @@ run = "bunx vite build --logLevel warn"
 [tasks.test]
 description = "bun test on a path; the whole suite without one"
 dir = "{{config_root}}"
-# The engine has no code yet: an empty suite must not fail CI.
-run = "bun test --pass-with-no-tests"
+run = "bun test"
 
 [tasks.typecheck]
 description = "Type-check every project of the tsconfig.json solution (bun check -b, TypeScript 7 semantics)"

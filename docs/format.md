@@ -60,21 +60,27 @@ A subject's files are working state. What a subject decided is kept by exporting
 }
 ```
 
-- The empty subject is `{ formatVersion: 1, version: 0, title: "", framing: { destination: "", given: [], excluded: [], later: [] }, items: {} }`. Replaying the log from it gives the snapshot exactly. `formatVersion` changes only with a breaking change, and each bump ships one pure `upgrade` function tested against a saved file.
+The engine implements this section: the types are in `packages/engine/src/model.ts`, and its tests are the source of truth.
+
+- The empty subject is `{ formatVersion: 1, version: 0, title: "", framing: { destination: "", given: [], excluded: [], later: [] }, items: {} }`. Replaying the log from it gives the snapshot exactly. `formatVersion` changes only with a breaking change, and each bump ships one pure `upgrade` function, tested against a saved log: it rewrites the log's entries, paths and operations included, and the snapshot is rebuilt from them (upcasting, in Greg Young's _Versioning in an Event Sourced System_).
 - Every field of every kind is always written; an unset value is `null`. Item ids are chosen by the creating actor and unique within the subject.
-- A fork has two branches. `to` is an item id or `null` (an empty port). `decidedBy` is `user` (drawn as a square) or `world` (a circle). `chosen` and `recommended` are a branch index or `null`.
+- An item id is lowercase letters followed by digits (`f1`, `o3`, `fr12`), so it never reads as `title` or `framing`, nor holds a dot.
+- A fork has two branches. `to` is a fork, an outcome or `null` (an empty port). `decidedBy` is `user` (drawn as a square) or `world` (a circle). `chosen` and `recommended` are a branch index or `null`. A note or a danger is `on` an item, or on `null`.
 - Positions (`at`, `size`) are data: only the user's gestures or an explicit tidy change them. They carry no meaning, so they never cause a conflict.
+- `at` and `size` may be `null`: the agent creates boxes without placing them. The page draws an unplaced box where the engine's `place` puts it, and writes nothing. The target of a branch goes 290 to the right of its fork, level with it for branch 0 and 76 lower for branch 1; a note or a danger goes 20 to the right of and 76 below its item; a box nothing hangs from goes at x 0, 76 below the lowest box. A box less than 200 across and 76 up or down from that spot, frames aside, pushes it down by 76 until it is free.
 
 ### Paths
 
 A path names one field: `title`, `framing.destination`, `<id>.text`, `<id>.branches.0.label`, `<id>.branches.1.to`, `<id>.chosen`, `<id>.at`… The whole item is `<id>.$item`. Patches speak in paths, so undoing one branch's change never touches the other branch.
 
+`<id>.$item` covers every field path of the item: a change to it, a create or a delete, is a change to each of its fields, positions included, and a change to any field is a change within it. So creating or deleting an item changes that item for conflicts and for the decision context, and an undo of a create keeps the item when another actor wrote any of its fields since.
+
 ### Invariants
 
-Checked after a request's operations are applied, before anything is written. A request that breaks one is refused with `invalid` and the invariant's name:
+Checked after the last of a request's operations is applied, before anything is written, by `packages/engine/src/invariants.ts`. A request that breaks one is refused with `invalid`, the invariant's name as `reason` and an item that breaks it:
 
-1. `two-branches`: a fork has exactly two branches.
-2. `no-dangling`: every `to` and every `on` names an existing item.
+1. `two-branches`: a fork has exactly two branches. The type of a fork's `branches` holds exactly two, so a parsed request cannot break it.
+2. `no-dangling`: every `to` names an existing fork or outcome, and every `on` an existing item.
 3. `no-cycle`: no path through branches returns to a fork it left.
 4. `world-undecided`: a world fork has `chosen` and `recommended` equal to `null`.
 5. `premortem`: a decided irreversible fork has a non-empty `premortem`.
@@ -85,6 +91,7 @@ One JSON object per line, appended, each line ending with a newline, never rewri
 
 ```json
 {
+  "formatVersion": 1,
   "v": 43,
   "at": "2026-11-25T18:04:11.402Z",
   "actor": "user",
@@ -97,6 +104,7 @@ One JSON object per line, appended, each line ending with a newline, never rewri
 }
 ```
 
+- `formatVersion` is the format the entry was written in, so a log read without its snapshot says how to read it.
 - `v` counts entries from 1, without gaps.
 - `actor` is `user` or `agent:<session>`, set by the owner from the request's credential and the agent's session name, never from the request's body. Two agent sessions are two actors.
 - `key` is the request's idempotency key and `hash` the SHA-256 of the canonical JSON (RFC 8785: sorted keys, no whitespace) of `{ base, head, ops }`, `head` being the `v` of the actor's own latest entry when it sent the request.
@@ -110,16 +118,21 @@ A request is `{ key, base, head, ops }`, applied entirely or not at all. `base` 
 
 | `type`    | Fields                 | Effect                                                                                                                                                          |
 | --------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create`  | `item` (with its `id`) | adds an item; the id must be new, and a fork is created undecided (`chosen: null`)                                                                              |
+| `create`  | `id`, `item`           | adds an item; the id must be new, and a fork is created undecided (`chosen: null`)                                                                              |
 | `delete`  | `id`                   | removes the item and, transitively, every note and danger attached to it or to anything removed with it; branches pointing to a removed item become empty ports |
-| `set`     | `path`, `value`        | changes one field (not `$item`, not `chosen`, not a branch's `to`)                                                                                              |
+| `set`     | `path`, `value`        | changes one field (not `$item`, `kind`, `chosen` or a branch's `to`) to a value of its type                                                                     |
 | `connect` | `fork`, `branch`, `to` | points a branch at an item, or empties it with `to: null`                                                                                                       |
-| `decide`  | `fork`, `branch`       | sets `chosen`; `branch: null` reopens the fork. Only the user decides                                                                                           |
+| `decide`  | `fork`, `branch`       | sets `chosen` to the branch. Only the user decides                                                                                                              |
+| `reopen`  | `fork`                 | sets `chosen` back to `null`. Only the user reopens                                                                                                             |
 | `undo`    | `v`                    | reverts entry `v`, which must be on the actor's undo stack                                                                                                      |
 | `redo`    | `v`                    | re-applies what undo entry `v` reverted; the undo entry `v` must be on the actor's redo stack                                                                   |
 | `done`    | none                   | closes the user's round. Only the user sends it                                                                                                                 |
 
-An `undo` or a `redo` is alone in its request; one whose `v` is not on the right stack is refused with `not-on-stack`. `decide` and `done` from an agent are refused with `forbidden`.
+The engine implements every operation but `undo` and `redo` (#15), in `packages/engine/src/operations.ts`; this table lists the fields of each [guard: scripts/guards/operations.ts].
+
+The operations of a request apply in order, each on the subject the previous ones left, so a request may create an item and then set its text. The invariants are judged once, after the last one. A request is refused with `invalid` and a `reason`: `base-ahead`; `unchanged` when it would change nothing (a lone `done` aside); one of `no-such-item`, `id-taken`, `created-decided`, `not-a-fork`, `not-settable`, `wrong-value`, with the index `op` of the operation; or an invariant's name.
+
+An `undo` or a `redo` is alone in its request; one whose `v` is not on the right stack is refused with `not-on-stack`. `decide`, `reopen` and `done` from an agent are refused with `forbidden`.
 
 A decision belongs to the user. While a fork is decided, an agent may not change, re-point, delete or replace anything in its decision context: the fork, every item reachable from it through branches, and every branch and label on the way. Nor may it change or delete a note or a danger attached to any of them. Such a request is refused with `forbidden` and the fork's id; the agent can still attach new notes and dangers there, and the user can reopen the fork.
 
@@ -134,7 +147,7 @@ Each operation has a footprint: the items whose meaning it depends on, computed 
 | `set title`, `set framing.*` | that path                                                                                                                                          |
 | `set X.p`                    | X, the item X attaches to if X is a note or a danger (before and after a change of `on`), and every fork with a branch to X                        |
 | `connect F b T`              | F, T, the item the branch pointed to before, and every fork with a branch to F                                                                     |
-| `decide F b`                 | F, every item reachable from F through branches, and every note and danger attached to any of them: what the user saw to decide                    |
+| `decide F b`, `reopen F`     | F, every item reachable from F through branches, and every note and danger attached to any of them: what the user saw to decide                    |
 | `undo`, `redo`               | the footprint of the operations of the entry they revert, computed after that entry and now, and every item in its patch, checked since that entry |
 | `done`                       | nothing                                                                                                                                            |
 

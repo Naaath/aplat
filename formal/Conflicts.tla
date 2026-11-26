@@ -120,7 +120,7 @@ AgentOps ==
 
 UserOps ==
     { Op("decide", "f1", "chosen", "0"),
-      Op("decide", "f1", "chosen", "null"),  \* reopens f1
+      Op("reopen", "f1", "chosen", "null"),
       Op("decide", "f2", "chosen", "0"),
       Op("set", "f2", "b0.label", "L2"),
       Op("set", "o4", "text", "t2") }
@@ -135,7 +135,7 @@ PortsTo(xs, s) == {p \in Forks \X {"b0.to", "b1.to"} : Exists(p[1], s) /\ s[p] \
 
 (* The patch an operation writes on subject s: every path it changes. *)
 Patch(op, s) ==
-    CASE op.type \in {"set", "connect", "decide"} ->
+    CASE op.type \in {"set", "connect", "decide", "reopen"} ->
            {[path |-> <<op.x, op.field>>, from |-> s[<<op.x, op.field>>], to |-> op.value]}
       [] op.type = "create" ->
            {[path |-> <<op.x, "$item">>, from |-> "null", to |-> "present"]}
@@ -149,7 +149,7 @@ Patch(op, s) ==
 Valid(op, s) ==
     /\ IF op.type = "create" THEN ~Exists(op.x, s) /\ Exists(op.value, s) ELSE Exists(op.x, s)
     /\ op.type = "connect" => Exists(op.value, s)
-    /\ op.type \in {"set", "connect", "decide"} => s[<<op.x, op.field>>] # op.value
+    /\ op.type \in {"set", "connect", "decide", "reopen"} => s[<<op.x, op.field>>] # op.value
 
 (* "Conflicts": the footprint of op, computed by the owner on subject s.    *)
 (* Variant footprint-without-parents drops "every fork with a branch to";   *)
@@ -163,7 +163,7 @@ Footprint(op, s) ==
            {op.x} \cup (IF op.x \in Dangers THEN {s[<<op.x, "on">>]} ELSE {}) \cup Up({op.x}, s)
       [] op.type = "connect" ->
            ({op.x, op.value, s[<<op.x, op.field>>]} \ {"null"}) \cup Up({op.x}, s)
-      [] op.type = "decide" ->
+      [] op.type \in {"decide", "reopen"} ->
            IF Break = "decide-footprint-fork-only" THEN {op.x}
            ELSE {op.x} \cup Reach(op.x, s) \cup Attached({op.x} \cup Reach(op.x, s), s)
 
@@ -232,7 +232,7 @@ UndoDecision ==
             c == CHOOSE c \in e.patch : TRUE
             patch == {[path |-> c.path, from |-> c.to, to |-> c.from]}
         IN /\ e.actor = "user"
-           /\ e.op.type = "decide"
+           /\ e.op.type \in {"decide", "reopen"}
            /\ ~\E u \in DOMAIN log : log[u].undoes = v
            /\ Subject[c.path] = c.to
            /\ ~ConflictSince("user", FootprintBetween(e.op, At(v)) \cup ItemsOf(e.patch), v)

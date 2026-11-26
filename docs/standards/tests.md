@@ -4,7 +4,7 @@ Load when: writing, changing or deleting a test.
 
 ## Sizes
 
-- **Small, the engine.** No files, no timers, no network: inputs in, values out. `*.test.ts` next to the code, run by `bun test`. Most tests are small. Engine tests import only `bun:test` and the engine [guard: scripts/guards/deps.ts]; no timers or network [convention].
+- **Small, the engine.** No files, no timers, no network: inputs in, values out. `*.test.ts` next to the code, run by `bun test`. Most tests are small. Engine tests import only `bun:test`, the engine and its declared devDependencies, fast-check for properties [guard: scripts/guards/deps.ts]; no timers or network [convention].
 - **Medium, the CLI.** A temporary directory and a server on localhost, both cleaned up by the test. [convention]
 - **Large, the flows.** Playwright in `e2e/`, on the built page, with a real mouse. Few: one per user flow. [convention]
 

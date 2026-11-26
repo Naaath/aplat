@@ -5,7 +5,7 @@ const config: KnipConfig = {
   ignoreBinaries: ['java'],
   workspaces: {
     '.': {
-      entry: ['scripts/**/*.test.ts'],
+      entry: ['scripts/**/*.test.ts', '!scripts/guards/fixtures/**'],
       project: ['*.ts', 'e2e/**/*.ts', 'scripts/**/*.ts', '!scripts/guards/fixtures/**'],
     },
     'packages/*': { entry: ['src/**/*.test.{ts,tsx}'], project: ['src/**/*.{ts,tsx}', '*.ts'] },

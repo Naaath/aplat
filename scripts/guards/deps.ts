@@ -32,19 +32,21 @@ const packageName = (spec: string) =>
     .slice(0, spec.startsWith('@') ? 2 : 1)
     .join('/')
 
-function declared(root: string, pkg: string): Set<string> {
+type Declared = { all: Set<string>; dev: Set<string> }
+
+function declared(root: string, pkg: string): Declared {
   const manifest = JSON.parse(readFileSync(join(root, 'packages', pkg, 'package.json'), 'utf8'))
-  return new Set(
-    ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].flatMap((field) =>
-      Object.keys(manifest[field] ?? {}),
-    ),
-  )
+  const names = (fields: string[]) => new Set(fields.flatMap((field) => Object.keys(manifest[field] ?? {})))
+  return {
+    all: names(['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']),
+    dev: names(['devDependencies']),
+  }
 }
 
 function breach(
   pkg: string,
   policy: Policy,
-  deps: Set<string>,
+  deps: Declared,
   file: string,
   spec: string,
 ): { message: string; fix: string } | undefined {
@@ -69,8 +71,16 @@ function breach(
     return policy.runtime === true ? undefined : { message: `${spec} imported in packages/${pkg}`, fix: policy.runtime }
   }
   const name = packageName(spec)
-  if (policy.packages !== true) return { message: `${spec} imported in packages/${pkg}`, fix: policy.packages }
-  if (deps.has(name)) return undefined
+  // A package that imports nothing may still test with its declared devDependencies (fast-check in the engine).
+  if (policy.packages !== true) {
+    if (!TEST.test(file)) return { message: `${spec} imported in packages/${pkg}`, fix: policy.packages }
+    if (deps.dev.has(name)) return undefined
+    return {
+      message: `${spec} imported in packages/${pkg}`,
+      fix: `declare ${name} in the devDependencies of packages/${pkg}/package.json, or test without it`,
+    }
+  }
+  if (deps.all.has(name)) return undefined
   return {
     message: `${name} is not declared in packages/${pkg}/package.json`,
     fix: `add ${name} to the dependencies of packages/${pkg}/package.json`,
