@@ -19,4 +19,6 @@ An ADR records one such decision, so the next reader knows why it holds and what
 - Before an ADR is accepted, an agent that has not seen the conversation attacks it.
 - A superseded ADR stays. Its status names the ADR that replaces it, and the new one links back.
 
-No ADR yet. The first one comes with the subject file format.
+## Index
+
+- [0001. One owner per open subject, and the log is the record](0001-one-owner-and-a-log.md)

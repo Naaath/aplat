@@ -121,22 +121,22 @@ A request is `{ key, base, head, ops }`, applied entirely or not at all. `base` 
 
 An `undo` or a `redo` is alone in its request; one whose `v` is not on the right stack is refused with `not-on-stack`. `decide` and `done` from an agent are refused with `forbidden`.
 
-A decision belongs to the user. While a fork is decided, an agent may not change, re-point, delete or replace anything in its decision context: the fork, every item reachable from it through branches, and every branch and label on the way. Such a request is refused with `forbidden` and the fork's id; the agent can still attach notes and dangers there, and the user can reopen the fork.
+A decision belongs to the user. While a fork is decided, an agent may not change, re-point, delete or replace anything in its decision context: the fork, every item reachable from it through branches, and every branch and label on the way. Nor may it change or delete a note or a danger attached to any of them. Such a request is refused with `forbidden` and the fork's id; the agent can still attach new notes and dangers there, and the user can reopen the fork.
 
 ## Conflicts
 
-Each operation has a footprint: the items whose meaning it depends on, computed by the owner on the current subject, never chosen by the client.
+Each operation has a footprint: the items whose meaning it depends on, computed by the owner, never chosen by the client. The owner computes it twice, on the subject at the request's `base` (after the reverted entry, for `undo` and `redo`) and on the current subject, and the footprint is the union of both, so an item removed since `base` still counts. An item missing from one of the two adds nothing from that one.
 
-| Operation                    | Footprint                                                                                                                       |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `create X`                   | the item X attaches to, if any                                                                                                  |
-| `delete X`                   | X, everything its cascade removes, and every fork with a branch to any of them                                                  |
-| `set title`, `set framing.*` | that path                                                                                                                       |
-| `set X.p`                    | X, the item X attaches to if X is a note or a danger (before and after a change of `on`), and every fork with a branch to X     |
-| `connect F b T`              | F, T, the item the branch pointed to before, and every fork with a branch to F                                                  |
-| `decide F b`                 | F, every item reachable from F through branches, and every note and danger attached to any of them: what the user saw to decide |
-| `undo`, `redo`               | the footprint of the operations of the entry they revert, computed now, and every item in its patch, checked since that entry   |
-| `done`                       | nothing                                                                                                                         |
+| Operation                    | Footprint                                                                                                                                          |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create X`                   | the item X attaches to, if any                                                                                                                     |
+| `delete X`                   | X, everything its cascade removes, and every fork with a branch to any of them                                                                     |
+| `set title`, `set framing.*` | that path                                                                                                                                          |
+| `set X.p`                    | X, the item X attaches to if X is a note or a danger (before and after a change of `on`), and every fork with a branch to X                        |
+| `connect F b T`              | F, T, the item the branch pointed to before, and every fork with a branch to F                                                                     |
+| `decide F b`                 | F, every item reachable from F through branches, and every note and danger attached to any of them: what the user saw to decide                    |
+| `undo`, `redo`               | the footprint of the operations of the entry they revert, computed after that entry and now, and every item in its patch, checked since that entry |
+| `done`                       | nothing                                                                                                                                            |
 
 Before applying a request, the owner looks at the entries written after `base` by any **other** actor (after the reverted entry, for `undo` and `redo`). If one of them changed an item in the request's footprint (any path other than `at` and `size`), the request is refused with `conflict` and `detail: { item, v, actor }`: the item, the entry that changed it and that entry's actor. An actor's own entries never conflict with it, so the page can send gestures one after another without waiting. An undo or a redo of a decision therefore never lands on a branch someone re-pointed since.
 
@@ -151,8 +151,8 @@ Before applying a request, the owner looks at the entries written after `base` b
 
 Each actor has an undo stack of entries and a redo stack of undo entries, derived by replaying its own entries in order: a new entry (other than `done`) goes on the undo stack and empties the redo stack; an undo entry takes its target off the undo stack and goes on the redo stack; a redo entry takes its undo entry off the redo stack and puts the original entry back on the undo stack.
 
-- `undo v` reverts the patch of entry `v`, newest change first: each path goes back to `from` only where it still holds `to`. The paths it leaves alone are listed in `kept`.
-- `redo v` reverts the patch of undo entry `v`, which holds only what the undo actually reverted, newest change first, again only where each path still holds the undo's `to`.
+- `undo v` reverts the patch of entry `v`, newest change first: each path goes back to `from` only where it still holds `to` and no entry of another actor wrote it after `v`, positions included. The paths it leaves alone are listed in `kept`.
+- `redo v` reverts the patch of undo entry `v`, which holds only what the undo actually reverted, newest change first, again only where each path still holds the undo's `to` and no entry of another actor wrote it after `v`.
 - If nothing would change, the request is refused with `nothing-to-undo`; if the result breaks an invariant, with `cannot-undo` and the invariant. Neither writes an entry, and the client tries the next entry down the stack, so one stuck entry never blocks the rest.
 
 ## Rounds and the report

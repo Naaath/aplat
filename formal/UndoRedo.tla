@@ -24,7 +24,7 @@ CONSTANTS
     Break        \* "none", or the name of a broken variant
 
 Breaks == {"none", "no-undo-conflict", "redo-original-patch", "redo-pushes-itself",
-           "top-only", "log-refusals"}
+           "top-only", "log-refusals", "revert-by-value"}
 ASSUME Break \in Breaks
 
 Actors == {"user"} \cup Agents
@@ -102,15 +102,20 @@ Commit(e, s) ==
     /\ subject' = s
     /\ stacks' = [stacks EXCEPT ![e.actor] = Derive(@, e)]
 
+(* The paths an entry of another actor than `actor` wrote after entry w.   *)
+OthersWrote(actor, w) ==
+    UNION {PathsOf(log[i].patch) : i \in {j \in (w + 1)..Len(log) : log[j].actor # actor}}
+
 (* Revert `changes`, newest change first: each path goes back to `from`     *)
-(* only where it still holds `to`; the others are kept.                     *)
-Revert(changes, s) ==
+(* only where it still holds `to` and is not in `locked`, the paths another *)
+(* actor wrote since, positions included; the others are kept.              *)
+Revert(changes, s, locked) ==
     LET cs == Reverse(changes)
         F[i \in 0..Len(cs)] ==
             IF i = 0 THEN [patch |-> <<>>, kept |-> <<>>, s |-> s]
             ELSE LET r == F[i - 1]
                      c == cs[i]
-                 IN IF r.s[c.path] = c.to
+                 IN IF r.s[c.path] = c.to /\ c.path \notin locked
                     THEN [patch |-> Append(r.patch, [path |-> c.path, from |-> c.to, to |-> c.from]),
                           kept |-> r.kept, s |-> [r.s EXCEPT ![c.path] = c.from]]
                     ELSE [patch |-> r.patch, kept |-> Append(r.kept, c.path), s |-> r.s]
@@ -119,12 +124,12 @@ Revert(changes, s) ==
 (* Variant redo-original-patch: the redo applies the original entry's patch *)
 (* again, where each path still holds its `from`, instead of reverting the  *)
 (* undo entry's patch.                                                      *)
-Reapply(changes, s) ==
+Reapply(changes, s, locked) ==
     LET F[i \in 0..Len(changes)] ==
             IF i = 0 THEN [patch |-> <<>>, kept |-> <<>>, s |-> s]
             ELSE LET r == F[i - 1]
                      c == changes[i]
-                 IN IF r.s[c.path] = c.from
+                 IN IF r.s[c.path] = c.from /\ c.path \notin locked
                     THEN [patch |-> Append(r.patch, c), kept |-> r.kept,
                           s |-> [r.s EXCEPT ![c.path] = c.to]]
                     ELSE [patch |-> r.patch, kept |-> Append(r.kept, c.path), s |-> r.s]
@@ -139,11 +144,14 @@ Conflicts(actor, w) ==
         /\ log[i].actor # actor
         /\ \E c \in Range(log[i].patch) : Meaningful(c.path)
 
-(* What `undo w` or `redo w` would write, before the owner's checks. *)
+(* What `undo w` or `redo w` would write, before the owner's checks. The   *)
+(* paths another actor wrote after w are left alone. Variant               *)
+(* revert-by-value reverts them where they hold the entry's `to` again.     *)
 Outcome(actor, kind, w) ==
-    IF kind = "undo" THEN Revert(log[w].patch, subject)
-    ELSE IF Break = "redo-original-patch" THEN Reapply(log[log[w].target].patch, subject)
-    ELSE Revert(log[w].patch, subject)
+    LET locked == IF Break = "revert-by-value" THEN {} ELSE OthersWrote(actor, w)
+    IN IF Break = "redo-original-patch" /\ kind = "redo"
+       THEN Reapply(log[log[w].target].patch, subject, locked)
+       ELSE Revert(log[w].patch, subject, locked)
 
 (* `nothing-to-undo` or `cannot-undo`: the entry is stuck. *)
 Stuck(actor, kind, w) ==
@@ -232,12 +240,13 @@ UndoKeepsOthersPaths ==
         log[i].kind \in {"undo", "redo"} =>
             \A path \in PathsOf(log[i].patch) : LastWriter(path, i) = log[i].actor
 
-(* The same, for every path but positions: the paths whose changes conflict. *)
-UndoKeepsOthersMeaningfulPaths ==
+(* An undo or a redo lands only if no other actor changed its item, f1,    *)
+(* through any path but a position, since the entry it reverts.             *)
+UndoLandsOnlyOnUntouchedItems ==
     \A i \in DOMAIN log :
         log[i].kind \in {"undo", "redo"} =>
-            \A path \in PathsOf(log[i].patch) :
-                Meaningful(path) => LastWriter(path, i) = log[i].actor
+            \A j \in (log[i].target + 1)..(i - 1) :
+                log[j].actor # log[i].actor => \A path \in PathsOf(log[j].patch) : ~Meaningful(path)
 
 (* A redo puts back only what its undo entry reverted, each path to the     *)
 (* value the undo took away.                                                *)

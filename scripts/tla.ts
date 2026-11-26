@@ -4,43 +4,32 @@ import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 
-type Module = {
-  findings: string[]
-  breaks: Record<string, string>
-}
-
-const MODULES: Record<string, Module> = {
+const MODULES: Record<string, Record<string, string>> = {
   CommitProtocol: {
-    findings: [],
-    breaks: {
-      'swap-5-6': 'AnsweredEntriesSurvive',
-      'no-cut-on-start': 'NoGapNoDuplicate',
-      'no-cut-back': 'NoGapNoDuplicate',
-      'snapshot-first': 'SnapshotNeverAhead',
-      'trust-snapshot': 'ServedSubjectIsReplay',
-      'pid-lock': 'OneOwner',
-      'no-key-lookup': 'KeyCommittedOnce',
-    },
+    'swap-5-6': 'AnsweredEntriesSurvive',
+    'no-cut-on-start': 'NoGapNoDuplicate',
+    'no-cut-back': 'NoGapNoDuplicate',
+    'snapshot-first': 'SnapshotNeverAhead',
+    'trust-snapshot': 'ServedSubjectIsReplay',
+    'pid-lock': 'OneOwner',
+    'no-key-lookup': 'KeyCommittedOnce',
   },
   UndoRedo: {
-    findings: ['UndoKeepsOthersPaths'],
-    breaks: {
-      'no-undo-conflict': 'UndoKeepsOthersMeaningfulPaths',
-      'redo-original-patch': 'RedoReappliesOnlyReverted',
-      'redo-pushes-itself': 'StacksFollowTheRules',
-      'top-only': 'StuckNeverBlocks',
-      'log-refusals': 'RefusalsWriteNothing',
-    },
+    'no-undo-conflict': 'UndoLandsOnlyOnUntouchedItems',
+    'revert-by-value': 'UndoKeepsOthersPaths',
+    'redo-original-patch': 'RedoReappliesOnlyReverted',
+    'redo-pushes-itself': 'StacksFollowTheRules',
+    'top-only': 'StuckNeverBlocks',
+    'log-refusals': 'RefusalsWriteNothing',
   },
   Conflicts: {
-    findings: ['DecisionsLandOnTheDangersTheUserSaw'],
-    breaks: {
-      'decide-footprint-fork-only': 'DecisionsLandOnWhatTheUserSaw',
-      'agent-changes-decided': 'DecidedContextFrozenForAgents',
-      'context-stops-one-level': 'DecidedContextFrozenForAgents',
-      'own-entries-conflict': 'OwnEntriesNeverConflict',
-      'footprint-without-parents': 'EditsKeepTheirQuestion',
-    },
+    'decide-footprint-fork-only': 'DecisionsLandOnWhatTheUserSaw',
+    'agent-changes-decided': 'DecidedContextFrozenForAgents',
+    'context-stops-one-level': 'DecidedContextFrozenForAgents',
+    'own-entries-conflict': 'OwnEntriesNeverConflict',
+    'footprint-without-parents': 'EditsKeepTheirQuestion',
+    'footprint-now-only': 'DecisionsLandOnTheDangersTheUserSaw',
+    'agent-changes-decided-danger': 'DecidedContextFrozenForAgents',
   },
 }
 
@@ -65,21 +54,14 @@ async function fetchTlc() {
 
 type Check = { module: string; name: string; breakValue: string; invariants: string[]; mustFail?: string }
 
-function checksOf(module: string, { findings, breaks }: Module): Check[] {
+function checksOf(module: string, breaks: Record<string, string>): Check[] {
   const cfg = readFileSync(join(root, 'formal', `${module}.cfg`), 'utf8')
   const invariants: string[] = cfg.split(/^INVARIANTS$/m)[1]?.match(/\w+/g) ?? []
-  for (const name of [...findings, ...Object.values(breaks)]) {
+  for (const name of Object.values(breaks)) {
     if (!invariants.includes(name)) throw new Error(`formal/${module}.cfg has no invariant ${name}`)
   }
   return [
-    { module, name: 'spec', breakValue: 'none', invariants: invariants.filter((name) => !findings.includes(name)) },
-    ...findings.map((name) => ({
-      module,
-      name: `finding ${name}`,
-      breakValue: 'none',
-      invariants: [name],
-      mustFail: name,
-    })),
+    { module, name: 'spec', breakValue: 'none', invariants },
     ...Object.entries(breaks).map(([breakValue, name]) => ({
       module,
       name: breakValue,
@@ -140,7 +122,7 @@ async function run(check: Check, scratch: string): Promise<Outcome> {
 
 const filters = process.argv.slice(2)
 const checks = Object.entries(MODULES)
-  .flatMap(([module, spec]) => checksOf(module, spec))
+  .flatMap(([module, breaks]) => checksOf(module, breaks))
   .filter((check) => !filters.length || filters.some((f) => check.module.includes(f) || check.name.includes(f)))
 if (!checks.length) {
   console.error(`No check matches ${filters.join(' ')}`)
