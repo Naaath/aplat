@@ -70,7 +70,7 @@ export const FILING: Op[] = [
 export function session(...requests: Op[][]) {
   const log: Entry[] = []
   const send = (actor: Actor, ops: Op[], base = log.length): Evaluation => {
-    const answer = evaluate(replay(log), actor, { base, ops })
+    const answer = evaluate(replay(log), log, actor, { base, ops })
     if (answer.ok) log.push({ formatVersion: FORMAT_VERSION, v: log.length + 1, actor, base, ops, patch: answer.patch })
     return answer
   }

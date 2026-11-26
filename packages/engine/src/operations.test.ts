@@ -5,7 +5,7 @@ import { create, danger, FILING, fork, id, note, outcome, path, session } from '
 describe('create', () => {
   test('writes the whole item at <id>.$item', () => {
     const s = session()
-    expect(s.send('agent:a', [create('o3', outcome('Manual filing'))])).toEqual({
+    expect(s.send('agent:a', [create('o3', outcome('Manual filing'))])).toMatchObject({
       ok: true,
       patch: [{ path: path('o3.$item'), from: null, to: outcome('Manual filing') }],
     })
@@ -33,7 +33,7 @@ describe('create', () => {
 describe('delete', () => {
   test('removes the item and what is attached to it, and empties the branches that led to it', () => {
     const s = session(FILING)
-    expect(s.send('user', [{ type: 'delete', id: id('f1') }])).toEqual({
+    expect(s.send('user', [{ type: 'delete', id: id('f1') }])).toMatchObject({
       ok: true,
       patch: [
         { path: path('f1.$item'), from: fork('Does the filing leave without a manual step?', 'f2', 'o3'), to: null },
@@ -76,12 +76,20 @@ describe('set', () => {
         { type: 'set', path: path('title'), value: 'Automatic filing' },
         { type: 'set', path: path('f1.branches.0.label'), value: 'Yes, automatically' },
       ]),
-    ).toEqual({
+    ).toMatchObject({
       ok: true,
       patch: [
         { path: path('title'), from: '', to: 'Automatic filing' },
         { path: path('f1.branches.0.label'), from: 'Yes', to: 'Yes, automatically' },
       ],
+    })
+  })
+
+  test('records what a moved box held before', () => {
+    const s = session(FILING, [{ type: 'set', path: path('o3.at'), value: { x: 290, y: 76 } }])
+    expect(s.send('user', [{ type: 'set', path: path('o3.at'), value: { x: 300, y: 80 } }])).toMatchObject({
+      ok: true,
+      patch: [{ path: path('o3.at'), from: { x: 290, y: 76 }, to: { x: 300, y: 80 } }],
     })
   })
 
@@ -132,7 +140,7 @@ describe('connect', () => {
         { type: 'connect', fork: id('f2'), branch: 1, to: id('o3') },
         { type: 'connect', fork: id('f2'), branch: 0, to: null },
       ]),
-    ).toEqual({
+    ).toMatchObject({
       ok: true,
       patch: [
         { path: path('f2.branches.1.to'), from: 'o5', to: 'o3' },
@@ -154,11 +162,11 @@ describe('connect', () => {
 describe('decide, reopen and done', () => {
   test('decide sets chosen and reopen sets it back to null', () => {
     const s = session(FILING)
-    expect(s.send('user', [{ type: 'decide', fork: id('f1'), branch: 1 }])).toEqual({
+    expect(s.send('user', [{ type: 'decide', fork: id('f1'), branch: 1 }])).toMatchObject({
       ok: true,
       patch: [{ path: path('f1.chosen'), from: null, to: 1 }],
     })
-    expect(s.send('user', [{ type: 'reopen', fork: id('f1') }])).toEqual({
+    expect(s.send('user', [{ type: 'reopen', fork: id('f1') }])).toMatchObject({
       ok: true,
       patch: [{ path: path('f1.chosen'), from: 1, to: null }],
     })
@@ -166,7 +174,7 @@ describe('decide, reopen and done', () => {
 
   test('done closes the round with an empty patch', () => {
     const s = session(FILING)
-    expect(s.send('user', [{ type: 'done' }])).toEqual({ ok: true, patch: [] })
+    expect(s.send('user', [{ type: 'done' }])).toMatchObject({ ok: true, patch: [] })
   })
 
   test.each([
@@ -191,7 +199,7 @@ describe('a request', () => {
         create('o9', outcome('draft')),
         { type: 'set', path: path('o9.text'), value: 'Regional hub' },
       ]),
-    ).toEqual({
+    ).toMatchObject({
       ok: true,
       patch: [
         { path: path('o9.$item'), from: null, to: outcome('draft') },
@@ -225,7 +233,7 @@ describe('a request', () => {
         { type: 'set', path: path('o3.text'), value: 'Manual filing on the portal' },
         { type: 'set', path: path('o4.text'), value: 'Filing through the API' },
       ]),
-    ).toEqual({ ok: true, patch: [{ path: path('o4.text'), from: 'API filing', to: 'Filing through the API' }] })
+    ).toMatchObject({ ok: true, patch: [{ path: path('o4.text'), from: 'API filing', to: 'Filing through the API' }] })
   })
 
   test('refuses a base the subject has not reached', () => {

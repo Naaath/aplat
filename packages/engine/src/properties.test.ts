@@ -2,14 +2,14 @@
 // sessions of the real operations. Each oracle is written from the format's sentence, not from the engine.
 import { expect, test } from 'bun:test'
 import * as fc from 'fast-check'
-import { evaluate } from './evaluate.ts'
-import type { Actor, BranchIndex, Fork, Id, Op, Subject } from './model.ts'
+import { evaluate, type Evaluation } from './evaluate.ts'
+import type { Actor, BranchIndex, Entry, Fork, Id, Item, Op, Subject } from './model.ts'
 import { applyOps } from './operations.ts'
 import { applyPatch, replay } from './patch.ts'
 import { create, danger, fork, id, note, outcome, path, session } from './testing.ts'
 
-const forks = ['f1', 'f2', 'f3'].map(id)
-const ids = [...forks, ...['o1', 'o2', 'n1', 'd1', 'fr1'].map(id)]
+const forks = ['f1', 'f2', 'f3', 'f4'].map(id)
+const ids = [...forks, ...['o1', 'o2', 'o3', 'n1', 'd1', 'fr1'].map(id)]
 const anId = fc.constantFrom(...ids)
 const aTarget = fc.option(anId, { nil: null, freq: 2 })
 const aBranch = fc.constantFrom<BranchIndex>(0, 1)
@@ -33,7 +33,7 @@ const aFork = fc
 // Each id keeps one kind, mostly, so that random sessions build subjects that grow.
 const aCreate: fc.Arbitrary<Op> = fc.oneof(
   { weight: 4, arbitrary: fc.tuple(fc.constantFrom(...forks), aFork).map(([raw, item]) => create(raw, item)) },
-  { weight: 2, arbitrary: fc.constantFrom('o1', 'o2').map((raw) => create(raw, outcome('Manual filing'))) },
+  { weight: 2, arbitrary: fc.constantFrom('o1', 'o2', 'o3').map((raw) => create(raw, outcome('Manual filing'))) },
   { weight: 1, arbitrary: anId.map((on) => create('n1', note(on, '3 schools out of 4'))) },
   { weight: 1, arbitrary: anId.map((on) => create('d1', danger(on, 'Cannot be recalled'))) },
   { weight: 1, arbitrary: aSize.map((size) => create('fr1', { kind: 'frame', text: 'Track', at: null, size })) },
@@ -86,9 +86,19 @@ const anOp: fc.Arbitrary<Op> = fc.oneof(
 )
 
 type Step = { actor: Actor; ops: Op[]; lag: number }
+// A request that re-points a branch and decides on it, the gesture a decision on what it reaches depends on.
+const aConnectThenDecide = fc.tuple(fc.constantFrom(...forks), aBranch, aTarget).map(([f, branch, to]): Op[] => [
+  { type: 'connect', fork: f, branch, to },
+  { type: 'decide', fork: f, branch },
+])
+
 const aStep: fc.Arbitrary<Step> = fc.record({
   actor: fc.constantFrom<Actor>('user', 'agent:a', 'agent:b'),
-  ops: fc.oneof({ weight: 2, arbitrary: anOp.map((op) => [op]) }, fc.array(anOp, { minLength: 2, maxLength: 4 })),
+  ops: fc.oneof(
+    { weight: 2, arbitrary: anOp.map((op) => [op]) },
+    { weight: 2, arbitrary: fc.array(anOp, { minLength: 2, maxLength: 4 }) },
+    aConnectThenDecide,
+  ),
   lag: fc.oneof(fc.constant(0), fc.nat({ max: 6 })),
 })
 const aSession = fc.array(aStep, { minLength: 5, maxLength: 40 })
@@ -101,6 +111,8 @@ const START: Op[] = [
   create('f3', fork('Is the API stable?', 'o1', 'o2', { irreversible: true })),
   create('f2', fork('Does every funder have an API?', 'f3', 'o1')),
   create('f1', fork('Does the filing leave without a manual step?', 'f2', 'o2')),
+  create('o3', outcome('Courier')),
+  create('f4', fork('Does the funder accept paper?', 'o3', null)),
   create('n1', note('f1', '3 schools out of 4 ask for it')),
   create('d1', danger('f2', 'A filing cannot be recalled')),
   create('fr1', {
@@ -111,7 +123,16 @@ const START: Op[] = [
   }),
 ]
 
-type Turn = { ops: Op[]; before: Subject; after: Subject | null }
+/** One request of a session: who sent what on which base, the subject before it, and the answer. */
+type Turn = {
+  actor: Actor
+  ops: Op[]
+  base: number
+  before: Subject
+  after: Subject | null
+  answer: Evaluation
+  log: Entry[]
+}
 
 /** Plays the steps; each request's base lags behind the current version, never before its actor's last base. */
 function play(steps: Step[], each: (turn: Turn) => void = () => {}) {
@@ -120,17 +141,21 @@ function play(steps: Step[], each: (turn: Turn) => void = () => {}) {
   for (const { actor, ops, lag } of steps) {
     const before = s.subject
     const base = Math.max(last.get(actor) ?? 0, before.version - lag)
+    const log = [...s.log]
     const answer = s.send(actor, ops, base)
     if (answer.ok) last.set(actor, base)
-    each({ ops, before, after: answer.ok ? s.subject : null })
+    each({ actor, ops, base, before, after: answer.ok ? s.subject : null, answer, log })
   }
   return s
 }
 
-/** Holds `rule` on every accepted request of every random session. */
-function always(rule: (turn: Turn & { after: Subject }) => void) {
+/** Holds `rule` on every request of every random session. */
+function always(rule: (turn: Turn) => void, sessions = aSession) {
   fc.assert(
-    fc.property(aSession, (steps) => void play(steps, (turn) => turn.after && rule({ ...turn, after: turn.after }))),
+    fc.property(sessions, (steps) => {
+      play(steps, rule)
+    }),
+    { numRuns: 300 },
   )
 }
 
@@ -141,7 +166,7 @@ const forksIn = (subject: Subject) =>
 
 /** Holds `rule` on the subject after every accepted request of every random session. */
 function holds(rule: (subject: Subject) => boolean) {
-  always(({ after }) => expect(rule(after)).toBe(true))
+  always(({ after }) => expect(after === null || rule(after)).toBe(true))
 }
 
 test('no-dangling: every to names an existing fork or outcome, every on an existing item', () => {
@@ -189,13 +214,13 @@ const content = ({ title, framing, items }: Subject) => ({ title, framing, items
 test('the subject the invariants judged is the subject the log gives', () => {
   always(({ ops, before, after }) => {
     const applied = applyOps(before, ops)
-    expect('subject' in applied && content(applied.subject)).toEqual(content(after))
+    if (after) expect('subject' in applied && content(applied.subject)).toEqual(content(after))
   })
 })
 
 test('unchanged: an accepted request changes the subject, a lone done aside', () => {
   always(({ ops, before, after }) => {
-    if (ops.length !== 1 || ops[0]?.type !== 'done') expect(content(after)).not.toEqual(content(before))
+    if (after && (ops.length !== 1 || ops[0]?.type !== 'done')) expect(content(after)).not.toEqual(content(before))
   })
 })
 
@@ -219,10 +244,118 @@ test('ServedSubjectIsReplay: the log replays to the subject at each version, and
 test('a refused request changes nothing, and evaluating never touches the subject it reads', () => {
   fc.assert(
     fc.property(aSession, aStep, (steps, { actor, ops }) => {
-      const subject = play(steps).subject
-      const copy = structuredClone(subject)
-      evaluate(subject, actor, { base: subject.version, ops })
-      expect(subject).toEqual(copy)
+      const { log, subject } = play(steps)
+      const copy = structuredClone({ log, subject })
+      evaluate(subject, log, actor, { base: 0, ops })
+      expect({ log, subject }).toEqual(copy)
     }),
   )
+})
+
+// formal/Conflicts.tla, "Properties". What an actor saw is the subject at its base, with its own entries since.
+const seen = ({ log, actor, base }: Turn) =>
+  log
+    .filter((entry) => entry.v > base && entry.actor === actor)
+    .reduce((subject, entry) => applyPatch(subject, entry.patch), replay(log.slice(0, base)))
+
+const context = (subject: Subject, start: Id) => {
+  const found = [start]
+  for (const x of found) found.push(...next(subject, x).filter((to) => !found.includes(to)))
+  return found
+}
+const attachedTo = (subject: Subject, among: string[]) =>
+  Object.entries(subject.items).flatMap(([x, item]) =>
+    'on' in item && item.on !== null && among.includes(item.on) ? [x] : [],
+  )
+
+// Positions carry no meaning, so the views leave them out.
+const unplaced = (item: Item | undefined) => {
+  if (!item) return null
+  const { at: _at, ...rest } = item
+  return 'size' in rest ? { ...rest, size: null } : rest
+}
+const view = (subject: Subject, among: string[]) =>
+  Object.fromEntries(
+    Object.entries(subject.items).flatMap(([x, item]) => (among.includes(x) ? [[x, unplaced(item)]] : [])),
+  )
+
+/** Each decision of an accepted user request: its fork, the subject it landed on and the one the user saw, both after the operations before it in the request. */
+const decisions = (turn: Turn): [Id, Subject, Subject][] => {
+  if (!turn.after || turn.actor !== 'user') return []
+  return turn.ops.flatMap((op, k): [Id, Subject, Subject][] => {
+    if (op.type !== 'decide') return []
+    const landed = applyOps(turn.before, turn.ops.slice(0, k))
+    const saw = applyOps(seen(turn), turn.ops.slice(0, k))
+    return 'subject' in landed && 'subject' in saw ? [[op.fork, landed.subject, saw.subject]] : []
+  })
+}
+
+// Sessions of agents rewording boxes and the user re-pointing a branch and deciding on it in one request.
+const aRewordAndDecideSession = fc.array(
+  fc.oneof(
+    fc.record({
+      actor: fc.constantFrom<Actor>('agent:a', 'agent:b'),
+      ops: fc.tuple(anId, aText).map(([x, value]): Op[] => [{ type: 'set', path: path(`${x}.text`), value }]),
+      lag: fc.nat({ max: 3 }),
+    }),
+    fc.record({ actor: fc.constant<Actor>('user'), ops: aConnectThenDecide, lag: fc.nat({ max: 3 }) }),
+  ),
+  { minLength: 2, maxLength: 12 },
+)
+
+const landsOnWhatTheUserSaw = (turn: Turn) => {
+  for (const [f, landed, saw] of decisions(turn)) {
+    expect(view(landed, context(landed, f))).toEqual(view(saw, context(saw, f)))
+  }
+}
+
+test('DecisionsLandOnWhatTheUserSaw: a decision lands only if its fork and everything under it are what the user saw', () => {
+  always(landsOnWhatTheUserSaw)
+  always(landsOnWhatTheUserSaw, aRewordAndDecideSession)
+})
+
+test('DecisionsLandOnTheDangersTheUserSaw: a decision lands only with the notes and dangers the user saw', () => {
+  always((turn) => {
+    for (const [f, landed, saw] of decisions(turn)) {
+      expect(view(landed, attachedTo(landed, context(landed, f)))).toEqual(view(saw, attachedTo(saw, context(saw, f))))
+    }
+  })
+})
+
+test('DecidedContextFrozenForAgents: no agent entry changes a decided context or what is attached to it', () => {
+  always(({ actor, before, answer }) => {
+    if (actor === 'user' || !answer.ok) return
+    const touched = answer.patch.map((change) => change.path.split('.')[0] ?? '')
+    for (const [f, item] of forksIn(before)) {
+      if (item.chosen === null) continue
+      const frozen = new Set<string>([...context(before, f), ...attachedTo(before, context(before, f))])
+      expect(touched.filter((x) => frozen.has(x))).toEqual([])
+    }
+  })
+})
+
+test('OwnEntriesNeverConflict: a request gets no conflict when every entry since its base is its own', () => {
+  always(({ actor, base, log, answer }) => {
+    if (log.slice(base).every((entry) => entry.actor === actor)) expect(answer.ok || answer.error).not.toBe('conflict')
+  })
+})
+
+test('EditsKeepTheirQuestion: an edit lands only under the questions its actor saw, a move aside', () => {
+  always((turn) => {
+    const [op] = turn.ops
+    if (!turn.after || turn.ops.length !== 1 || !op) return
+    const moves = op.type === 'set' && /\.(at|size)$/.test(op.path)
+    const x =
+      op.type === 'delete'
+        ? op.id
+        : op.type === 'connect'
+          ? op.fork
+          : op.type === 'set' && !moves
+            ? op.path.split('.')[0]
+            : null
+    if (!x) return
+    for (const [f, item] of forksIn(turn.before)) {
+      if (item.branches.some(({ to }) => to === x)) expect(unplaced(item)).toEqual(unplaced(seen(turn).items[f]))
+    }
+  })
 })

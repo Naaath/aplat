@@ -1,4 +1,4 @@
-import { attached, forksOf } from './graph.ts'
+import { cascade, forksOf } from './graph.ts'
 import {
   isId,
   isTop,
@@ -11,7 +11,7 @@ import {
   type Path,
   type Subject,
 } from './model.ts'
-import { clone, read, same, write } from './patch.ts'
+import { read, same, writable, write } from './patch.ts'
 
 /** Each operation and its fields, as the table of docs/format.md lists them [guard: scripts/guards/operations.ts]. */
 export const OPERATIONS = {
@@ -97,13 +97,6 @@ function onFork(draft: Draft, id: Id, field: Field, to: Json): OpProblem | null 
   return null
 }
 
-// A deleted item takes every note and danger attached to it, or to anything removed with it.
-function cascade(subject: Subject, id: Id): Set<Id> {
-  const removed = new Set([id])
-  for (const one of removed) attached(subject, new Set([one])).forEach((next) => removed.add(next))
-  return removed
-}
-
 function set(draft: Draft, path: Path, value: Json): OpProblem | null {
   const [id = '', ...rest] = path.split('.')
   const item = isTop(path) || !isId(id) ? undefined : draft.subject.items[id]
@@ -156,7 +149,7 @@ export function applyOps(
   subject: Subject,
   ops: readonly Op[],
 ): { subject: Subject; patch: Change[] } | { reason: OpProblem; op: number } {
-  const draft = draftOf(clone(subject))
+  const draft = draftOf(writable(subject))
   for (const [index, op] of ops.entries()) {
     const reason = apply(draft, op)
     if (reason) return { reason, op: index }

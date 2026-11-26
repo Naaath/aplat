@@ -1,3 +1,4 @@
+export type { Conflict, Target } from './conflicts.ts'
 export { evaluate, type ErrorCode, type Evaluation, type Forbidden, type Invalid, type Refusal } from './evaluate.ts'
 export { live } from './graph.ts'
 export type { InvariantName } from './invariants.ts'
@@ -31,3 +32,5 @@ export {
 export { OPERATIONS, type OpProblem } from './operations.ts'
 export { replay } from './patch.ts'
 export { place } from './place.ts'
+export { report, type Decision, type Removal, type Report, type ReportAnswer, type Written } from './report.ts'
+export { warnings, type Warning } from './warnings.ts'

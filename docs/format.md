@@ -134,24 +134,28 @@ The operations of a request apply in order, each on the subject the previous one
 
 An `undo` or a `redo` is alone in its request; one whose `v` is not on the right stack is refused with `not-on-stack`. `decide`, `reopen` and `done` from an agent are refused with `forbidden`.
 
-A decision belongs to the user. While a fork is decided, an agent may not change, re-point, delete or replace anything in its decision context: the fork, every item reachable from it through branches, and every branch and label on the way. Nor may it change or delete a note or a danger attached to any of them. Such a request is refused with `forbidden` and the fork's id; the agent can still attach new notes and dangers there, and the user can reopen the fork.
+A decision belongs to the user. While a fork is decided, an agent may not change, re-point, delete or replace anything in its decision context: the fork, every item reachable from it through branches, and every branch and label on the way. Nor may it change or delete a note or a danger attached to any of them. Such a request is refused with `forbidden` and `detail: { reason: "decided", fork }`; the agent can still attach new notes and dangers there, and the user can reopen the fork. The rule is judged on the subject as it stood before the request: the request is refused when its patch touches an item frozen then. So an agent may create a note on a decided fork and set its text in the same request. An agent's `decide`, `reopen` or `done` gets `detail: { reason: "user-only", op }`.
+
+An accepted request also answers the warnings of the subject it leaves, which refuse nothing (`packages/engine/src/warnings.ts`): `same-target` (both branches lead to the same box), `empty-port`, `empty-label`, `duplicate-labels`, `unreachable-outcome` (no branch leads to it), `recommended-without-note` and `irreversible-without-danger` (nothing of that kind is attached to the fork).
 
 ## Conflicts
 
-Each operation has a footprint: the items whose meaning it depends on, computed by the owner, never chosen by the client. The owner computes it twice, on the subject at the request's `base` (after the reverted entry, for `undo` and `redo`) and on the current subject, and the footprint is the union of both, so an item removed since `base` still counts. An item missing from one of the two adds nothing from that one.
+The engine implements this section in `packages/engine/src/conflicts.ts`; the paths of the broken variants of `formal/Conflicts.tla` are replayed in its tests.
 
-| Operation                    | Footprint                                                                                                                                          |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create X`                   | the item X attaches to, if any                                                                                                                     |
-| `delete X`                   | X, everything its cascade removes, and every fork with a branch to any of them                                                                     |
-| `set title`, `set framing.*` | that path                                                                                                                                          |
-| `set X.p`                    | X, the item X attaches to if X is a note or a danger (before and after a change of `on`), and every fork with a branch to X                        |
-| `connect F b T`              | F, T, the item the branch pointed to before, and every fork with a branch to F                                                                     |
-| `decide F b`, `reopen F`     | F, every item reachable from F through branches, and every note and danger attached to any of them: what the user saw to decide                    |
-| `undo`, `redo`               | the footprint of the operations of the entry they revert, computed after that entry and now, and every item in its patch, checked since that entry |
-| `done`                       | nothing                                                                                                                                            |
+Each operation has a footprint: the items whose meaning it depends on, computed by the owner, never chosen by the client. The owner computes it twice, on the subject at the request's `base` (after the reverted entry, for `undo` and `redo`) and on the current subject, and the footprint is the union of both, so an item removed since `base` still counts. An item missing from one of the two adds nothing from that one. In a request of several operations, each one's footprint is computed on both subjects as the operations before it in the request left them, so a decision is judged on what a `connect` before it reaches.
 
-Before applying a request, the owner looks at the entries written after `base` by any **other** actor (after the reverted entry, for `undo` and `redo`). If one of them changed an item in the request's footprint (any path other than `at` and `size`), the request is refused with `conflict` and `detail: { item, v, actor }`: the item, the entry that changed it and that entry's actor. An actor's own entries never conflict with it, so the page can send gestures one after another without waiting. An undo or a redo of a decision therefore never lands on a branch someone re-pointed since.
+| Operation                    | Footprint                                                                                                                                                        |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create X`                   | the item X attaches to, if any                                                                                                                                   |
+| `delete X`                   | X, everything its cascade removes, and every fork with a branch to any of them                                                                                   |
+| `set title`, `set framing.*` | that path                                                                                                                                                        |
+| `set X.p`                    | nothing if p is `at` or `size`; else X, the item X attaches to if X is a note or a danger (before and after a change of `on`), and every fork with a branch to X |
+| `connect F b T`              | F, T, the item the branch pointed to before, and every fork with a branch to F                                                                                   |
+| `decide F b`, `reopen F`     | F, every item reachable from F through branches, and every note and danger attached to any of them: what the user saw to decide                                  |
+| `undo`, `redo`               | the footprint of the operations of the entry they revert, computed after that entry and now, and every item in its patch, checked since that entry               |
+| `done`                       | nothing                                                                                                                                                          |
+
+Before applying a request, the owner looks at the entries written after `base` by any **other** actor (after the reverted entry, for `undo` and `redo`). If one of them changed an item in the request's footprint (any path other than `at` and `size`), the request is refused with `conflict` and `detail: { item, v, actor }`: the item (or `title`, `framing.*`), the entry that changed it and that entry's actor. An actor's own entries never conflict with it, so the page can send gestures one after another without waiting. An undo or a redo of a decision therefore never lands on a branch someone re-pointed since.
 
 ## Idempotency
 
@@ -173,8 +177,8 @@ Each actor has an undo stack of entries and a redo stack of undo entries, derive
 - A round is the entries after one `done` up to and including the next. The agent keeps the `v` of the last `done` it handled, its cursor, which starts at 0.
 - `aplat wait <slug> --after <cursor>` returns at once if a `done` exists after the cursor, else when the user clicks "Done". It prints that `done`'s `v`, the agent's next cursor.
 - `aplat report <slug> --round <v>` describes what the user did in the round that ends at `done` `v` (another `v` is refused with `not-a-round`): `{ round, decisions, changes, removed }`.
-  - `decisions`: every fork the user decided or reopened, as it stands at the end of the round: `{ fork, chosen, label }`.
-  - `changes`: every path the user wrote, as `{ path, found, left, now }`: the value the user found at their first write in the round, the value they left, and `now` when someone changed it since. A path appears even when the user put back the value it had before another actor's edit. It is left out only when every write the user made to it in the round was undone, or when it belongs to an item the user created and deleted in the same round.
+  - `decisions`: every fork whose `chosen` the user wrote, a fork the user created in the round included, as it stands at the end of the round: `{ fork, chosen, label }`. A fork deleted by then is left out; its deletion is in `removed`.
+  - `changes`: every path the user wrote, as `{ path, found, left, now }`: the value the user found at their first write in the round, the value they left, and `now` when someone changed it since. A path appears even when the user put back the value it had before another actor's edit. It is left out only when every write the user made to it in the round was undone, or when it belongs to an item the user created and deleted in the same round. A write to a field of an item whose `$item` the user wrote in the round counts as a write to that `$item`, so a created item appears once, as it was left.
   - `removed`: every item the user deleted, with what its cascade took: `{ id, cascade }`.
 
 ## Commit protocol
