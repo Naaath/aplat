@@ -62,10 +62,15 @@ export function itemsOf(subject: Subject): [Id, Item][] {
 /**
  * Where each box is drawn (`at`): its own `at`; else where this page drew it before, so an incoming change never
  * moves a box under the user; else where the engine places it. `drawn` remembers every unplaced box's spot, and
- * keeps it while the box is placed, so a placing the owner refuses puts the box back where it was.
+ * keeps it while the box is placed, so a placing the owner refuses puts the box back where it was, and forgets
+ * it once the box is deleted, so an item created later with its id is placed next to what it hangs from.
  */
-export function layout(subject: Subject, drawn: ReadonlyMap<Id, Point>): { at: Map<Id, Point>; drawn: Map<Id, Point> } {
+export function layout(
+  subject: Subject,
+  remembered: ReadonlyMap<Id, Point>,
+): { at: Map<Id, Point>; drawn: Map<Id, Point> } {
   const items = itemsOf(subject)
+  const drawn = new Map([...remembered].filter(([id]) => id in subject.items))
   const anchored: Subject = {
     ...subject,
     items: Object.fromEntries(items.map(([id, item]) => [id, { ...item, at: item.at ?? drawn.get(id) ?? null }])),
@@ -74,11 +79,8 @@ export function layout(subject: Subject, drawn: ReadonlyMap<Id, Point>): { at: M
   const unplaced = items.flatMap(([id, item]): [Id, Point][] =>
     item.at === null ? [[id, drawn.get(id) ?? placed[id] ?? { x: 0, y: 0 }]] : [],
   )
-  const remembered = new Map([...drawn, ...unplaced])
-  return {
-    at: new Map(items.map(([id, item]) => [id, item.at ?? remembered.get(id) ?? { x: 0, y: 0 }])),
-    drawn: remembered,
-  }
+  const kept = new Map([...drawn, ...unplaced])
+  return { at: new Map(items.map(([id, item]) => [id, item.at ?? kept.get(id) ?? { x: 0, y: 0 }])), drawn: kept }
 }
 
 function ariaLabel(item: Item, rejected: boolean, fresh: boolean): string {

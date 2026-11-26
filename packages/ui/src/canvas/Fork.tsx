@@ -1,4 +1,5 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
+import { useSync } from '../sync/page.ts'
 import { PORTS, branchState, type BoxNode } from './boxes.ts'
 import styles from './boxes.module.css'
 import { BranchLabel } from './Branch.tsx'
@@ -12,6 +13,7 @@ import { useBox } from './useBox.ts'
  */
 export function Fork({ data, selected }: NodeProps<BoxNode>) {
   const { item: fork, rejected, fresh } = useBox(data.id)
+  const stopped = useSync((sync) => sync.link === 'stopped')
   if (fork?.kind !== 'fork') return null
   const world = fork.decidedBy === 'world'
   const state = rejected ? styles.rejected : world ? '' : fork.chosen === null ? styles.open : styles.decided
@@ -59,6 +61,7 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
           type="button"
           className={`${styles.reopen} nodrag`}
           aria-label={`Reopen “${fork.text}”`}
+          disabled={stopped}
           onClick={() => reopen(data.id)}
         >
           Reopen

@@ -1,17 +1,24 @@
-import { closes, progress } from '@aplat/engine'
+import { canClose, closes, progress } from '@aplat/engine'
 import { useShallow } from 'zustand/shallow'
 import { send, useSync } from '../sync/page.ts'
 import type { SyncState } from '../sync/store.ts'
 import styles from './app.module.css'
 
 /**
- * Where the round stands: Done on its way; Done received and nothing written by the user since, so another Done
- * would hand the agent an empty round; or the user's turn.
+ * Where the round stands: Done on its way; nothing written by anyone since the last Done, so another Done would hand
+ * the agent an empty round; nothing written yet; or a round to hand back.
  */
-function round({ pending, log }: SyncState): 'sending' | 'sent' | 'open' {
-  if (pending.some((gesture) => gesture.ops.length === 1 && gesture.ops[0]?.type === 'done')) return 'sending'
-  const mine = log.findLast((entry) => entry.actor === 'user')
-  return pending.length === 0 && mine && closes(mine) ? 'sent' : 'open'
+function round({ pending, log }: SyncState): 'sending' | 'sent' | 'empty' | 'open' {
+  if (pending.some(({ request: { ops } }) => ops.length === 1 && ops[0]?.type === 'done')) return 'sending'
+  if (pending.length > 0 || canClose(log)) return 'open'
+  return log.some(closes) ? 'sent' : 'empty'
+}
+
+/** Why Done is off, for its tooltip. */
+const WHY: Record<Exclude<ReturnType<typeof round>, 'open'>, string> = {
+  sending: 'This round is on its way to the agent',
+  sent: 'Nothing changed since your last Done',
+  empty: 'Nothing to send yet',
 }
 
 export function TopBar() {
@@ -34,6 +41,7 @@ export function TopBar() {
         type="button"
         className={styles.done}
         disabled={turn !== 'open' || stopped}
+        title={stopped ? 'This page can no longer change the subject' : turn === 'open' ? undefined : WHY[turn]}
         onClick={() => void send([{ type: 'done' }])}
       >
         Done <span>· send this round to the agent</span>

@@ -19,6 +19,9 @@ export function pageToken(): string | null {
   }
 }
 
+/** How long the page waits for the owner to answer a gesture before it counts the attempt as failed. */
+const POST_TIMEOUT_MS = 10_000
+
 const NO_TOKEN: Refused = {
   error: 'forbidden',
   detail: { reason: 'no-token' },
@@ -57,13 +60,21 @@ export function http(token: string | null): Transport {
       if (!token) return { ok: false, refused: NO_TOKEN }
       return answerOf<{ slug: string; subject: Subject }>(await fetch('/subject', { headers: { authorization } }))
     },
+    // A request the owner never answers fails after a while, like a lost connection: the page retries it, then stops.
     async post(request) {
-      const response = await fetch('/ops', {
-        method: 'POST',
-        headers: { authorization, 'content-type': 'application/json' },
-        body: JSON.stringify(request),
-      })
-      return answerOf<Stored>(response)
+      const timeout = new AbortController()
+      const timer = setTimeout(() => timeout.abort(), POST_TIMEOUT_MS)
+      try {
+        const response = await fetch('/ops', {
+          method: 'POST',
+          headers: { authorization, 'content-type': 'application/json' },
+          body: JSON.stringify(request),
+          signal: timeout.signal,
+        })
+        return await answerOf<Stored>(response)
+      } finally {
+        clearTimeout(timer)
+      }
     },
     async events(after, on) {
       const response = await fetch(`/events?after=${after}`, { headers: { authorization } })

@@ -171,7 +171,7 @@ test('the same entry received twice is kept once', async () => {
   expect(sync.store.getState().log.map((one) => one.v)).toEqual([1, 2])
 })
 
-test('gestures go one at a time, in order, each with the head the answer before it gave', async () => {
+test('gestures go one at a time, in order, each with the base and head of the moment the user made it', async () => {
   const { server, sync, fork } = await started([created])
   const first = sync.send(decide)
   const second = sync.send(reopen)
@@ -184,10 +184,29 @@ test('gestures go one at a time, in order, each with the head the answer before 
   expect(await first).toBe(true)
   expect(server.posted).toEqual([
     { key, base: 1, head: 0, ops: decide },
-    { key: expect.any(String), base: 1, head: 2, ops: reopen },
+    { key: expect.any(String), base: 1, head: 0, ops: reopen },
   ])
   await server.reply(1, { ok: true, value: reopened(3, server.posted[1]?.key ?? '') })
   expect(await second).toBe(true)
+})
+
+test('a queued gesture keeps the version the user saw, so an agent change it never saw conflicts with it', async () => {
+  const { server, sync } = await started([created])
+  void sync.send(decide)
+  void sync.send(reopen)
+  server.push(renamed(2))
+  await server.reply(0, { ok: true, value: decided(3, server.posted[0]?.key ?? '') })
+  expect(server.posted[1]).toMatchObject({ base: 1, ops: reopen })
+
+  // After a conflict and the reload it brings, a gesture made before the reload still carries the old version.
+  const refusedThenQueued = await started([created])
+  void refusedThenQueued.sync.send(decide)
+  void refusedThenQueued.sync.send(reopen)
+  refusedThenQueued.server.commit(renamed(2))
+  const refused = { error: 'conflict', detail: { item: 'f1', v: 2, actor: 'agent:a' }, hint: 'agent:a changed f1.' }
+  await refusedThenQueued.server.reply(0, { ok: false, refused })
+  expect(refusedThenQueued.sync.store.getState().confirmed.version).toBe(2)
+  expect(refusedThenQueued.server.posted[1]).toMatchObject({ base: 1, ops: reopen })
 })
 
 test('a lost answer is retried with the same key, base, head and operations', async () => {

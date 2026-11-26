@@ -39,8 +39,11 @@ export type Transport = {
   sleep: (ms: number) => Promise<void>
 }
 
-/** A gesture waiting for the owner: it leaves once the confirmed subject holds its entry `v`. */
-type Gesture = { key: string; ops: Op[]; v: number | null; settle: (saved: boolean) => void }
+/**
+ * A gesture waiting for the owner: it leaves once the confirmed subject holds its entry `v`. Its request is fixed
+ * when the user makes it, with the version they saw as `base`, so a change they never saw conflicts with it.
+ */
+type Gesture = { request: Request; v: number | null; settle: (saved: boolean) => void }
 
 /**
  * `stopped` is for good: the owner stopped, restarted or no longer knows this page's token, and only the URL a new
@@ -110,7 +113,7 @@ export function createSync(transport: Transport) {
     const next = { ...store.getState(), ...change }
     const pending = next.pending.filter((gesture) => gesture.v === null || gesture.v > next.confirmed.version)
     const display = pending.reduce((subject, gesture) => {
-      const applied = applyOps(subject, gesture.ops)
+      const applied = applyOps(subject, gesture.request.ops)
       return 'reason' in applied ? subject : applied.subject
     }, next.confirmed)
     store.setState({
@@ -133,14 +136,14 @@ export function createSync(transport: Transport) {
     update({
       link: 'stopped',
       pending: pending.filter((gesture) => gesture.v !== null),
-      unsaved: unsent.map(({ key, ops }) => ({ key, ops })),
+      unsaved: unsent.map(({ request: { key, ops } }) => ({ key, ops })),
     })
   }
 
   // The gesture whose entry is `v` leaves once the confirmed subject reaches `v`. Gestures are the store's own.
   const committed = (key: string, v: number) => {
     const { pending, head } = store.getState()
-    const gesture = pending.find((one) => one.key === key)
+    const gesture = pending.find((one) => one.request.key === key)
     if (gesture && gesture.v === null) {
       gesture.v = v
       gesture.settle(true)
@@ -166,9 +169,8 @@ export function createSync(transport: Transport) {
   }
 
   const deliver = async (gesture: Gesture) => {
-    // Fixed at the first attempt: a retry after a lost answer is the same request, and gets the stored entry back.
-    const { confirmed, head } = store.getState()
-    const request: Request = { key: gesture.key, base: confirmed.version, head, ops: gesture.ops }
+    // A retry after a lost answer is the same request, and gets the stored entry back.
+    const { request } = gesture
     const attempt = async (waits: readonly number[]): Promise<Answer<Stored> | null> => {
       const answer = await transport.post(request).catch(() => null)
       const [wait, ...rest] = waits
@@ -178,11 +180,11 @@ export function createSync(transport: Transport) {
     }
     const answer = await attempt(RETRY_MS)
     if (!answer) return stop()
-    if (answer.ok) return update({ head: committed(gesture.key, answer.value.v) })
+    if (answer.ok) return update({ head: committed(request.key, answer.value.v) })
     if (fatal(answer.refused)) return stop()
     update({
       pending: store.getState().pending.filter((one) => one !== gesture),
-      refusal: { ...answer.refused, ops: gesture.ops },
+      refusal: { ...answer.refused, ops: request.ops },
     })
     gesture.settle(false)
     if (answer.refused.error === 'conflict') await reload()
@@ -204,7 +206,9 @@ export function createSync(transport: Transport) {
   const send = (ops: Op[]): Promise<boolean> => {
     if (store.getState().link === 'stopped') return Promise.resolve(false)
     return new Promise((settle) => {
-      update({ pending: [...store.getState().pending, { key: crypto.randomUUID(), ops, v: null, settle }] })
+      const { pending, confirmed, head } = store.getState()
+      const request = { key: crypto.randomUUID(), base: confirmed.version, head, ops }
+      update({ pending: [...pending, { request, v: null, settle }] })
       void pump()
     })
   }

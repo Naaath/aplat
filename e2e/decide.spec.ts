@@ -88,7 +88,7 @@ test('a decision another page already made says nothing changed', async ({ brows
   }
 })
 
-test('Done stays off after Sent until the user writes something new, whatever the agent writes', async ({ page }) => {
+test('Done is off after Sent until anyone writes something new, the agent included, and says why', async ({ page }) => {
   const owner = agent()
   try {
     await page.goto(owner.start('Rounds', FILING))
@@ -96,11 +96,14 @@ test('Done stays off after Sent until the user writes something new, whatever th
     await done(page).click()
     await expect(page.getByRole('status').filter({ hasText: 'Sent' })).toHaveText('Sent: the agent has this round')
     await expect(done(page)).toBeDisabled()
+    await expect(done(page)).toHaveAttribute('title', 'Nothing changed since your last Done')
     expect(owner.apply([{ type: 'set', path: 'o3.text', value: 'Manual filing, nightly' }]).code).toBe(0)
     await expect(box(page, 'Outcome: Manual filing, nightly')).toBeVisible()
-    await expect(done(page)).toBeDisabled()
-    await decideOn(page, 'Yes', F2).click()
     await expect(done(page)).toBeEnabled()
+    await expect(page.getByRole('status').filter({ hasText: 'Sent' })).toHaveCount(0)
+    const next = owner.wait(Number(owner.aplat(['show', 'filing']).json.lastDone))
+    await done(page).click()
+    expect((await next).code).toBe(0)
   } finally {
     owner.stop()
   }
@@ -184,17 +187,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
-test('a stopped page takes no decision and no Done', async ({ page }) => {
+test('a stopped page takes no decision, no Reopen and no Done', async ({ page }) => {
   const owner = agent()
   try {
     await page.goto(owner.start('Stopped', FILING))
-    await expect(box(page, `Fork: ${F2}`)).toBeVisible()
+    await decideOn(page, 'No', F2).click()
+    await expect(page.getByRole('status').filter({ hasText: 'Decided' })).toBeVisible()
     expect(owner.aplat(['close', 'filing']).code).toBe(0)
     await expect(page.getByRole('alert').filter({ hasText: 'aplat stopped or restarted' })).toBeVisible({
       timeout: 15_000,
     })
-    await expect(decideOn(page, 'No', F2)).toBeDisabled()
+    await expect(decideOn(page, 'Yes', F2)).toBeDisabled()
+    await expect(page.getByRole('button', { name: `Reopen “${F2}”` })).toBeDisabled()
     await expect(done(page)).toBeDisabled()
+    await expect(done(page)).toHaveAttribute('title', 'This page can no longer change the subject')
   } finally {
     owner.stop()
   }

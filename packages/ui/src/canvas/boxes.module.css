@@ -257,8 +257,12 @@
 .selected .reopen {
   opacity: 1;
 }
-.reopen:hover {
+.reopen:hover:not(:disabled) {
   border-color: var(--accent);
+}
+.reopen:disabled {
+  cursor: default;
+  color: var(--muted);
 }
 
 /* Handles anchor the wires; nothing is connected by hand yet. */

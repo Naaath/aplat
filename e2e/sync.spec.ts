@@ -37,6 +37,10 @@ test('the owner restarts: the page stops, says how to get back, lists the move i
     await expect(stopped(page)).toBeVisible({ timeout: 15_000 })
     await expect(stopped(page)).toContainText('Run aplat open filing again and open the new URL it prints.')
     await expect(stopped(page)).toContainText('Not saved:Move “API filing”')
+    // The notice sits above the canvas, never over a box.
+    const notice = await stopped(page).boundingBox()
+    const canvas = await page.getByRole('main', { name: 'Canvas' }).boundingBox()
+    expect(canvas?.y).toBeGreaterThanOrEqual((notice?.y ?? Infinity) + (notice?.height ?? 0))
     // The page no longer moves a box, and asks before it is left with a gesture unsaved.
     const still = await placed(page, 'o1')
     await drag(page, 'Outcome: API filing', 80, 80)
@@ -58,7 +62,30 @@ test('a token the owner no longer knows stops the page on a reload', async ({ pa
     await page.evaluate(() => sessionStorage.setItem('aplat.token', 'a-token-from-an-older-owner'))
     await page.reload()
     await expect(stopped(page)).toBeVisible()
+    await expect(stopped(page)).toContainText(
+      'Run aplat open with the name of this subject again and open the new URL it prints.',
+    )
     await expect(stopped(page)).toContainText('Everything you did on this page was saved.')
+  } finally {
+    owner.stop()
+  }
+})
+
+test('a gesture the owner never answers is sent again, then the page stops and lists it unsaved', async ({ page }) => {
+  const owner = agent()
+  try {
+    await page.goto(owner.start('Hung', FILING))
+    await expect(box(page, 'Outcome: API filing')).toBeVisible()
+    const keys: string[] = []
+    await page.route('**/ops', (route) => {
+      keys.push(String(route.request().postDataJSON().key))
+    })
+    await page.clock.install()
+    await page.getByRole('button', { name: `Decide “No” on “${F1}”` }).click()
+    await page.clock.runFor(90_000)
+    await expect(stopped(page)).toContainText(`Not saved:Decide “No” on “${F1}”`)
+    expect(keys.length).toBeGreaterThan(1)
+    expect(new Set(keys).size).toBe(1)
   } finally {
     owner.stop()
   }
