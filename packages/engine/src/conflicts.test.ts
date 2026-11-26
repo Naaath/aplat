@@ -169,6 +169,28 @@ describe('footprints', () => {
     )
   })
 
+  test('a request is judged on the subject its own earlier operations and the entries of its own actor left', () => {
+    const s = session([
+      create('o3', outcome('Out 3')),
+      create('o9', outcome('Out 9')),
+      create('o10', outcome('Out 10')),
+      create('f5', fork('Under?', 'o9', null)),
+      create('f1', fork('Top?', null, 'o3')),
+    ])
+    s.send('user', [{ type: 'connect', fork: id('f5'), branch: 1, to: id('o10') }], 1)
+    s.send('agent:a', [{ type: 'set', path: path('o10.text'), value: 'Out 10 reworded' }], 2)
+    expect(
+      s.send(
+        'user',
+        [
+          { type: 'connect', fork: id('f1'), branch: 0, to: id('f5') },
+          { type: 'decide', fork: id('f1'), branch: 0 },
+        ],
+        1,
+      ),
+    ).toEqual<unknown>(conflict('o10', 3, 'agent:a'))
+  })
+
   test('reopen: a danger an agent attached to the decided context since', () => {
     const s = session(FILING)
     s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }], 1)
