@@ -63,3 +63,28 @@ export function live(subject: Subject): Set<Id> {
     .forEach(([id]) => visit(id))
   return found
 }
+
+/** What is no longer live: every fork and outcome off the live paths, and every note and danger attached to one. */
+export function rejected(subject: Subject): Set<Id> {
+  const found = live(subject)
+  const off = itemsOf(subject)
+    .filter(([id, item]) => (item.kind === 'fork' || item.kind === 'outcome') && !found.has(id))
+    .map(([id]) => id)
+  return new Set([...off, ...attached(subject, new Set(off))])
+}
+
+/** The one outcome still live once every other is rejected; `null` while several are, or none. */
+export function onlyOutcome(subject: Subject): Id | null {
+  const outcomes = [...live(subject)].filter((id) => subject.items[id]?.kind === 'outcome')
+  return outcomes.length === 1 ? (outcomes[0] ?? null) : null
+}
+
+/** The live forks the user decides: how many are still open, how many are decided. */
+export function progress(subject: Subject): { open: number; decided: number } {
+  const forks = [...live(subject)].flatMap((id) => {
+    const item = subject.items[id]
+    return item?.kind === 'fork' && item.decidedBy === 'user' ? [item] : []
+  })
+  const open = forks.filter((fork) => fork.chosen === null).length
+  return { open, decided: forks.length - open }
+}

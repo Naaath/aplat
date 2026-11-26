@@ -13,23 +13,24 @@ const closes = (entry: Entry) => entry.ops.length === 1 && entry.ops[0]?.type ==
 const POSITION = /\.(at|size)$/
 
 /**
- * The items an agent created or changed since the user's last `done`, which the page marks as new. Before the
- * first `done` the whole subject is new, so nothing is. A position carries no meaning, so a move alone marks
- * nothing; an item deleted since is still listed.
+ * What is new: the items an agent created or changed since the user's last `done` and that still stand, which the
+ * page marks. Before the first `done` the whole subject is new, so nothing is. A position carries no meaning, so a
+ * move alone marks nothing. Docs/format.md, "Rounds and the report".
  */
 export function newSinceDone(log: readonly Entry[]): Set<Id> {
   const last = log.findLastIndex(closes)
   if (last < 0) return new Set()
-  const changed = log
-    .slice(last + 1)
-    .filter((entry) => entry.actor !== 'user')
-    .flatMap((entry) => entry.patch.map(({ path }) => path))
-    .filter((path) => !POSITION.test(path))
-    .flatMap((path) => {
+  const marked = new Set<Id>()
+  for (const entry of log.slice(last + 1)) {
+    for (const { path, to } of entry.patch) {
       const target = targetOf(path)
-      return target && isId(target) ? [target] : []
-    })
-  return new Set(changed)
+      if (!target || !isId(target)) continue
+      // A deleted item has nothing left to mark, whoever deleted it.
+      if (path === `${target}.$item` && to === null) marked.delete(target)
+      else if (entry.actor !== 'user' && !POSITION.test(path)) marked.add(target)
+    }
+  }
+  return marked
 }
 
 /** What the user did in the round that ends at the `done` entry `round`: docs/format.md, "Rounds and the report". */

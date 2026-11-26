@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { live } from './graph.ts'
-import { create, FILING, fork, id, outcome, session } from './testing.ts'
+import { live, onlyOutcome, progress, rejected } from './graph.ts'
+import { create, FILING, fork, id, note, outcome, session } from './testing.ts'
 
 test('every fork and outcome under an open fork is live; notes and dangers are not counted', () => {
   expect<string[]>([...live(session(FILING).subject)].toSorted()).toEqual(['f1', 'f2', 'o3', 'o4', 'o5'])
@@ -30,4 +30,38 @@ test('both branches of a world fork stay live', () => {
     create('w1', fork('Will the funder open its API?', 'o1', 'o2', { decidedBy: 'world' })),
   ])
   expect<string[]>([...live(s.subject)].toSorted()).toEqual(['o1', 'o2', 'w1'])
+})
+
+test('a note or a danger falls with the box it is attached to', () => {
+  const s = session(FILING, [create('n2', note('o4', 'Two funders publish an API'))])
+  expect(rejected(s.subject).size).toBe(0)
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 1 }])
+  expect<string[]>([...rejected(s.subject)].toSorted()).toEqual(['f2', 'n2', 'o4', 'o5'])
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])
+  expect<string[]>([...rejected(s.subject)].toSorted()).toEqual(['o3'])
+})
+
+test('the only outcome left is named once every other one is rejected', () => {
+  const s = session(FILING)
+  expect(onlyOutcome(s.subject)).toBeNull()
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])
+  expect(onlyOutcome(s.subject)).toBeNull()
+  s.send('user', [{ type: 'decide', fork: id('f2'), branch: 1 }])
+  expect<string | null>(onlyOutcome(s.subject)).toBe('o5')
+})
+
+test('progress counts the live forks the user decides, open and decided, never a world fork nor a rejected one', () => {
+  const s = session([
+    create('o1', outcome('The API opens')),
+    create('o2', outcome('It stays closed')),
+    create('w1', fork('Will the funder open its API?', 'o1', 'o2', { decidedBy: 'world' })),
+    create('o3', outcome('Manual filing')),
+    create('f2', fork('Do we build the connector?', 'w1', 'o3')),
+    create('f1', fork('Does the filing leave without a manual step?', 'f2', 'o3')),
+  ])
+  expect(progress(s.subject)).toEqual({ open: 2, decided: 0 })
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])
+  expect(progress(s.subject)).toEqual({ open: 1, decided: 1 })
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 1 }])
+  expect(progress(s.subject)).toEqual({ open: 0, decided: 1 })
 })
