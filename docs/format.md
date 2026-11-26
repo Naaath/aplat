@@ -17,6 +17,7 @@ A subject's files are working state. What a subject decided is kept by exporting
   subject.json   the snapshot: the subject after entry `version`
   lock           held with flock(2) by the owning process for its whole life
   server.json    the running server: { pid, port, pageToken, agentToken }
+  open.html      the file `aplat open` hands the browser, which leads to the page's URL; gone with server.json
   requests.jsonl one line per request the owner handled, answered or refused; written, never read
   crash-<time>.txt  the stack of an unexpected error, which the CLI's `internal` answer names
 ```
@@ -185,7 +186,7 @@ Each actor has an undo stack of entries and a redo stack of undo entries, derive
 
 ## Commit protocol
 
-The CLI implements this section, "The log" and "Idempotency" in `packages/cli/src/store.ts`. Its tests kill the real command between the steps, one crash per broken variant of `formal/CommitProtocol.tla` that a crash shows (`crash.test.ts`), and drive the owner against a model of these promises (`owner.test.ts`), where `key-ignores-actor` and `write-after-failed-cut` are replayed as requests.
+The CLI implements this section, "The log" and "Idempotency" in `packages/cli/src/store.ts`. Its tests kill the real command between the steps, one crash per broken variant of `formal/CommitProtocol.tla` that a crash shows (`crash.test.ts`), and drive the owner against a model of these promises (`owner.test.ts`), where `key-ignores-actor` and `write-after-failed-cut` are replayed as requests; `server.test.ts` replays `close-in-flight` over HTTP.
 
 The owner (the server, or `aplat apply` when no server runs) handles one request at a time:
 
@@ -199,7 +200,7 @@ The owner (the server, or `aplat apply` when no server runs) handles one request
 
 On start the owner:
 
-1. Opens `lock` and takes `flock(LOCK_EX | LOCK_NB)` on it. The kernel holds this lock for the life of the process and releases it however the process ends, in any PID namespace; there is nothing to clean up. If the lock is held, an owner already runs: the CLI talks to it through `<slug>/server.json`; when there is no server (another `aplat apply` holds it for one call), the CLI retries for two seconds (`APLAT_LOCK_WAIT_MS` changes the wait), then answers `locked`.
+1. Opens `lock` and takes `flock(LOCK_EX | LOCK_NB)` on it. The kernel holds this lock for the life of the process and releases it however the process ends, in any PID namespace; there is nothing to clean up. If the lock is held, an owner already runs: the CLI talks to it through `<slug>/server.json` once a probe, `GET /subject` with the agent token, answers `{ version, subject }` within a second. While no server answers so (another `aplat apply` holds the lock for one call, a server starts or stops, or `<slug>/server.json` is stale and its port refuses, hangs or answers something else), the CLI retries for two seconds (`APLAT_LOCK_WAIT_MS` changes the wait), then answers `locked`. It sends nothing else to a port that failed the probe, and an answer of a probed server that no route gives is `internal`. An owner that takes the lock removes the `<slug>/server.json` and `<slug>/open.html` a dead server left.
 2. Cuts `<slug>/log.jsonl` after its last newline: a partial last line is a write that crashed before step 5 finished, so it was never answered.
 3. Reads `<slug>/subject.json`. If it is missing or not valid JSON, it is rebuilt from the log. If it is valid but its `version` is past the log's last entry, or replaying the log up to its `version` gives something else, it was edited outside aplat: the owner refuses to start with `edited` and prints the paths that differ.
 4. Replays the entries after the snapshot's `version`.
@@ -210,7 +211,7 @@ The owner appends one line per request it handles, answered or refused, to `<slu
 
 ## The server
 
-`aplat open <slug>` starts the owner on `127.0.0.1`, on a free port, writes `<slug>/server.json` with two random tokens, and prints the page's URL with the page token in its fragment: `http://127.0.0.1:<port>/#token=<pageToken>`. When it starts the owner, it also opens that URL in the browser where there is one (`xdg-open` on Linux with a display, `open` on macOS), unless `APLAT_NO_BROWSER` is set. Running it again while the owner runs prints the same URL.
+`aplat open <slug>` starts the owner on `127.0.0.1`, on a free port, writes `<slug>/server.json` with two random tokens, and prints the page's URL with the page token in its fragment: `http://127.0.0.1:<port>/#token=<pageToken>`. When it starts the owner, it also opens the page in the browser where there is one (`xdg-open` on Linux with a display, `open` on macOS), unless `APLAT_NO_BROWSER` is set. Any local user can read a process's arguments, so the opener never gets the URL: it gets `<slug>/open.html`, mode 0600, which leads the browser to the URL, and goes with `<slug>/server.json`. Running it again while the owner runs prints the same URL. It runs the owner as `aplat serve <slug>` in the background; that command is internal to `aplat open`, so it is in neither the usage nor the CLI table.
 
 `packages/cli/src/server.ts` implements this section; `server.test.ts` checks each rule over HTTP, and `session.test.ts` plays a whole round through the CLI and a page.
 
@@ -220,15 +221,16 @@ What the tokens protect: they keep the agent's tools from acting as the user by 
 - `GET /` and the page's assets are served to anyone who passes the `Host` check: they hold no subject data. Every other route requires one of the two tokens.
 - `Host` must be `127.0.0.1:<port>` or `localhost:<port>`; a present `Origin` must be `http://` followed by that same `Host`.
 - Request bodies are `application/json`, at most 1 MB. Routes held open (`/events`, `/done`) disable the server's idle timeout.
-- Every answer that is not a success is `{ error, detail, hint }`, as the CLI prints it: 401 `forbidden` without a valid token, 403 `forbidden` when `Host` or `Origin` fails, 400 `invalid` for a malformed request, 409 for any other refusal of `POST /ops`, and 503 `no-owner` from a held route when the owner closes.
+- Once `POST /close` runs, every request is refused with `no-owner` and writes nothing, a `POST /ops` whose body was still arriving included.
+- Every answer that is not a success is `{ error, detail, hint }`, as the CLI prints it [guard: scripts/guards/errors.ts]: 401 `forbidden` without a valid token, 403 `forbidden` when `Host` or `Origin` fails, 404 `usage` for no such route, 400 `invalid` for a malformed request, 413 `invalid` (`reason: too-large`) for a body over 1 MB, 409 for any other refusal of `POST /ops`, 503 `no-owner` once the owner closes, and 500 `internal` when the server fails.
 
-| Route                   | Answer                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------- |
-| `GET /subject`          | `{ version, subject }`                                                          |
-| `POST /ops`             | the entry as `aplat apply` prints it, `warnings` included, or the refusal       |
-| `GET /events?after=<v>` | server-sent events, one per entry with a greater `v`                            |
-| `GET /done?after=<v>`   | held open until a `done` entry with a greater `v` exists, then `{ done: <v> }`  |
-| `POST /close`           | the owner flushes, writes the snapshot, removes `<slug>/server.json`, and exits |
+| Route                   | Answer                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET /subject`          | `{ version, subject }`                                                                                 |
+| `POST /ops`             | the entry as `aplat apply` prints it, `warnings` included, or the refusal                              |
+| `GET /events?after=<v>` | server-sent events, one per entry with a greater `v`                                                   |
+| `GET /done?after=<v>`   | held open until a `done` entry with a greater `v` exists, then `{ done: <v> }`                         |
+| `POST /close`           | the owner flushes, writes the snapshot, removes `<slug>/server.json` and `<slug>/open.html`, and exits |
 
 ## The CLI
 

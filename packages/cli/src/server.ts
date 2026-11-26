@@ -3,8 +3,9 @@
 import type { Actor, Json } from '@aplat/engine'
 import { rmSync } from 'node:fs'
 import { join, normalize } from 'node:path'
-import { malformed, type Refused } from './errors.ts'
-import { issuesOf, RequestBody, SESSION, type Stored } from './schema.ts'
+import { isRecord } from './canonical.ts'
+import { malformed, STATUSES, type Refused } from './errors.ts'
+import { SESSION, type Stored } from './schema.ts'
 import { answered, closesRound, files, type Owner } from './store.ts'
 
 type Tokens = { page: string; agent: string }
@@ -20,13 +21,36 @@ type Options = {
   closed: () => void
   /** Runs when a route throws, and names the file that keeps the stack. */
   crashed: (error: unknown) => string
+  /** Seconds a connection may stay idle, Bun's default if left out; the routes held open never time out. */
+  idleTimeout?: number
+}
+
+/** The largest request body the server reads ("The server"). */
+const LIMIT = 1 << 20
+
+/** The body as text, or `null` once it passes `LIMIT`: reading stops there, so a huge body costs nothing. */
+async function bounded(request: Request): Promise<string | null> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of request.body ?? []) {
+    size += chunk.length
+    if (size > LIMIT) return null
+    chunks.push(chunk)
+  }
+  return Buffer.concat(chunks).toString('utf8')
 }
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
+
+/** The status of a refusal of `POST /ops`. */
+function statusOf({ error, detail }: Refused): number {
+  if (error === 'no-owner') return STATUSES.stopped.status
+  return isRecord(detail) && detail.reason === 'malformed' ? STATUSES.malformed.status : STATUSES.refused.status
+}
 const after = (url: URL) => Number(url.searchParams.get('after') ?? 0) || 0
 const ignore = () => {}
 
-export function serve({ dir, slug, owner, tokens, page, closed, crashed }: Options) {
+export function serve({ dir, slug, owner, tokens, page, closed, crashed, idleTimeout }: Options) {
   const listeners = new Set<(entry: Stored) => void>()
   // What ends a held route when the owner closes: a stream, or a `/done` still waiting.
   const enders = new Set<() => void>()
@@ -41,10 +65,13 @@ export function serve({ dir, slug, owner, tokens, page, closed, crashed }: Optio
   const foreign = (request: Request): Response | null => {
     const host = request.headers.get('host')
     const origin = request.headers.get('origin')
-    const ours = host === `127.0.0.1:${server.port}` || host === `localhost:${server.port}`
+    const ours = host === `127.0.0.1:${port}` || host === `localhost:${port}`
     if (ours && (origin === null || origin === `http://${host}`)) return null
     const reason = ours ? 'origin' : 'host'
-    return json({ error: 'forbidden', detail: { reason }, hint: `Open the page at the URL aplat open printed.` }, 403)
+    return json(
+      { error: 'forbidden', detail: { reason }, hint: `Open the page at the URL aplat open printed.` },
+      STATUSES.foreign.status,
+    )
   }
 
   const actorOf = (request: Request): Actor | null => {
@@ -65,29 +92,30 @@ export function serve({ dir, slug, owner, tokens, page, closed, crashed }: Optio
       if (!actor) {
         const hint =
           'Send Authorization: Bearer <token>: the page token from the URL, or the agent token of server.json.'
-        return json({ error: 'forbidden', detail: { reason: 'token' }, hint }, 401)
+        return json({ error: 'forbidden', detail: { reason: 'token' }, hint }, STATUSES.token.status)
       }
-      if (closing) return json(noOwner, 503)
+      if (closing) return json(noOwner, STATUSES.stopped.status)
       return route(request, actor, new URL(request.url))
     }
 
   const ops: Route = async (request, actor) => {
     const version = owner.subject.version
     const bad = (problem: string) =>
-      json(malformed({ reason: 'malformed', issues: [{ at: '', problem }] }, slug, version), 400)
+      json(malformed({ reason: 'malformed', issues: [{ at: '', problem }] }, slug, version), STATUSES.malformed.status)
     if (!request.headers.get('content-type')?.startsWith('application/json')) return bad('send application/json')
+    const text = await bounded(request)
+    if (text === null)
+      return json(malformed({ reason: 'too-large', limit: LIMIT }, slug, version), STATUSES['too-large'].status)
+    // The owner may have closed while the body arrived: past that point it never writes.
+    if (closing) return json(noOwner, STATUSES.stopped.status)
     let body: unknown
     try {
-      body = await request.json()
+      body = JSON.parse(text)
     } catch {
       return bad('the body is not JSON')
     }
-    const parsed = RequestBody.safeParse(body)
-    if (!parsed.success) {
-      return json(malformed({ reason: 'malformed', issues: issuesOf(parsed.error) }, slug, version), 400)
-    }
-    const answer = owner.handle(actor, parsed.data)
-    if (!answer.ok) return json(answer.refused, 409)
+    const answer = owner.handle(actor, body)
+    if (!answer.ok) return json(answer.refused, statusOf(answer.refused))
     if (!answer.replayed) {
       for (const listener of listeners) listener(answer.entry)
       owner.save()
@@ -132,7 +160,7 @@ export function serve({ dir, slug, owner, tokens, page, closed, crashed }: Optio
       }
       const end = () => {
         stop()
-        resolve(json(noOwner, 503))
+        resolve(json(noOwner, STATUSES.stopped.status))
       }
       listeners.add(listener)
       enders.add(end)
@@ -144,6 +172,7 @@ export function serve({ dir, slug, owner, tokens, page, closed, crashed }: Optio
     closing = true
     owner.close()
     rmSync(files(dir).server, { force: true })
+    rmSync(files(dir).opener, { force: true })
     for (const end of enders) end()
     void server.stop().then(closed)
     return json({ closed: true })
@@ -156,13 +185,13 @@ export function serve({ dir, slug, owner, tokens, page, closed, crashed }: Optio
     const file = Bun.file(normalize(join(page, pathname === '/' ? 'index.html' : pathname)))
     if (request.method === 'GET' && file.name?.startsWith(page) && (await file.exists())) return new Response(file)
     const hint = pathname === '/' ? 'The page is not built: run mise run build.' : 'No such route.'
-    return json({ error: 'usage', detail: { path: pathname }, hint }, 404)
+    return json({ error: 'usage', detail: { path: pathname }, hint }, STATUSES.missing.status)
   }
 
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
-    maxRequestBodySize: 1 << 20,
+    idleTimeout,
     routes: {
       '/subject': { GET: guarded(() => json({ version: owner.subject.version, subject: owner.subject })) },
       '/ops': { POST: guarded(ops) },
@@ -174,8 +203,13 @@ export function serve({ dir, slug, owner, tokens, page, closed, crashed }: Optio
     error(error) {
       const file = crashed(error)
       const detail: Json = { message: error.message, file }
-      return json({ error: 'internal', detail, hint: `aplat failed unexpectedly; the stack is in ${file}.` }, 500)
+      return json(
+        { error: 'internal', detail, hint: `aplat failed unexpectedly; the stack is in ${file}.` },
+        STATUSES.crashed.status,
+      )
     },
   })
+  // Read once: once stopped, the server reports another port, and a request behind `/close` must still get 503.
+  const port = server.port
   return server
 }

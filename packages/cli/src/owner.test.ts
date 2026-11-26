@@ -268,3 +268,11 @@ test('when cutting a failed append back fails too, the owner writes nothing more
   expect(load(dir)).toMatchObject({ ok: true })
   next.close()
 })
+
+test('once closed, the owner refuses every request with no-owner and writes nothing', () => {
+  const dir = subject()
+  const owner = start(dir)
+  owner.close()
+  expect(owner.handle('agent:a', titled('k', 0, 'Filing'))).toMatchObject({ ok: false, refused: { error: 'no-owner' } })
+  expect(lines(dir)).toEqual([])
+})

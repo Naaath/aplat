@@ -28,3 +28,7 @@
 | `aplat open <slug>`               | a URL     | 0, 2, 3         |
 | `aplat wait <slug>`               | a done    | 0, 2, 3, 4, 124 |
 | `aplat close <slug>`              | closed    | 0, 2, 3, 4      |
+
+## The server
+
+- Every answer that is not a success is `{ error, detail, hint }`: 401 `forbidden`, 403 `forbidden`, 404 `usage`, 400 `invalid`, 409 for any other refusal, 503 `no-owner` and 500 `internal`.

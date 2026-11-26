@@ -3,7 +3,7 @@
 import { report, type Actor, type Json } from '@aplat/engine'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
@@ -14,7 +14,7 @@ import { ERRORS, isErrorCode, malformed, type Refused } from './errors.ts'
 import { tryLock, unlock } from './flock.ts'
 import { SLUG, subjectsRoot } from './location.ts'
 import { markdown } from './markdown.ts'
-import { deepIssue, Ops, SESSION, tooDeep } from './schema.ts'
+import { deepIssue, Ops, SESSION, Stored, tooDeep } from './schema.ts'
 import { serve } from './server.ts'
 import {
   answered,
@@ -82,6 +82,9 @@ const [command = '', slug = '', file] = positionals
 // The longest `aplat` waits for another command's lock ("On start", step 1).
 const LOCK_WAIT = Number(process.env.APLAT_LOCK_WAIT_MS ?? 2000)
 
+// The longest a probe of server.json's port may take: a port that hangs is not an owner.
+const PROBE_WAIT = 1000
+
 function integer(name: 'base' | 'round' | 'after'): number {
   const raw = values[name]
   if (raw === undefined || !/^\d+$/.test(raw)) return usage(`--${name} <v> is required: a version, 0 or more`)
@@ -141,41 +144,24 @@ async function patiently<T>(attempt: () => T | undefined, deadline = Date.now() 
   return patiently(attempt, deadline)
 }
 
-/**
- * Who owns the subject: nobody (`null`), or the server of `server.json`. A lock held without a server is one
- * `aplat apply` at work, or a server starting: wait for it, then answer `locked`.
- */
-async function findServer(dir: string): Promise<Running | null> {
-  return patiently(() => {
-    const lock = tryLock(files(dir).lock)
-    if (lock === null) return serverFile(dir) ?? undefined
-    unlock(lock)
-    return null
-  })
-}
+// What each route answers when it succeeds ("The server"). Anything else is not this subject's owner.
+const Probed = z.strictObject({
+  version: z.number().int().nonnegative(),
+  subject: z.looseObject({ version: z.number() }),
+})
+const Entry = Stored.extend({ replayed: z.literal(true).optional(), warnings: z.array(z.json()) })
+const Done = z.strictObject({ done: z.number().int().positive() })
+const Closed = z.strictObject({ closed: z.literal(true) })
 
-/** Becomes the owner for one call when nobody owns the subject, else sends the request to its server. */
-async function owned(dir: string, local: (owner: Owner) => unknown, remote: (server: Running) => Promise<unknown>) {
-  return patiently(() => {
-    const started = Owner.start(dir, slug)
-    if (started.ok) {
-      try {
-        return local(started.owner)
-      } finally {
-        started.owner.close()
-      }
-    }
-    if (started.refused.error !== 'locked') return refuse(started.refused)
-    const server = serverFile(dir)
-    return server ? remote(server) : undefined
-  })
-}
+/** An answer as it came back, `null` when the connection failed, `timeout` when `signal` ran out. */
+type Sent = { status: number; json: unknown; text: string } | null | 'timeout'
 
-/** A request to the server as the agent; an answer that is not an entry is printed as the refusal it is. */
-async function call(server: Running, path: string, { body, signal }: { body?: unknown; signal?: AbortSignal } = {}) {
-  let response: Response
+/** A request to the server as the agent, its token in the header. */
+async function send(server: Running, path: string, { body, signal }: { body?: unknown; signal?: AbortSignal } = {}) {
+  let status: number
+  let text: string
   try {
-    response = await fetch(`http://127.0.0.1:${server.port}${path}`, {
+    const response = await fetch(`http://127.0.0.1:${server.port}${path}`, {
       method: body === undefined && path !== '/close' ? 'GET' : 'POST',
       headers: {
         authorization: `Bearer ${server.agentToken}`,
@@ -185,15 +171,71 @@ async function call(server: Running, path: string, { body, signal }: { body?: un
       body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     })
+    status = response.status
+    text = await response.text()
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'TimeoutError') {
-      return refuse({ error: 'timeout', detail: { slug }, hint: 'No Done came in time: wait again, or longer.' })
-    }
-    return noOwner(`The owner of ${slug} does not answer`)
+    return error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : null
   }
-  const answer: unknown = await response.json().catch(() => null)
-  if (response.ok) return answer
-  return refuse(refusalIn(answer) ?? noOwner(`The owner of ${slug} answered ${response.status}`))
+  let json: unknown
+  try {
+    json = JSON.parse(text)
+  } catch {
+    json = undefined
+  }
+  const sent: Sent = { status, json, text }
+  return sent
+}
+
+/**
+ * Who owns the subject now: nobody (`null`), the server of `server.json` once a probe with its token answers as an
+ * owner does, or `undefined` while neither holds: a short command holds the lock, a server starts or stops, or
+ * `server.json` is stale and its port refuses, hangs or belongs to another program.
+ */
+async function serverNow(dir: string): Promise<Running | null | undefined> {
+  const lock = tryLock(files(dir).lock)
+  if (lock !== null) {
+    unlock(lock)
+    return null
+  }
+  const server = serverFile(dir)
+  if (!server) return undefined
+  const probe = await send(server, '/subject', { signal: AbortSignal.timeout(PROBE_WAIT) })
+  return typeof probe === 'object' && probe?.status === 200 && Probed.safeParse(probe.json).success ? server : undefined
+}
+
+/**
+ * What a probed server answered, as the command prints it: the answer of the route's `shape`, or the refusal it
+ * sent. `undefined` asks for another attempt: the connection broke, or the owner is closing (503), so the next
+ * owner takes the request. A held route (`/done`) ends with `no-owner` instead. Anything else from a server that
+ * passed the probe is a bug, answered `internal`.
+ */
+function answerOf(sent: Sent, shape: z.ZodType, held = false): unknown {
+  if (sent === 'timeout') {
+    return refuse({ error: 'timeout', detail: { slug }, hint: 'No Done came in time: wait again, or longer.' })
+  }
+  if (sent === null) return held ? noOwner(`The owner of ${slug} stopped`) : undefined
+  if (sent.status < 300 && shape.safeParse(sent.json).success) return sent.json
+  const refused = sent.status >= 400 ? refusalIn(sent.json) : null
+  if (refused?.error === 'no-owner' && !held) return undefined
+  if (refused) return refuse(refused)
+  throw new Error(`the owner of ${slug} answered ${sent.status}: ${sent.text.slice(0, 200)}`)
+}
+
+/** Becomes the owner for one call when nobody owns the subject, else sends the request to its server. */
+async function owned(dir: string, local: (owner: Owner) => unknown, remote: (server: Running) => Promise<unknown>) {
+  return patiently(async () => {
+    const started = Owner.start(dir, slug)
+    if (started.ok) {
+      try {
+        return local(started.owner)
+      } finally {
+        started.owner.close()
+      }
+    }
+    if (started.refused.error !== 'locked') return refuse(started.refused)
+    const server = await serverNow(dir)
+    return server ? remote(server) : undefined
+  })
 }
 
 const Refusal = z.object({ error: z.string(), detail: z.json().default(null), hint: z.string().default('') })
@@ -244,7 +286,7 @@ function apply(): Promise<unknown> {
       const answer = owner.handle(actor, request)
       return answer.ok ? answered(answer) : refuse(answer.refused)
     },
-    (server) => call(server, '/ops', { body: request }),
+    async (server) => answerOf(await send(server, '/ops', { body: request }), Entry),
   )
 }
 
@@ -277,13 +319,19 @@ function create(): Promise<unknown> {
 // The page aplat serves: the UI package's build.
 const PAGE = join(dirname(Bun.resolveSync('@aplat/ui/package.json', import.meta.dir)), 'dist')
 
-/** Opens the page in the browser, where there is one to open. `APLAT_NO_BROWSER=1` keeps it closed. */
-function browse(url: string): void {
+/**
+ * Opens the page in the browser, where there is one to open. `APLAT_NO_BROWSER=1` keeps it closed. Any local user
+ * can read a process's arguments, so the opener gets a file that only this user reads and that leads to the URL:
+ * the token stays out of every process list. The file goes with `server.json` when the owner stops.
+ */
+function browse(dir: string, url: string): void {
   if (process.env.APLAT_NO_BROWSER) return
   const graphical = process.env.DISPLAY || process.env.WAYLAND_DISPLAY
   const opener = process.platform === 'darwin' ? 'open' : process.platform === 'linux' && graphical ? 'xdg-open' : null
   if (!opener) return
-  const child = spawn(opener, [url], { detached: true, stdio: 'ignore' })
+  const page = `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0; url=${url}"><title>aplat</title>\n`
+  writeFileSync(files(dir).opener, page, { mode: PRIVATE })
+  const child = spawn(opener, [files(dir).opener], { detached: true, stdio: 'ignore' })
   child.on('error', () => {})
   child.unref()
 }
@@ -313,12 +361,13 @@ const Opened = z.strictObject({ url: z.string(), port: z.number() })
 async function open(): Promise<unknown> {
   const dir = existing()
   return patiently(async () => {
-    const server = await findServer(dir)
+    const server = await serverNow(dir)
     if (server) return { url: urlOf(server), port: server.port }
+    if (server === undefined) return undefined
     const started = await startServer()
     const opened = Opened.safeParse(started)
     if (opened.success) {
-      browse(opened.data.url)
+      browse(dir, opened.data.url)
       return opened.data
     }
     const refused = refusalIn(started)
@@ -328,7 +377,7 @@ async function open(): Promise<unknown> {
   })
 }
 
-/** The owner in the background: `aplat open` runs it and reads its first line. */
+/** The owner in the background, as `aplat serve`: `aplat open` runs it and reads its first line. Internal. */
 function background(): unknown {
   const dir = existing()
   const started = Owner.start(dir, slug)
@@ -344,9 +393,8 @@ function background(): unknown {
     crashed: (error) => crashFile(error),
   })
   const port = Number(listening.port)
-  rmSync(files(dir).server, { force: true })
   const running: Running = { pid: process.pid, port, pageToken: tokens.page, agentToken: tokens.agent }
-  writeFileSync(files(dir).server, JSON.stringify(running), { mode: 0o600 })
+  writeFileSync(files(dir).server, JSON.stringify(running), { mode: PRIVATE })
   return { url: urlOf(running), port }
 }
 
@@ -357,15 +405,21 @@ async function wait(): Promise<unknown> {
   if (seconds !== undefined && !(seconds > 0)) return usage('--timeout <s> is a number of seconds, more than 0')
   const done = loaded(dir).log.find((entry) => entry.v > cursor && closesRound(entry))
   if (done) return { done: done.v }
-  const server = await findServer(dir)
-  if (!server) return noOwner(`No owner runs ${slug}, so nobody can click Done`)
-  return call(server, `/done?after=${cursor}`, { signal: seconds ? AbortSignal.timeout(seconds * 1000) : undefined })
+  const signal = seconds ? AbortSignal.timeout(seconds * 1000) : undefined
+  return patiently(async () => {
+    const server = await serverNow(dir)
+    if (server === null) return noOwner(`No owner runs ${slug}, so nobody can click Done`)
+    return server && answerOf(await send(server, `/done?after=${cursor}`, { signal }), Done, true)
+  })
 }
 
 async function close(): Promise<unknown> {
-  const server = await findServer(existing())
-  if (!server) return noOwner(`No owner runs ${slug}`)
-  return call(server, '/close')
+  const dir = existing()
+  return patiently(async () => {
+    const server = await serverNow(dir)
+    if (server === null) return noOwner(`No owner runs ${slug}`)
+    return server && answerOf(await send(server, '/close'), Closed)
+  })
 }
 
 function run(): unknown {

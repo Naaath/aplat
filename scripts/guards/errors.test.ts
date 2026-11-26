@@ -10,7 +10,7 @@ const found = (prefix: RegExp) =>
     .map(({ line, message }) => `${line ?? ''} ${message}`)
 
 test('flags every row of the error table that differs from the CLI, with its fix', () => {
-  expect(found(/^(?!aplat )/)).toEqual([
+  expect(found(/^(?!aplat |the statuses)/)).toEqual([
     '9 conflict exits 3 in docs/format.md, 2 in the CLI',
     '16 stale is in docs/format.md, not in the CLI',
     ' edited is in the CLI, not in docs/format.md',
@@ -36,6 +36,12 @@ test('flags every command whose Exit column differs from the exits of its ANSWER
   expect(apply?.fix).toBe('write 0, 2, 3 in its Exit column, or change its ANSWERS in packages/cli/src/errors.ts')
 })
 
-test('accepts tables equal to the CLI, planned codes and commands aside', () => {
+test('accepts tables and statuses equal to the CLI, planned codes aside', () => {
   expect(check(fixture('good'))).toEqual([])
+})
+
+test('flags the statuses of "The server" when they differ from STATUSES, with its fix', () => {
+  expect(found(/^the statuses/)).toEqual([
+    '34 the statuses of "The server" are 400 invalid, 401 forbidden, 403 forbidden, 404 usage, 409 *, 500 internal, 503 no-owner; STATUSES gives 400 invalid, 401 forbidden, 403 forbidden, 404 usage, 409 *, 413 invalid, 500 internal, 503 no-owner',
+  ])
 })

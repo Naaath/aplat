@@ -18,7 +18,7 @@ const as = (token: string, session?: string) => ({
   'content-type': 'application/json',
   ...(session ? { 'x-aplat-session': session } : {}),
 })
-function started() {
+function started({ idleTimeout }: { idleTimeout?: number } = {}) {
   const dir = join(temporary(), 's')
   mkdirSync(dir)
   writeFileSync(files(dir).log, '')
@@ -36,6 +36,7 @@ function started() {
     page,
     closed: () => (closed += 1),
     crashed: () => join(dir, 'crash.txt'),
+    idleTimeout,
   })
   stops.push(() => {
     void server.stop(true)
@@ -217,4 +218,109 @@ test('close writes the snapshot, removes server.json and frees the lock', async 
   const next = Owner.start(s.dir, 's')
   expect(next.ok).toBe(true)
   if (next.ok) next.owner.close()
+})
+
+/** A whole answer: its status line, its headers and a JSON body. */
+const ANSWERED = /HTTP\/1\.1 [2-5]\d\d [\s\S]*\r\n\r\n\{[\s\S]*\}$/
+
+/** A raw HTTP/1.1 connection to the server, to send a request in pieces and read what comes back. */
+async function connection(origin: string) {
+  const { hostname, port } = new URL(origin)
+  let received = ''
+  const waiting: (() => void)[] = []
+  const socket = await Bun.connect({
+    hostname,
+    port: Number(port),
+    socket: {
+      data(_socket, data) {
+        received += data.toString()
+        for (const wake of waiting.splice(0)) wake()
+      },
+    },
+  })
+  stops.push(() => socket.end())
+  // Resolves once what came back holds `needle`, or a whole JSON answer for a RegExp like ANSWERED.
+  const until = async (needle: string | RegExp): Promise<string> => {
+    if (typeof needle === 'string' ? received.includes(needle) : needle.test(received)) return received
+    await new Promise<void>((resolve) => waiting.push(resolve))
+    return until(needle)
+  }
+  return { write: (text: string) => socket.write(text), until }
+}
+
+test('a request whose body still arrives when the owner closes is refused with no-owner, and writes nothing', async () => {
+  const s = started()
+  const body = json({ key: 'late', base: 0, head: 0, ops: FILING.slice(0, 1) })
+  const late = await connection(s.origin)
+  const { host } = new URL(s.origin)
+  late.write(
+    `POST /ops HTTP/1.1\r\nHost: ${host}\r\nAuthorization: Bearer ${TOKENS.agent}\r\nContent-Type: application/json\r\n` +
+      `Expect: 100-continue\r\nContent-Length: ${body.length}\r\n\r\n${body.slice(0, 10)}`,
+  )
+  // The server answers 100 Continue once the route reads the body: the request is in flight.
+  await late.until('100 Continue')
+  expect(await (await fetch(`${s.origin}/close`, { method: 'POST', headers: s.as(TOKENS.agent) })).json()).toEqual({
+    closed: true,
+  })
+  late.write(body.slice(10))
+  const answer = await late.until(ANSWERED)
+  expect(answer).toContain('HTTP/1.1 503')
+  expect(answer).toContain('"error":"no-owner"')
+  expect(s.lines()).toEqual([])
+})
+
+test('a request sent right behind the close, on the same connection, is refused with no-owner', async () => {
+  const s = started()
+  const pipelined = await connection(s.origin)
+  const { host } = new URL(s.origin)
+  const headers = `Host: ${host}\r\nAuthorization: Bearer ${TOKENS.agent}\r\n`
+  pipelined.write(`POST /close HTTP/1.1\r\n${headers}\r\nGET /subject HTTP/1.1\r\n${headers}\r\n`)
+  const answer = await pipelined.until(/"closed"[\s\S]*HTTP\/1\.1 [2-5]\d\d [\s\S]*\r\n\r\n\{[\s\S]*\}$/)
+  const second = answer.slice(answer.lastIndexOf('HTTP/1.1'))
+  expect(second).toStartWith('HTTP/1.1 503')
+  expect(second).toContain('"error":"no-owner"')
+})
+
+test('a body that is not application/json is refused before it is read, even a valid request', async () => {
+  const s = started()
+  const text = await fetch(`${s.origin}/ops`, {
+    method: 'POST',
+    headers: { ...s.as(TOKENS.agent), 'content-type': 'text/plain' },
+    body: json({ key: 'k', base: 0, head: 0, ops: FILING.slice(0, 1) }),
+  })
+  expect(text.status).toBe(400)
+  expect(await text.json()).toMatchObject({ error: 'invalid', detail: { reason: 'malformed' } })
+  expect(s.lines()).toEqual([])
+})
+
+test('a body over 1 MB gets 413 and a refusal with its hint, as every other refusal', async () => {
+  const s = started()
+  const big = await fetch(`${s.origin}/ops`, { method: 'POST', headers: s.as(TOKENS.agent), body: 'x'.repeat(2 << 20) })
+  expect(big.status).toBe(413)
+  expect(await big.json()).toMatchObject({
+    error: 'invalid',
+    detail: { reason: 'too-large', limit: 1 << 20 },
+    hint: expect.stringContaining('1 MB'),
+  })
+  expect(s.lines()).toEqual([])
+})
+
+test('each commit writes the snapshot at once, before the owner closes', async () => {
+  const s = started()
+  await s.send(TOKENS.agent, 0, FILING.slice(0, 1))
+  expect(JSON.parse(readFileSync(files(s.dir).snapshot, 'utf8'))).toMatchObject({ version: 1 })
+})
+
+test('routes held open outlive the idle timeout of every other connection', async () => {
+  const s = started({ idleTimeout: 1 })
+  const waiting = fetch(`${s.origin}/done?after=0`, { headers: s.as(TOKENS.agent) })
+  // The stream sends its headers with its first event: its fetch resolves after the Done below.
+  const events = fetch(`${s.origin}/events?after=0`, { headers: s.as(TOKENS.page) })
+  // Past the idle timeout, which the test lowered to a second.
+  await Bun.sleep(2500)
+  await s.send(TOKENS.page, 0, [{ type: 'done' }])
+  expect(await (await waiting).json()).toEqual({ done: 1 })
+  const reader = (await events).body?.getReader()
+  expect(new TextDecoder().decode((await reader?.read())?.value)).toStartWith('id: 1\n')
+  await reader?.cancel()
 })

@@ -1,4 +1,4 @@
-import { ANSWERS, ERRORS } from '@aplat/cli'
+import { ANSWERS, ERRORS, STATUSES } from '@aplat/cli'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Violation } from './guard.ts'
@@ -32,6 +32,21 @@ function table(text: string, header: string): Row[] {
   }))
 }
 
+// The bullet of "The server" that lists the status of every answer that is not a success.
+const STATUS_BULLET = '- Every answer that is not a success is'
+
+/** Each `<status> <error>` the bullet names, `*` for a status it gives no error, as STATUSES holds them. */
+function statuses(text: string): { pairs: string[]; line: number } | null {
+  const lines = text.split('\n')
+  const section = lines.indexOf('## The server')
+  const index = lines.findIndex((line, at) => at > section && line.startsWith(STATUS_BULLET))
+  if (section < 0 || index < 0) return null
+  const pairs = [...(lines[index] ?? '').matchAll(/\b(\d{3})\b(?: `([\w-]+)`)?/g)].map(
+    ([, status, error]) => `${status} ${error ?? '*'}`,
+  )
+  return { pairs: pairs.toSorted(), line: index + 1 }
+}
+
 const exitsOf = (codes: readonly (keyof typeof ERRORS)[]) =>
   [...new Set([0, ...codes.map((code) => ERRORS[code])])].filter((exit) => exit !== 1).toSorted((a, b) => a - b)
 
@@ -57,7 +72,27 @@ export function check(root: string): Violation[] {
   const planned = Object.entries(PLANNED)
     .map(([code, issue]) => `${code} (#${issue})`)
     .join(', ')
+  const http = statuses(text)
+  const coded = Object.values(STATUSES)
+    .map(({ status, error }) => `${status} ${error ?? '*'}`)
+    .toSorted()
   return [
+    ...(http === null
+      ? [
+          violation(
+            `"The server" has no bullet starting "${STATUS_BULLET}"`,
+            'list every status there, as STATUSES does',
+          ),
+        ]
+      : http.pairs.join(', ') === coded.join(', ')
+        ? []
+        : [
+            violation(
+              `the statuses of "The server" are ${http.pairs.join(', ')}; STATUSES gives ${coded.join(', ')}`,
+              'name each status of STATUSES in packages/cli/src/errors.ts with its error, as 401 `forbidden`',
+              http.line,
+            ),
+          ]),
     ...documented.flatMap(({ code, exit, line }) => {
       const expected = cli.get(code)
       if (expected === undefined) {

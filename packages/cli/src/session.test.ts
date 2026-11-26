@@ -3,7 +3,7 @@
 // frozen for the agent. Every agent step runs the real `aplat`; the owner runs in the background as `aplat open`
 // starts it.
 import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
-import { chmodSync, existsSync, mkdirSync, readFileSync, watch, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { cleanup, fork, json, versionOf, workspace, type Workspace } from './testing.ts'
@@ -57,6 +57,7 @@ test('the agent lays out three forks, the user decides and clicks Done, and the 
   expect(open).toMatchObject({ code: 0, json: { port: expect.any(Number) } })
   expect(String(open.json.url)).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#token=[0-9a-f]{64}$/)
   expect(w.aplat(['open', 'filing']).json).toEqual(open.json)
+  expect((statSync(join(w.subject('filing'), 'server.json')).mode & 0o777).toString(8)).toBe('600')
 
   // The agent's next apply goes through the owner, and the agent waits for the user in the background.
   const note = [{ type: 'create', id: 'n1', item: { kind: 'note', text: 'Source: three funders', on: 'f2' } }]
@@ -72,6 +73,8 @@ test('the agent lays out three forks, the user decides and clicks Done, and the 
   expect(await user.send(4, [{ type: 'done' }])).toMatchObject({ v: 5, actor: 'user' })
 
   expect(await waiting).toMatchObject({ code: 0, json: { done: 5 } })
+  // The next wait starts after that Done: it waits for the next one.
+  expect(w.aplat(['wait', 'filing', '--after', '5', '--timeout', '0.2'])).toMatchObject({ code: 124 })
   const round = w.aplat(['report', 'filing', '--round', '5'])
   expect(round).toMatchObject({
     code: 0,
@@ -130,14 +133,16 @@ test('wait stops at --timeout with 124, and exits 4 with a hint when its owner i
 })
 
 test.skipIf(process.platform !== 'linux')(
-  'open launches the browser on the page URL, where a display exists',
+  'open launches the browser on a private file that leads to the page, so no process list shows the token',
   async () => {
     const w = workspace()
     const bin = join(w.root, 'bin')
     const seen = join(w.root, 'seen')
     mkdirSync(bin)
     mkdirSync(seen)
-    writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\nprintf '%s' "$1" > '${join(seen, 'url')}'\n`)
+    // The opener records its mode and content, then its argument, last, which the test waits for.
+    const record = `stat -c %a "$1" > '${join(seen, 'mode')}'; cp "$1" '${join(seen, 'page')}'`
+    writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\n${record}; printf '%s' "$1" > '${join(seen, 'url')}'\n`)
     chmodSync(join(bin, 'xdg-open'), 0o755)
     opened.push(w)
     w.aplat(['new', 'filing'])
@@ -151,6 +156,111 @@ test.skipIf(process.platform !== 'linux')(
     const env = { APLAT_NO_BROWSER: '', DISPLAY: ':99', PATH: `${bin}:${process.env.PATH ?? ''}` }
     const open = w.aplat(['open', 'filing'], { env })
     await launched
-    expect(readFileSync(join(seen, 'url'), 'utf8')).toBe(String(open.json.url))
+    const argument = readFileSync(join(seen, 'url'), 'utf8')
+    const token = new URL(String(open.json.url)).hash.slice('#token='.length)
+    expect(argument).toEndWith('/filing/open.html')
+    expect(argument).not.toContain(token)
+    expect(readFileSync(join(seen, 'mode'), 'utf8')).toBe('600\n')
+    expect(readFileSync(join(seen, 'page'), 'utf8')).toContain(String(open.json.url))
+    expect(w.aplat(['close', 'filing']).code).toBe(0)
+    expect(existsSync(argument)).toBe(false)
   },
 )
+
+const serverJson = (w: Workspace) => join(w.subject('filing'), 'server.json')
+
+/** Writes the operations of the n-th apply to a file, for runs started with `spawn`, which reads no stdin. */
+function opsFile(w: Workspace, n: number): string {
+  const file = join(w.root, `ops${n}.json`)
+  writeFileSync(file, json([{ type: 'create', id: `o${n + 1}`, item: { kind: 'outcome', text: `${n}` } }]))
+  return file
+}
+
+/** Another process holding the subject's lock, as a short command does, until the test kills it. */
+async function holding(w: Workspace) {
+  const lock = join(w.subject('filing'), 'lock')
+  const holder = Bun.spawn(
+    [
+      process.execPath,
+      '-e',
+      `import { tryLock } from '${join(import.meta.dir, 'flock.ts')}'; tryLock('${lock}'); console.log('held'); await Bun.stdin.text()`,
+    ],
+    { stdin: 'pipe', stdout: 'pipe' },
+  )
+  await holder.stdout.getReader().read()
+  return holder
+}
+
+test('an owner past its probe that answers what no route answers gets internal, never no-owner', async () => {
+  const w = workspace()
+  w.aplat(['new', 'filing'])
+  const broken = Bun.serve({
+    port: 0,
+    fetch: (request) =>
+      new URL(request.url).pathname === '/subject'
+        ? Response.json({ version: 0, subject: { version: 0 } })
+        : new Response('Bad Gateway', { status: 502 }),
+  })
+  writeFileSync(serverJson(w), json({ pid: 1, port: broken.port, pageToken: 'p', agentToken: 'a' }))
+  const holder = await holding(w)
+  const answer = await w.spawn(['apply', 'filing', opsFile(w, 0), '--base', '0'])
+  expect(answer).toMatchObject({
+    code: 1,
+    json: { error: 'internal', detail: { message: expect.stringContaining('502') } },
+  })
+  holder.kill('SIGKILL')
+  await holder.exited
+  void broken.stop(true)
+})
+
+test('operations over 1 MB through the owner are refused with invalid and its hint', () => {
+  const w = opening()
+  const big = json([{ type: 'create', id: 'o1', item: { kind: 'outcome', text: 'x'.repeat(1.5 * (1 << 20)) } }])
+  expect(w.aplat(['apply', 'filing', '-', '--base', '1'], { stdin: big })).toMatchObject({
+    code: 2,
+    json: { error: 'invalid', detail: { reason: 'too-large' }, hint: expect.stringContaining('1 MB') },
+  })
+})
+
+test('ten applies at once after the owner was killed each commit or answer locked, never no-owner', async () => {
+  const w = opening()
+  process.kill(JSON.parse(readFileSync(serverJson(w), 'utf8')).pid, 'SIGKILL')
+  const runs = await Promise.all(
+    Array.from({ length: 10 }, (_, n) =>
+      w.spawn(['apply', 'filing', opsFile(w, n), '--base', '1'], { CLAUDE_CODE_SESSION_ID: `s${n}` }),
+    ),
+  )
+  expect(runs.filter((run) => run.code !== 0 && run.json.error !== 'locked').map((run) => run.json)).toEqual([])
+  const committed = runs.filter((run) => run.code === 0).length
+  expect(w.log('filing').trim().split('\n')).toHaveLength(1 + committed)
+})
+
+test('a stale server.json is trusted only once a probe with its token answers as an owner', async () => {
+  const w = workspace()
+  w.aplat(['new', 'filing'])
+  // Another program now listens on the port the dead owner left in server.json.
+  const seen: string[] = []
+  const stranger = Bun.serve({
+    port: 0,
+    fetch(request) {
+      seen.push(`${request.method} ${new URL(request.url).pathname}`)
+      return Response.json({ version: 0 })
+    },
+  })
+  writeFileSync(serverJson(w), json({ pid: 1, port: stranger.port, pageToken: 'p'.repeat(64), agentToken: 'a' }))
+  // Another short command holds the lock meanwhile.
+  const holder = await holding(w)
+  const env = { APLAT_LOCK_WAIT_MS: '300' }
+  expect(await w.spawn(['apply', 'filing', opsFile(w, 0), '--base', '0'], env)).toMatchObject({
+    code: 2,
+    json: { error: 'locked' },
+  })
+  expect(await w.spawn(['open', 'filing'], env)).toMatchObject({ code: 2, json: { error: 'locked' } })
+  // The stranger only ever saw probes, never the operations.
+  expect(new Set(seen)).toEqual(new Set(['GET /subject']))
+  holder.kill('SIGKILL')
+  await holder.exited
+  expect(await w.spawn(['apply', 'filing', opsFile(w, 0), '--base', '0'])).toMatchObject({ code: 0, json: { v: 1 } })
+  expect(existsSync(serverJson(w))).toBe(false)
+  void stranger.stop(true)
+})
