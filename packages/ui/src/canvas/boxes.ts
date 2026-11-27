@@ -2,6 +2,7 @@
 import {
   parseId,
   place,
+  type Actor,
   type BranchIndex,
   type Fork,
   type Id,
@@ -29,8 +30,8 @@ export type AttachmentEdge = Edge<{ danger: boolean; dim: boolean }, 'attachment
 const SIZE: Record<Item['kind'], { width: number; height: number }> = {
   fork: { width: 200, height: 62 },
   outcome: { width: 180, height: 44 },
-  note: { width: 170, height: 50 },
-  danger: { width: 170, height: 50 },
+  note: { width: 220, height: 68 },
+  danger: { width: 220, height: 68 },
   frame: { width: 400, height: 260 },
 }
 
@@ -63,6 +64,9 @@ export function say({ warning, branch }: Warning, item: Item): string {
   const label = branch === null ? '' : (labels[branch] ?? '')
   return SAY[warning](label && labels[0] !== labels[1] ? `“${label}”` : `Branch ${branch === 1 ? 2 : 1}`)
 }
+
+/** Who created an item, as its box says it: one name for every agent. */
+export const who = (actor: Actor) => (actor === 'user' ? 'you' : 'the agent')
 
 export const counted = (warnings: readonly Warning[]) => `${warnings.length} warning${warnings.length === 1 ? '' : 's'}`
 
@@ -110,8 +114,15 @@ export const boxName = (item: Item) =>
   `${item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]}: ${item.text}`
 
 // The warnings' words are the marker's description, so a screen reader hears them once; the name counts them.
-function ariaLabel(item: Item, rejected: boolean, fresh: boolean, warnings: readonly Warning[] = []): string {
+function ariaLabel(
+  item: Item,
+  rejected: boolean,
+  fresh: boolean,
+  creator: Actor | undefined,
+  warnings: readonly Warning[] = [],
+): string {
   const parts = [boxName(item)]
+  if (creator && (item.kind === 'note' || item.kind === 'danger')) parts.push(`by ${who(creator)}`)
   if (item.kind === 'fork' && item.chosen !== null) parts.push(`decided: ${item.branches[item.chosen].label}`)
   if (item.kind === 'fork' && item.irreversible) parts.push('irreversible')
   if (rejected) parts.push('rejected')
@@ -123,6 +134,7 @@ function ariaLabel(item: Item, rejected: boolean, fresh: boolean, warnings: read
 type Drawn = {
   rejected: ReadonlySet<Id>
   fresh: ReadonlySet<Id>
+  createdBy: ReadonlyMap<Id, Actor>
   warnings: ReadonlyMap<Id, readonly Warning[]>
   at: ReadonlyMap<Id, Point>
 }
@@ -130,7 +142,7 @@ type Drawn = {
 /** The nodes, keeping from the previous ones what React Flow owns: selection, measures, a drag in progress. */
 export function toNodes(
   subject: Subject,
-  { rejected, fresh, warnings, at }: Drawn,
+  { rejected, fresh, createdBy, warnings, at }: Drawn,
   previous: readonly BoxNode[],
 ): BoxNode[] {
   const before = new Map(previous.map((node) => [node.id, node]))
@@ -146,7 +158,7 @@ export function toNodes(
       width,
       height,
       zIndex: item.kind === 'frame' ? -1 : 0,
-      ariaLabel: ariaLabel(item, rejected.has(id), fresh.has(id), warnings.get(id)),
+      ariaLabel: ariaLabel(item, rejected.has(id), fresh.has(id), createdBy.get(id), warnings.get(id)),
       selected: old?.selected,
       dragging: old?.dragging,
       measured: old?.measured,

@@ -3,6 +3,7 @@
 import {
   agentChanges,
   applyOps,
+  createdBy,
   empty,
   live,
   newSinceDone,
@@ -10,6 +11,7 @@ import {
   rejected,
   replay,
   warnings,
+  type Actor,
   type AgentChange,
   type Entry,
   type Id,
@@ -81,6 +83,8 @@ export type SyncState = {
   changes: AgentChange[]
   /** What is new: what an agent created or changed since the user's last Done. */
   fresh: Set<Id>
+  /** Who created each item, from the log. */
+  createdBy: Map<Id, Actor>
   /** The engine's warnings on what is drawn, by the item they flag. */
   warnings: Map<Id, Warning[]>
 }
@@ -118,6 +122,7 @@ export function createSync(transport: Transport) {
     reached: null,
     changes: [],
     fresh: new Set(),
+    createdBy: new Map(),
     warnings: new Map(),
   }))
 
@@ -138,6 +143,7 @@ export function createSync(transport: Transport) {
       reached: onlyOutcome(display),
       changes: change.log ? agentChanges(change.log) : next.changes,
       fresh: change.log ? newSinceDone(change.log) : next.fresh,
+      createdBy: change.log ? createdBy(change.log) : next.createdBy,
       warnings: Map.groupBy(warnings(display), (warning) => warning.item),
     })
   }
