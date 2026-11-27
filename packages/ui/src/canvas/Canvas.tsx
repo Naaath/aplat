@@ -23,7 +23,8 @@ import {
 import { measured } from './measure.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
-import { cancel, decide, projected, takeBack, useGestures } from '../commands/gestures.ts'
+import { projected, useGestures } from '../commands/gestures.ts'
+import { chord, commandFor } from '../commands/table.ts'
 import { mountView } from '../commands/view.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
@@ -161,7 +162,21 @@ function Board() {
   }
 
   useEffect(() => {
-    mountView({ reach: focusBox })
+    mountView({
+      reach: focusBox,
+      show: (ids) =>
+        requestAnimationFrame(() => {
+          const id = ids.find((one) => element(one))
+          if (id) focusBox(id)
+        }),
+      fit: () => fit(),
+      fitSelection: () => {
+        const chosen = flow.getNodes().filter((node) => node.selected)
+        if (chosen.length === 0) fit()
+        else void flow.fitView({ nodes: chosen, maxZoom: 1.5, padding: 0.3, duration: motion() })
+      },
+      deselect: () => setNodes((all) => all.map((node) => ({ ...node, selected: false }))),
+    })
   })
 
   // A box reached with Tab is selected, as a click selects it: the keys act on it and its Reopen shows. A focus
@@ -187,47 +202,23 @@ function Board() {
     )
   }
 
+  // Each key press runs its command from the table; the arrow keys walk the branches from the box with the focus.
   const keys = (event: KeyboardEvent) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
-      event.preventDefault()
-      // The box the entry changed shows once it is drawn; a box the undo removed shows nothing.
-      void takeBack(event.shiftKey ? 'redo' : 'undo').then((ids) =>
-        requestAnimationFrame(() => {
-          const id = ids.find((one) => element(one))
-          if (id) focusBox(id)
-        }),
-      )
-      return
-    }
-    if (event.shiftKey && (event.code === 'Digit1' || event.code === 'Digit2')) {
-      event.preventDefault()
-      const chosen = flow.getNodes().filter((node) => node.selected)
-      if (event.code === 'Digit1' || chosen.length === 0) fit()
-      else void flow.fitView({ nodes: chosen, maxZoom: 1.5, padding: 0.3, duration: motion() })
-      return
-    }
-    if (event.key === 'Escape') {
-      const { confirming } = useGestures.getState()
-      if (confirming) {
-        cancel()
-        focusBox(confirming.fork)
-      } else setNodes((all) => all.map((node) => ({ ...node, selected: false })))
-      return
-    }
     const at =
       event.target instanceof Element ? event.target.closest('.react-flow__node')?.getAttribute('data-id') : null
     const id = at ? parseId(at) : null
-    if (!id) return
-    if (event.key === '1' || event.key === '2') {
+    const command = commandFor(chord(event), { box: id })
+    if (command) {
       event.preventDefault()
-      decide(id, event.key === '1' ? 0 : 1)
-    } else if (isArrow(event.key)) {
-      event.preventDefault()
-      const next = step(syncState().display, id, event.key, cameFrom.current.get(id))
-      if (!next) return
-      if (next.through) cameFrom.current.set(next.to, next.through)
-      focusBox(next.to)
+      command.run({ box: id })
+      return
     }
+    if (!id || !isArrow(event.key)) return
+    event.preventDefault()
+    const next = step(syncState().display, id, event.key, cameFrom.current.get(id))
+    if (!next) return
+    if (next.through) cameFrom.current.set(next.to, next.through)
+    focusBox(next.to)
   }
 
   // A drag commits once, on release, in one request: every box it moved, and every box still unplaced where it is
