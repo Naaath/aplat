@@ -109,13 +109,14 @@ export function layout(
 export const boxName = (item: Item) =>
   `${item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]}: ${item.text}`
 
+// The warnings' words are the marker's description, so a screen reader hears them once; the name counts them.
 function ariaLabel(item: Item, rejected: boolean, fresh: boolean, warnings: readonly Warning[] = []): string {
   const parts = [boxName(item)]
   if (item.kind === 'fork' && item.chosen !== null) parts.push(`decided: ${item.branches[item.chosen].label}`)
   if (item.kind === 'fork' && item.irreversible) parts.push('irreversible')
   if (rejected) parts.push('rejected')
   if (fresh) parts.push('new since your last Done')
-  if (warnings.length > 0) parts.push(`${counted(warnings)}: ${warnings.map((one) => say(one, item)).join('; ')}`)
+  if (warnings.length > 0) parts.push(counted(warnings))
   return parts.join(', ')
 }
 

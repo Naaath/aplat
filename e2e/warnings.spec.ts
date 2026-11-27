@@ -18,8 +18,13 @@ test('a branch that leads nowhere is flagged on its fork until the agent connect
     )
     const question = box(page, `Fork: ${F1}`)
     const manual = box(page, 'Outcome: Manual filing')
-    await expect(question).toHaveAccessibleName(/1 warning: “No” leads nowhere yet/)
-    await expect(manual).toHaveAccessibleName(/1 warning: No branch leads here/)
+    // A screen reader hears the count with the box and the words once, on the marker.
+    await expect(question).toHaveAccessibleName(/, 1 warning$/)
+    await expect(manual).toHaveAccessibleName(/, 1 warning$/)
+    await expect(question.getByRole('button', { name: '1 warning' })).toHaveAccessibleDescription(
+      '“No” leads nowhere yet',
+    )
+    await expect(manual.getByRole('button', { name: '1 warning' })).toHaveAccessibleDescription('No branch leads here')
 
     // The marker says how many; its words show on hover, and on keyboard focus.
     const marker = question.getByRole('button', { name: '1 warning' })
