@@ -9,9 +9,12 @@
 (*                                                                         *)
 (* The subject is one irreversible fork, f1, with three paths: its         *)
 (* premortem (a text), its chosen branch (only the user decides), and its  *)
-(* position (a path that never causes a conflict). The owner applies one   *)
-(* request at a time, so a request is one atomic step that appends one     *)
-(* entry or, when refused, changes nothing.                                *)
+(* position (a path that never causes a conflict); and an outcome, o4,     *)
+(* under f1 through a fork left out, with one path, its text. A change to  *)
+(* o4 does not touch f1, and the other way round, but o4 is in f1's        *)
+(* decision context. The owner applies one request at a time, so a request *)
+(* is one atomic step that appends one entry or, when refused, changes     *)
+(* nothing.                                                                *)
 (*                                                                         *)
 (* Break = "none" is the spec. Every other value is a broken variant that  *)
 (* scripts/tla.ts runs to prove each invariant can fail.                   *)
@@ -24,7 +27,8 @@ CONSTANTS
     Break        \* "none", or the name of a broken variant
 
 Breaks == {"none", "no-undo-conflict", "redo-original-patch", "redo-pushes-itself",
-           "top-only", "log-refusals", "revert-by-value"}
+           "top-only", "log-refusals", "revert-by-value", "kept-empty",
+           "agent-revert-ignores-decided"}
 ASSUME Break \in Breaks
 
 Actors == {"user"} \cup Agents
@@ -33,9 +37,14 @@ Actors == {"user"} \cup Agents
 Premortem == "f1.premortem"
 Chosen == "f1.chosen"
 At == "f1.at"
-Paths == {Premortem, Chosen, At}
+Outcome4 == "o4.text"
+Paths == {Premortem, Chosen, At, Outcome4}
 Texts == {"", "a", "b"}
 Positions == {"x0", "x1"}
+Outcomes == {"t0", "t1"}
+
+(* The item a path belongs to ("Paths"). *)
+Item(path) == IF path = Outcome4 THEN "o4" ELSE "f1"
 
 (* Positions are data: they never cause a conflict ("The snapshot"). *)
 Meaningful(path) == path # At
@@ -47,7 +56,7 @@ VARIABLES
 
 vars == <<log, subject, stacks>>
 
-Empty == [p \in Paths |-> CASE p = Premortem -> "" [] p = Chosen -> "null" [] p = At -> "x0"]
+Empty == [p \in Paths |-> CASE p = Premortem -> "" [] p = Chosen -> "null" [] p = At -> "x0" [] p = Outcome4 -> "t0"]
 
 Init ==
     /\ log = <<>>
@@ -67,7 +76,8 @@ PathsOf(patch) == {c.path : c \in Range(patch)}
 Valid(s) == s[Chosen] # "null" => s[Premortem] # ""
 
 (* The decision-context rule ("Requests and operations"): while f1 is       *)
-(* decided, an agent may not change f1. Every path here belongs to f1.      *)
+(* decided, an agent may not change anything in its decision context. Every *)
+(* path here is in it: f1's own, and o4's.                                  *)
 Allowed(actor, s) == actor = "user" \/ s[Chosen] = "null"
 
 (* An entry. `target` is the `v` of `undoes` or `redoes`, 0 for other kinds. *)
@@ -135,18 +145,20 @@ Reapply(changes, s, locked) ==
                     ELSE [patch |-> r.patch, kept |-> Append(r.kept, c.path), s |-> r.s]
     IN F[Len(changes)]
 
-(* "Conflicts": an undo or redo of entry w conflicts when an entry after w, *)
-(* by another actor, changed an item of its footprint through any path      *)
-(* other than a position. Its footprint holds the item of each path of the  *)
-(* patch it reverts but a position: f1, unless that patch moved f1 only.    *)
-(* Requests carry no `base` here: each actor has seen every entry when it   *)
-(* sends, so the decision an undo puts back never conflicts.                *)
+(* "Conflicts": the footprint of an undo or a redo of entry w holds the     *)
+(* item of each path of the patch it reverts but a position (the inverse    *)
+(* of a `set` depends on its item alone here: f1 has no parent, and o4's    *)
+(* fork is left out). It conflicts when an entry after w, by another actor, *)
+(* changed an item of its footprint through any path other than a          *)
+(* position. Requests carry no `base` here: each actor has seen every entry *)
+(* when it sends, so the decision an undo puts back never conflicts.        *)
+Footprint(w) == {Item(c.path) : c \in {c \in Range(log[w].patch) : Meaningful(c.path)}}
+
 Conflicts(actor, w) ==
     /\ Break # "no-undo-conflict"
-    /\ \E c \in Range(log[w].patch) : Meaningful(c.path)
     /\ \E i \in (w + 1)..Len(log) :
         /\ log[i].actor # actor
-        /\ \E c \in Range(log[i].patch) : Meaningful(c.path)
+        /\ \E c \in Range(log[i].patch) : Meaningful(c.path) /\ Item(c.path) \in Footprint(w)
 
 (* What `undo w` or `redo w` would write, before the owner's checks. The   *)
 (* paths another actor wrote after w are left alone. Variant               *)
@@ -161,11 +173,13 @@ Outcome(actor, kind, w) ==
 Stuck(actor, kind, w) ==
     LET o == Outcome(actor, kind, w) IN o.patch = <<>> \/ ~Valid(o.s)
 
-(* Everything the owner checks except where w sits on the stack. *)
+(* Everything the owner checks except where w sits on the stack. Variant    *)
+(* agent-revert-ignores-decided leaves an agent's undo and redo out of the   *)
+(* decision-context rule.                                                    *)
 WouldLand(actor, kind, w) ==
     /\ ~Stuck(actor, kind, w)
     /\ ~Conflicts(actor, w)
-    /\ Allowed(actor, subject)
+    /\ Allowed(actor, subject) \/ Break = "agent-revert-ignores-decided"
 
 (* `undo v` needs v on the actor's undo stack, `redo v` on its redo stack   *)
 (* (`not-on-stack`). Variant top-only accepts only the top of the stack.    *)
@@ -182,12 +196,14 @@ Accepted(actor, kind, w) == OnStack(actor, kind, w) /\ WouldLand(actor, kind, w)
 (* `set` one path, or a premortem and a position in one request (a patch    *)
 (* of two paths). Agents set only while f1 is undecided. A request whose    *)
 (* result breaks `premortem` is refused with `invalid` and writes nothing.  *)
+(* Conflicts of a `set` are left to Conflicts.tla: here it always lands.    *)
 SetRequest(actor) ==
     /\ Len(log) < MaxEntries
     /\ Allowed(actor, subject)
     /\ \E patch \in
             {<<[path |-> Premortem, from |-> subject[Premortem], to |-> t]>> : t \in Texts \ {subject[Premortem]}}
             \cup {<<[path |-> At, from |-> subject[At], to |-> x]>> : x \in Positions \ {subject[At]}}
+            \cup {<<[path |-> Outcome4, from |-> subject[Outcome4], to |-> t]>> : t \in Outcomes \ {subject[Outcome4]}}
             \cup {<<[path |-> Premortem, from |-> subject[Premortem], to |-> t],
                     [path |-> At, from |-> subject[At], to |-> x]>> :
                   t \in Texts \ {subject[Premortem]}, x \in Positions \ {subject[At]}} :
@@ -203,14 +219,16 @@ DecideRequest ==
         /\ Commit(NewEntry("user", "do", 0, patch, <<>>), Apply(subject, patch))
 
 (* `undo v` and `redo v`. Variant log-refusals writes the entry even when   *)
-(* the owner should refuse it with `nothing-to-undo` or `cannot-undo`.      *)
+(* the owner should refuse it with `nothing-to-undo` or `cannot-undo`;      *)
+(* variant kept-empty writes no `kept`.                                     *)
 UndoOrRedo(actor, kind) ==
     /\ Len(log) < MaxEntries
     /\ \E w \in 1..Len(log) :
         /\ OnStack(actor, kind, w)
         /\ \/ WouldLand(actor, kind, w)
            \/ Break = "log-refusals" /\ Stuck(actor, kind, w)
-        /\ LET o == Outcome(actor, kind, w) IN Commit(NewEntry(actor, kind, w, o.patch, o.kept), o.s)
+        /\ LET o == Outcome(actor, kind, w)
+           IN Commit(NewEntry(actor, kind, w, o.patch, IF Break = "kept-empty" THEN <<>> ELSE o.kept), o.s)
 
 (* The bound is reached: nothing more happens. *)
 Done ==
@@ -244,14 +262,16 @@ UndoKeepsOthersPaths ==
         log[i].kind \in {"undo", "redo"} =>
             \A path \in PathsOf(log[i].patch) : LastWriter(path, i) = log[i].actor
 
-(* An undo or a redo that takes back more than a move lands only if no     *)
-(* other actor changed its item, f1, through any path but a position, since *)
-(* the entry it reverts.                                                    *)
+(* An undo or a redo lands only if no other actor changed an item of the    *)
+(* patch it reverts, a moved item aside, through any path but a position,   *)
+(* since the entry it reverts.                                              *)
 UndoLandsOnlyOnUntouchedItems ==
     \A i \in DOMAIN log :
-        (log[i].kind \in {"undo", "redo"} /\ \E c \in Range(log[log[i].target].patch) : Meaningful(c.path)) =>
+        log[i].kind \in {"undo", "redo"} =>
             \A j \in (log[i].target + 1)..(i - 1) :
-                log[j].actor # log[i].actor => \A path \in PathsOf(log[j].patch) : ~Meaningful(path)
+                log[j].actor # log[i].actor =>
+                    \A path \in PathsOf(log[j].patch) :
+                        ~Meaningful(path) \/ Item(path) \notin Footprint(log[i].target)
 
 (* A redo puts back only what its undo entry reverted, each path to the     *)
 (* value the undo took away.                                                *)
@@ -310,5 +330,19 @@ RefusalsWriteNothing ==
         log[i].kind \in {"undo", "redo"} =>
             /\ log[i].patch # <<>>
             /\ Valid(SubjectAfter(i))
+
+(* `kept` lists exactly the paths of the reverted patch that the undo or    *)
+(* the redo left alone: each path of that patch is either written or kept.  *)
+KeptListsWhatWasLeft ==
+    \A i \in DOMAIN log :
+        log[i].kind \in {"undo", "redo"} =>
+            /\ PathsOf(log[i].patch) \cup Range(log[i].kept) = PathsOf(log[log[i].target].patch)
+            /\ PathsOf(log[i].patch) \cap Range(log[i].kept) = {}
+
+(* While f1 is decided, no agent entry, an undo or a redo included, changes  *)
+(* anything in its decision context. Every path here is in it.              *)
+DecidedContextFrozenForAgents ==
+    \A i \in DOMAIN log :
+        log[i].actor # "user" => SubjectAfter(i - 1)[Chosen] = "null"
 
 =============================================================================

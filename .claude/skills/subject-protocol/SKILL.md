@@ -10,7 +10,7 @@ Three TLA+ models check, over every order of steps within small bounds, that the
 ## Run
 
 ```sh
-mise run tla                  # every check: 30 runs, about 75 seconds on 8 cores
+mise run tla                  # every check: 32 runs, about 75 seconds on 8 cores
 mise run tla -- UndoRedo      # only the checks whose module or variant contains a name
 ```
 
@@ -41,7 +41,7 @@ Models "Commit protocol" (steps 1 to 7, "On start" 1 to 4), "The log", "Idempote
 
 ### Undo and redo, `formal/UndoRedo.tla`
 
-Models "Undo and redo", the `patch`, `kept`, `undoes` and `redoes` of "The log", `undo`, `redo` and the decision-context rule of "Requests and operations", the footprint of `undo` and `redo` in "Conflicts", and the `premortem` invariant. The subject is one irreversible fork, f1, with three paths: `f1.premortem` (three values), `f1.chosen` (two), `f1.at` (two). Bounds: the user, `agent:a` and `agent:b`, logs of up to four entries. 72,526 states.
+Models "Undo and redo", the `patch`, `kept`, `undoes` and `redoes` of "The log", `undo`, `redo` and the decision-context rule of "Requests and operations", the footprint of `undo` and `redo` in "Conflicts", and the `premortem` invariant. The subject is one irreversible fork, f1, with three paths: `f1.premortem` (three values), `f1.chosen` (two), `f1.at` (two); and an outcome, o4, with one path, `o4.text` (two values). o4 sits in f1's decision context through a fork left out, so a change to one never touches the other's footprint, but the decision-context rule covers both. Bounds: the user, `agent:a` and `agent:b`, logs of up to four entries. 145,183 states.
 
 | Invariant                       | What it promises                                                                                                                                  | Harm it prevents                                                   | Variant that breaks it                                                                                          |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
@@ -51,6 +51,8 @@ Models "Undo and redo", the `patch`, `kept`, `undoes` and `redoes` of "The log",
 | `StacksFollowTheRules`          | The stacks derived from an actor's entries match each entry's history: an entry is on at most one stack, and undo, redo, undo of one entry works. | Undo after redo targets the wrong entry or answers `not-on-stack`. | `redo-pushes-itself`: a redo puts itself on the undo stack, not the original entry.                             |
 | `StuckNeverBlocks`              | An entry that cannot be undone never stops the undo of the entries below it.                                                                      | One stuck entry freezes the actor's history.                       | `top-only`: undo accepts only the top of the stack.                                                             |
 | `RefusalsWriteNothing`          | Every undo or redo entry changed something and left the subject valid.                                                                            | A refused undo takes its entry off the stack for good.             | `log-refusals`: `nothing-to-undo` and `cannot-undo` are logged.                                                 |
+| `KeptListsWhatWasLeft`          | `kept` lists exactly the paths of the reverted patch that the undo or the redo left alone.                                                        | The client cannot say what an undo left in place.                  | `kept-empty`: an undo writes no `kept`.                                                                         |
+| `DecidedContextFrozenForAgents` | While f1 is decided, no agent entry, an undo or a redo included, changes anything in its decision context.                                        | An agent's undo rewrites what the user decided.                    | `agent-revert-ignores-decided`: an agent's undo and redo skip the decision-context rule.                        |
 
 ### Conflicts around a decision, `formal/Conflicts.tla`
 
@@ -58,7 +60,7 @@ Models "Conflicts" (footprints computed on what the actor saw and now, the check
 
 "What an actor saw" is the subject at the request's `base`, plus that actor's own entries since, which its page applies without waiting, for an undo or a redo as for any request.
 
-The undo's conflict check is modeled twice: `Conflicts` in `formal/UndoRedo.tla`, path by path, and `RevertConflict` in `formal/Conflicts.tla`, around a decision. Change both when the rule changes. `formal/UndoRedo.tla` has one item, f1, and no `base`: each actor has seen every entry when it sends, so there only the first check runs, on f1 unless the reverted patch moved f1 only.
+The undo's conflict check is modeled twice: `Conflicts` in `formal/UndoRedo.tla`, path by path, and `RevertConflict` in `formal/Conflicts.tla`, around a decision. Change both when the rule changes. `formal/UndoRedo.tla` has no `base`: each actor has seen every entry when it sends, so there only the first check runs, on the item of each path of the reverted patch but a position.
 
 | Invariant                             | What it promises                                                                                                                                                                                                                           | Harm it prevents                                                                     | Variant that breaks it                                                                                                                                                                                                                                                                                                  |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -73,7 +75,6 @@ The undo's conflict check is modeled twice: `Conflicts` in `formal/UndoRedo.tla`
 
 - A crash is the owner process dying. The bytes it wrote stay. Step 5 counts as one atomic append and flush, so a power loss adds nothing.
 - An agent may set a position, as the "explicit tidy" of "The snapshot". The decision-context rule covers every path of a decided fork, positions included.
-- An undo or a redo by an agent is subject to the decision-context rule.
 - A `set` to the value a path already holds, a `delete` of a missing item, and a request on a missing item are refused, as the format now says (`unchanged`, `no-such-item`).
 - While a fork is decided, an agent may attach a new danger to its decision context but may not delete one already attached. Only the user moves a danger (d1 onto o4); an agent's move of a danger into or out of a decided context is left out.
 - Left out: undoing a decision again after its redo (`formal/UndoRedo.tla` has it), a second agent session around a decision (`formal/UndoRedo.tla` has two), `done` and rounds, `key-reused` for the same actor with other operations (keys stand for requests, so there is no `hash`), multi-operation requests (each operation's footprint after the ones before it is tested in the engine: `conflicts.test.ts`, `properties.test.ts`), `create` of a fork, the server's tokens and events, more than one request in flight per owner, the CLI, and refusals in steps 3 and 4 of the commit protocol, which write nothing.
