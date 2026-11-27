@@ -93,6 +93,25 @@
   outline-offset: 2px;
 }
 
+/* Under the top bar: the panel of forks to decide on the left, then the canvas. The panel comes after the canvas in
+   the page, so Tab goes from Done into the canvas first; on a narrow window the canvas takes the whole width. */
+.body {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: 0;
+}
+.body > :last-child {
+  grid-row: 1;
+  grid-column: 1;
+}
+@media (max-width: 900px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .body > :last-child {
+    display: none;
+  }
+}
 /* The canvas and what floats over it. Notices sit at its bottom left, clear of the subject's top, where the view
    opens, and of the projection and the confirmation, centred at its bottom. */
 .stage {

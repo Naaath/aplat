@@ -7,7 +7,8 @@ import { reopen } from '../commands/gestures.ts'
 import { measured } from './measure.ts'
 import { useBox } from './useBox.ts'
 import { Warnings } from './Warnings.tsx'
-import { why, WORDS } from './words.ts'
+import { why } from '../commands/words.ts'
+import { WORDS } from './words.ts'
 
 /**
  * A fork: a square the user decides, or a circle the world decides. Each branch label sits at its port, where it
