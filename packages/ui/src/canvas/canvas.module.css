@@ -116,9 +116,16 @@
   font-weight: 700;
 }
 
+/* Behind the confirmation, the page is out of reach, and says so lightly. */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: rgba(10, 15, 20, 0.18);
+}
 /* The irreversible confirmation, in the prototype's bottom banner, in the danger colour. */
 .confirm {
-  position: absolute;
+  position: fixed;
   left: 50%;
   bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   z-index: 10;

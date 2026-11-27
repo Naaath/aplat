@@ -50,3 +50,34 @@ test('the list ranks the open forks with why, and a row decides its fork, an irr
     owner.stop()
   }
 })
+
+test('the keyboard stays in the list: a row decided gives the focus to the next one, Esc on its dialog back to it', async ({
+  page,
+}) => {
+  const owner = agent()
+  try {
+    await page.goto(owner.start('Panel', SUBJECT))
+    await settled(page)
+    const rows = page.getByRole('navigation', { name: /To decide/ }).getByRole('listitem')
+    await expect(rows.nth(0)).toContainText(F3)
+    // An irreversible row says it once.
+    await expect(rows.nth(0).locator('small')).toHaveText('irreversible · no recommendation')
+
+    const yes = rows.nth(0).getByRole('group').getByRole('button', { name: 'Yes', exact: true })
+    await yes.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('alertdialog')).toBeHidden()
+    await expect(yes).toBeFocused()
+
+    // Deciding the second row leaves one: the focus goes to the row now in its place, the last.
+    const second = rows.nth(1).getByRole('group').getByRole('button', { name: 'Yes', exact: true })
+    await second.focus()
+    await page.keyboard.press('Enter')
+    await expect(rows).toHaveCount(1)
+    await expect(rows.nth(0).getByRole('button', { name: /^Show/ })).toBeFocused()
+  } finally {
+    owner.stop()
+  }
+})

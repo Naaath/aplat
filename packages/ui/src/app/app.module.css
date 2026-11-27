@@ -227,11 +227,10 @@
 .changes li > button:hover {
   border-color: var(--accent);
 }
+/* A row names its box in full, on as many lines as it takes: no text is cut on this page. */
 .box {
-  overflow: hidden;
   font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .what {
   color: var(--muted);
