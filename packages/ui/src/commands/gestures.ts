@@ -9,6 +9,7 @@ import {
   type Entry,
   type Id,
   type Item,
+  type Op,
   type Ops,
   type Point,
   type Revert,
@@ -31,6 +32,8 @@ type Gestures = {
   said: string
   /** The box whose text the user is writing on the canvas. */
   editing: Id | null
+  /** The box selected on the canvas, which the inspector shows. */
+  selected: Id | null
   /** The branch label under the pointer, and the one with the focus: the canvas shows the first one's projection. */
   pointer: Projecting | null
   focus: Projecting | null
@@ -42,6 +45,7 @@ export const useGestures = create<Gestures>(() => ({
   confirming: null,
   said: '',
   editing: null,
+  selected: null,
   pointer: null,
   focus: null,
 }))
@@ -251,6 +255,11 @@ export function resizeFrame(id: Id, at: Point, size: { w: number; h: number }): 
     { type: 'set', path: `${id}.at`, value: { x: Math.round(at.x), y: Math.round(at.y) } },
     { type: 'set', path: `${id}.size`, value: { w: Math.round(size.w), h: Math.round(size.h) } },
   ])
+}
+
+/** Changes fields of the subject from a panel: one request, as the user made the change. */
+export function change(ops: Op[]): void {
+  if (syncState().link !== 'stopped' && ops.length > 0) void send(ops)
 }
 
 /** Opens a box's text for writing on the canvas. */

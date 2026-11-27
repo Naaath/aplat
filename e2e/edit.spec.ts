@@ -33,7 +33,7 @@ test('a double-click rewrites a fork in place, Enter on an outcome opens it, Esc
     await page.keyboard.press('Enter')
     await page.getByRole('textbox', { name: 'Text of “API filing”' }).fill('Filing through the API')
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('textbox')).toHaveCount(0)
+    await expect(page.getByRole('main', { name: 'Canvas' }).getByRole('textbox')).toHaveCount(0)
     expect(text('o1')).toBe('API filing')
 
     await page.getByRole('button', { name: 'Decide “No” on “Does each funder expose an API?”' }).focus()
