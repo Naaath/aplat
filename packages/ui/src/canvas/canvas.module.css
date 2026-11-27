@@ -208,3 +208,60 @@
 .canvas:not([data-detail='detail']) :global(.react-flow__edge-attachment) {
   visibility: hidden !important;
 }
+
+/* The destination anchored before the first fork, as the prototype drew it: ink on the canvas colour, its kind
+   above its text, a thick wire to the fork. Its words grow at a distance like a box's (zoom.ts). */
+.anchored {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--ink);
+  box-shadow: var(--shadow);
+  color: var(--canvas);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 17px;
+  pointer-events: none;
+}
+.anchored small {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.anchored span {
+  overflow-wrap: anywhere;
+}
+.canvas:not([data-detail='detail']) .anchored {
+  font-size: calc(14px * var(--grow));
+  line-height: calc(17px * var(--grow));
+}
+.canvas:not([data-detail='detail']) .anchored small {
+  font-size: calc(12px * var(--grow));
+}
+.canvas:not([data-detail='detail']) .anchored span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  overflow: hidden;
+}
+.anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  width: 1px;
+  height: 1px;
+}
+.anchor path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  opacity: 0.75;
+}
