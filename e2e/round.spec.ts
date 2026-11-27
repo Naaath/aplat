@@ -83,7 +83,7 @@ test('the user decides, sees what falls grey, reopens, decides again and hands t
     await expect(decideOn(page, 'Yes', F2)).toHaveAccessibleName(/recommended by the agent/)
     await decideOn(page, 'Yes', F2).click()
     await expect(box(page, 'Outcome: Batch filing')).toHaveAccessibleName(/rejected/)
-    await expect(page.getByText('Everything is decided')).toBeVisible()
+    await expect(page.getByRole('banner').getByText('Everything is decided')).toBeVisible()
 
     const waiting = owner.wait(0)
     await page.getByRole('button', { name: 'Done · send this round to the agent' }).click()
