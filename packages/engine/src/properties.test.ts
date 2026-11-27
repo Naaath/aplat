@@ -18,6 +18,7 @@ import {
 } from './model.ts'
 import { applyOps } from './operations.ts'
 import { applyPatch, replay } from './patch.ts'
+import { ranking } from './ranking.ts'
 import { changesNothing } from './reduce.ts'
 import { create, danger, fork, id, note, outcome, path, session } from './testing.ts'
 
@@ -394,6 +395,18 @@ test('projection: deciding a branch rejects exactly its projection, never the fo
       }
     }),
   )
+})
+
+const projectedOutcomes = (subject: Subject, f: Id, branch: BranchIndex) =>
+  [...projection(subject, f, branch)].filter((x) => subject.items[x]?.kind === 'outcome').length
+
+test('ranking: each fork rejects the outcomes of its smaller projection', () => {
+  always(({ after }) => {
+    if (after === null) return
+    for (const { fork: f, rejects } of ranking(after)) {
+      expect(rejects).toBe(Math.min(projectedOutcomes(after, f, 0), projectedOutcomes(after, f, 1)))
+    }
+  })
 })
 
 // How far back a fork or a twin reaches: mostly the last boxes, so that shapes repeat.
