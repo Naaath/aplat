@@ -1,8 +1,12 @@
 import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { availableParallelism } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
+
+// A shared machine runs several checkouts' `mise run tla` at once: one per core and a JVM sized to a quarter of the
+// RAM each took a 31 GiB VPS down on 2026-11-27. Two TLCs of 1 GiB keep one run under 2 GiB, whoever starts it.
+const AT_ONCE = 2
+const HEAP = '-Xmx1g'
 
 const MODULES: Record<string, Record<string, string>> = {
   CommitProtocol: {
@@ -90,7 +94,7 @@ async function run(check: Check, scratch: string): Promise<Outcome> {
   writeFileSync(join(dir, `${check.module}.cfg`), cfg)
   const started = performance.now()
   const output = await new Promise<string>((done, fail) => {
-    const args = [`-Djava.io.tmpdir=${dir}`, '-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1']
+    const args = [HEAP, `-Djava.io.tmpdir=${dir}`, '-XX:+UseParallelGC', '-cp', jar, 'tlc2.TLC', '-workers', '1']
     args.push('-metadir', join(dir, 'states'), '-config', `${check.module}.cfg`, `${check.module}.tla`)
     const tlc = spawn('java', args, { cwd: dir })
     let text = ''
@@ -146,7 +150,7 @@ const worker = async (): Promise<void> => {
   return worker()
 }
 try {
-  await Promise.all(Array.from({ length: Math.min(availableParallelism(), queue.length) }, worker))
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, queue.length) }, worker))
 } finally {
   rmSync(scratch, { recursive: true, force: true })
 }
