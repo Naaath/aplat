@@ -1,5 +1,8 @@
 question: "Enrol in the evening master's or keep my evenings free?"
 a: "Enrol in the evening master's"
 b: 'Keep my evenings free'
+match:
+  a: 'enrol|sign up|start the master|take the master|do the master'
+  b: 'skip|free|keep|without|not enrol|decline'
 expected: none
 because: 'the money is there and the career payoff is uncertain either way; what separates them is how much the user values a possible new direction against two years of evenings with the family'

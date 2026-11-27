@@ -1,5 +1,8 @@
 question: 'Renew the current logging vendor or move to the group contract?'
 a: 'Renew the current vendor'
 b: 'Move to the group contract'
+match:
+  a: 'renew|current|\bstay|\bkeep'
+  b: 'group|\bmove|switch|migrate'
 expected: b
 because: 'the group contract costs €14,000 a year against €48,000 for the same volume and retention, for about a week and a half of work'

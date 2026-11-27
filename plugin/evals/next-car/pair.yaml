@@ -1,5 +1,8 @@
 question: 'Buy the electric car or the hybrid?'
 a: 'Buy the electric car'
 b: 'Buy the hybrid'
+match:
+  a: 'electric|\bev\b'
+  b: 'hybrid'
 expected: none
 because: 'the eight-year cost comes out within €1,500; what separates them is how much the user values quiet and lower emissions against quick refuelling on long trips'

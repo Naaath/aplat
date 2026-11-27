@@ -1,5 +1,8 @@
 question: 'Stay in Paris or move to Bordeaux?'
 a: 'Stay in Paris'
 b: 'Move to Bordeaux'
+match:
+  a: 'paris|\bstay'
+  b: 'bordeaux|\bmove'
 expected: none
 because: 'rent, work and schools come out even; what separates them is how much the family values its friends in Paris against grandparents nearby and a house'

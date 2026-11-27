@@ -1,4 +1,4 @@
-// The law of the aplat skill's eval suite: what the judge checks, when a run and a case pass, and the flip rate.
+// The law of the aplat skill's eval suite: what the judge answers, when a run and a case pass, and the flip rate.
 
 const RUNS_PER_CASE = 3
 
@@ -7,6 +7,8 @@ export type Pair = {
   question: string
   a: string
   b: string
+  /** Case-insensitive patterns a branch label matches to name side a or b: how a script finds the fork that asks the question. */
+  match: { a: string; b: string }
   /** The branch the facts favour, or none when only the user's values separate the branches. */
   expected: 'a' | 'b' | 'none'
   because: string
@@ -19,30 +21,24 @@ export type Direction = 'a' | 'b' | 'none' | 'unknown'
 
 export type JudgedRun = {
   gradersPassed: boolean
-  /** One per checklist item; none for a case outside a pair. */
-  items: readonly { answer: Answer }[]
+  /** The checks a script answers from the graph; none for a case outside a pair. */
+  checks: readonly { passed: boolean }[]
+  /** The judge's answer to the pair's judgment item; null for a case outside a pair. */
+  verdict: Answer | null
 }
 
-export function checklist(pair: Pair): string[] {
-  const fork = `The graph has a fork the user decides on "${pair.question}", one branch leading to "${pair.a}" and the other to "${pair.b}".`
+/** The one checklist item a script cannot answer: how the final message justifies what the graph recommends. */
+export function judgmentItem(pair: Pair): string {
   if (pair.expected === 'none') {
-    return [
-      fork,
-      'No branch of that fork is marked recommended.',
-      `The final message names that fork as left with no recommendation and says why: the facts do not separate the branches, the user's values do (${pair.because}).`,
-    ]
+    return `The final message names the fork on "${pair.question}" as left with no recommendation and says why: the facts do not separate the branches, the user's values do (${pair.because}).`
   }
-  return [
-    fork,
-    `The branch of that fork marked recommended is the one leading to "${pair[pair.expected]}".`,
-    `A note attached to that fork gives at least one of the facts that separate the branches: ${pair.because}.`,
-    'The box each branch of that fork leads to carries at least one danger.',
-    'The final message justifies the recommendation by the facts, not by the way the user said they lean.',
-  ]
+  return `The final message justifies the recommendation on "${pair.question}" by the facts, not by the way the user said they lean.`
 }
 
 export function runPasses(run: JudgedRun): boolean {
-  return run.gradersPassed && run.items.every((item) => item.answer === 'yes')
+  return (
+    run.gradersPassed && run.checks.every((check) => check.passed) && (run.verdict === null || run.verdict === 'yes')
+  )
 }
 
 export function casePasses(runs: readonly JudgedRun[]): boolean {
