@@ -1,5 +1,16 @@
 import { attached, cascade, forksOf, parents, reach } from './graph.ts'
-import { isId, isTop, type Actor, type Entry, type Id, type Op, type Path, type Subject, type Top } from './model.ts'
+import {
+  isId,
+  isTop,
+  type Actor,
+  type Change,
+  type Entry,
+  type Id,
+  type Op,
+  type Path,
+  type Subject,
+  type Top,
+} from './model.ts'
 import { applyOps } from './operations.ts'
 import { applyPatch, replay } from './patch.ts'
 
@@ -77,6 +88,8 @@ export function conflict(
   actor: Actor,
   base: number,
   ops: readonly Op[],
+  extra: readonly Target[] = [],
+  then: readonly Change[] = [],
 ): Conflict | null {
   const since = log.slice(base)
   const others = since.filter((entry) => entry.actor !== actor)
@@ -84,7 +97,11 @@ export function conflict(
   const seen = since
     .filter((entry) => entry.actor === actor)
     .reduce((at, entry) => applyPatch(at, entry.patch), replay(log.slice(0, base)))
-  const prints = new Set<string>([...footprints(seen, ops), ...footprints(subject, ops)])
+  const prints = new Set<string>([
+    ...extra,
+    ...footprints(applyPatch(seen, then), ops),
+    ...footprints(applyPatch(subject, then), ops),
+  ])
   for (const entry of others) {
     for (const change of entry.patch) {
       const item = targetOf(change.path)
@@ -94,6 +111,31 @@ export function conflict(
     }
   }
   return null
+}
+
+/**
+ * The two checks of an undo or a redo of `target` that writes `patch` ("Conflicts"): what it takes back, since
+ * `target`; then each fork it leaves decided where it wrote `chosen` or `$item`, as a `decide` from `base`.
+ */
+export function revertConflict(
+  subject: Subject,
+  log: readonly Entry[],
+  actor: Actor,
+  base: number,
+  target: Entry,
+  { inverse, patch }: { inverse: readonly Op[]; patch: readonly Change[] },
+): Conflict | null {
+  const items = target.patch.flatMap(({ path }) => (isPosition(path) ? [] : (targetOf(path) ?? [])))
+  const after = applyPatch(subject, patch)
+  const decisions = patch.flatMap(({ path }): Op[] => {
+    const [fork = '', field] = path.split('.')
+    if (!isId(fork) || (field !== 'chosen' && field !== '$item')) return []
+    const item = after.items[fork]
+    return item?.kind === 'fork' && item.chosen !== null ? [{ type: 'decide', fork, branch: item.chosen }] : []
+  })
+  return (
+    conflict(subject, log, actor, target.v, inverse, items) ?? conflict(subject, log, actor, base, decisions, [], patch)
+  )
 }
 
 /** The first decided fork whose decision context, or a note or a danger attached to it, holds one of `ids`. */

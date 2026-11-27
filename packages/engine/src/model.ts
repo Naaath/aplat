@@ -118,6 +118,12 @@ export type Op =
   | { type: 'reopen'; fork: Id }
   | { type: 'done' }
 
+/** An undo or a redo of entry `v`, always alone in its request: docs/format.md, "Undo and redo". */
+export type Revert = { type: 'undo'; v: number } | { type: 'redo'; v: number }
+
+/** What a request or an entry does: operations applied in order, or one undo or redo. */
+export type Ops = Op[] | [Revert]
+
 /** One path an entry changed, from one value to another; `null` on `$item` means absent. */
 export type Change = { path: Path; from: Json; to: Json }
 
@@ -127,9 +133,9 @@ export type Entry = {
   v: number
   actor: Actor
   base: number
-  ops: Op[]
+  ops: Ops
   patch: Change[]
 }
 
 /** A request: the version its actor last saw, and the operations to apply all together or not at all. */
-export type Request = { base: number; ops: Op[] }
+export type Request = { base: number; ops: Ops }

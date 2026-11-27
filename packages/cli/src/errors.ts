@@ -9,6 +9,9 @@ export const ERRORS = {
   'key-reused': 2,
   invalid: 2,
   forbidden: 2,
+  'not-on-stack': 2,
+  'nothing-to-undo': 2,
+  'cannot-undo': 2,
   'not-a-round': 2,
   exists: 2,
   locked: 2,
@@ -31,7 +34,20 @@ export const ANSWERS: Record<string, readonly ErrorCode[]> = {
   new: ['exists', 'locked', 'edited', 'io', 'sandboxed'],
   show: ['no-such-subject', 'edited'],
   validate: ['no-such-subject', 'edited', 'invalid'],
-  apply: ['no-such-subject', 'edited', 'locked', 'io', 'invalid', 'conflict', 'forbidden', 'key-reused', 'sandboxed'],
+  apply: [
+    'no-such-subject',
+    'edited',
+    'locked',
+    'io',
+    'invalid',
+    'conflict',
+    'forbidden',
+    'key-reused',
+    'sandboxed',
+    'not-on-stack',
+    'nothing-to-undo',
+    'cannot-undo',
+  ],
   report: ['no-such-subject', 'edited', 'not-a-round'],
   schema: [],
   '--version': [],
@@ -127,6 +143,24 @@ export function refusedBy(refusal: EngineRefusal, ops: readonly Op[], slug: stri
             : `${detail.fork} is decided: leave its decision context as it is. You may attach a new note or danger there, or ask the user to reopen ${detail.fork}.`,
       }
     }
+    case 'not-on-stack':
+      return {
+        error: 'not-on-stack',
+        detail: refusal.detail,
+        hint: `Entry ${refusal.detail.v} is not on your stack: undo one of your own entries you have not undone, or redo one of your undo entries before you write anything else.`,
+      }
+    case 'nothing-to-undo':
+      return {
+        error: 'nothing-to-undo',
+        detail: refusal.detail,
+        hint: `Entry ${refusal.detail.v} has nothing left to take back, since every path it changed was written after it: try the next entry down your stack.`,
+      }
+    case 'cannot-undo':
+      return {
+        error: 'cannot-undo',
+        detail: refusal.detail,
+        hint: `Taking this entry back would break ${refusal.detail.reason} on ${refusal.detail.item}: fix ${refusal.detail.item} first, or try the next entry down your stack.`,
+      }
     case 'invalid':
       break
   }

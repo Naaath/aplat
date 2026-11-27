@@ -3,13 +3,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Violation } from './guard.ts'
 
-// Error codes the format already describes and the CLI does not answer yet, each with its issue.
-const PLANNED: Record<string, number> = {
-  'not-on-stack': 15,
-  'nothing-to-undo': 15,
-  'cannot-undo': 15,
-}
-
 const FILE = 'docs/format.md'
 
 type Row = { cells: string[]; line: number }
@@ -80,9 +73,6 @@ export function check(root: string): Violation[] {
     message,
     fix,
   })
-  const planned = Object.entries(PLANNED)
-    .map(([code, issue]) => `${code} (#${issue})`)
-    .join(', ')
   const http = statuses(text)
   const coded = Object.values(STATUSES)
     .map(({ status, error }) => `${status} ${error ?? '*'}`)
@@ -114,11 +104,10 @@ export function check(root: string): Violation[] {
     ...documented.flatMap(({ code, exit, line }) => {
       const expected = cli.get(code)
       if (expected === undefined) {
-        if (PLANNED[code]) return []
         return [
           violation(
             `${code} is in ${FILE}, not in the CLI`,
-            `add ${code} to ERRORS in packages/cli/src/errors.ts, or delete its row; only ${planned} may be planned`,
+            `add ${code} to ERRORS in packages/cli/src/errors.ts, or delete its row`,
             line,
           ),
         ]
@@ -132,11 +121,6 @@ export function check(root: string): Violation[] {
         ),
       ]
     }),
-    ...Object.keys(PLANNED)
-      .filter((code) => cli.has(code))
-      .map((code) =>
-        violation(`${code} is planned and in the CLI`, `remove ${code} from PLANNED in scripts/guards/errors.ts`),
-      ),
     ...[...cli.keys()]
       .filter((code) => !documented.some((row) => row.code === code))
       .map((code) =>
