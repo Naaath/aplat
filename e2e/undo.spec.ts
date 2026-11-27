@@ -148,3 +148,40 @@ test('a redo an agent blocked says the next redo puts back the one before', asyn
     owner.stop()
   }
 })
+
+test('while the pre-mortem dialog or the context menu is open, Ctrl-Z does nothing behind it', async ({ page }) => {
+  const owner = agent()
+  try {
+    await page.goto(
+      owner.start('Undo', [
+        ...SUBJECT,
+        { type: 'create', id: 'o4', item: outcome('Courier filing') },
+        {
+          type: 'create',
+          id: 'f2',
+          item: fork('Do we sign now?', 'o3', 'o4', { irreversible: true, premortem: 'Too early' }),
+        },
+      ]),
+    )
+    await box(page, `Fork: ${F1}`).focus()
+    await page.keyboard.press('1')
+    await expect.poll(() => chosen(owner, 'f1')).toBe(0)
+
+    await box(page, 'Fork: Do we sign now?').focus()
+    await page.keyboard.press('1')
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    expect(chosen(owner, 'f1')).toBe(0)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('alertdialog')).toBeHidden()
+
+    await box(page, `Fork: ${F1}`).click({ button: 'right' })
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(page.getByRole('menu')).toBeVisible()
+    expect(chosen(owner, 'f1')).toBe(0)
+  } finally {
+    owner.stop()
+  }
+})
