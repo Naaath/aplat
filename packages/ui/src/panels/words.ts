@@ -11,7 +11,7 @@ export const WORDS = {
     waits: 'Waits',
     revisit: 'Revisit when',
     newLater: 'Something to decide later',
-    newRevisit: 'the rest is decided',
+    newRevisit: 'When to come back to it',
     addLater: 'Add what waits',
     close: 'Close',
   },
