@@ -1,29 +1,84 @@
-// The user's commands, one table: the keyboard reads it, and the toolbar and the context menu will (tldraw's actions,
+// The user's commands, one table: the keyboard and the context menu read it, and the toolbar will (tldraw's actions,
 // docs/sources.md). The arrow keys stay with the canvas: they walk its branches, they command nothing.
-import type { BranchIndex, Id } from '@aplat/engine'
-import { cancel, decide, takeBack, useGestures } from './gestures.ts'
+import type { BranchIndex, Id, Item, Subject } from '@aplat/engine'
+import { cancel, decide, reopen, swapKind, takeBack, useGestures } from './gestures.ts'
 import { view } from './view.ts'
+import { MENU } from './words.ts'
 
-/** What a command acts on: the box with the focus, if any. */
-type Target = { box: Id | null }
+/** What a command acts on: the box with the focus, or the one the menu opened on, if any. */
+export type Target = { box: Id | null }
 
-type Command = {
+export type Command = {
   /** The keys that run it, as `chord` writes a key press: `Mod+Shift+Z`, `Shift+1`, `1`, `Escape`. */
   keys: readonly string[]
-  /** `box`: only while a box has the focus. */
+  /** `box`: only on a box. */
   on: 'box' | 'page'
+  /** It changes the subject, so a stopped page offers it disabled. */
+  writes?: true
+  /** How the context menu offers it on its target, if it offers it there. */
+  label?: (item: Item | undefined) => string | null
   run: (target: Target) => void
 }
 
-const decideBranch = (branch: BranchIndex) => (target: Target) => {
-  if (target.box) decide(target.box, branch)
-}
+/** A fork the user can still decide this way, and the branch's label. */
+const decidable = (item: Item | undefined, branch: BranchIndex) =>
+  item?.kind === 'fork' && item.decidedBy === 'user' && item.chosen !== branch ? item.branches[branch].label : null
+
+const decideBranch = (branch: BranchIndex): Command => ({
+  keys: [String(branch + 1)],
+  on: 'box',
+  writes: true,
+  label: (item) => {
+    const label = decidable(item, branch)
+    return label === null ? null : MENU.decide(label)
+  },
+  run: (target) => {
+    if (target.box) decide(target.box, branch)
+  },
+})
 
 const COMMANDS: readonly Command[] = [
-  { keys: ['Mod+Z'], on: 'page', run: () => void takeBack('undo').then(view.show) },
-  { keys: ['Mod+Shift+Z'], on: 'page', run: () => void takeBack('redo').then(view.show) },
-  { keys: ['Shift+1'], on: 'page', run: () => view.fit() },
-  { keys: ['Shift+2'], on: 'page', run: () => view.fitSelection() },
+  decideBranch(0),
+  decideBranch(1),
+  {
+    keys: [],
+    on: 'box',
+    writes: true,
+    label: (item) => (item?.kind === 'fork' && item.chosen !== null ? MENU.reopen : null),
+    run: (target) => {
+      if (target.box) reopen(target.box)
+    },
+  },
+  {
+    keys: [],
+    on: 'box',
+    writes: true,
+    label: (item) => (item?.kind === 'note' || item?.kind === 'danger' ? MENU.swap(item.kind) : null),
+    run: (target) => {
+      if (target.box) swapKind(target.box)
+    },
+  },
+  {
+    keys: ['Shift+2'],
+    on: 'page',
+    label: (item) => (item ? MENU.zoomBox : null),
+    run: () => view.fitSelection(),
+  },
+  { keys: ['Shift+1'], on: 'page', label: () => MENU.fit, run: () => view.fit() },
+  {
+    keys: ['Mod+Z'],
+    on: 'page',
+    writes: true,
+    label: () => MENU.undo,
+    run: () => void takeBack('undo').then(view.show),
+  },
+  {
+    keys: ['Mod+Shift+Z'],
+    on: 'page',
+    writes: true,
+    label: () => MENU.redo,
+    run: () => void takeBack('redo').then(view.show),
+  },
   {
     keys: ['Escape'],
     on: 'page',
@@ -34,8 +89,6 @@ const COMMANDS: readonly Command[] = [
       view.show([confirming.fork])
     },
   },
-  { keys: ['1'], on: 'box', run: decideBranch(0) },
-  { keys: ['2'], on: 'box', run: decideBranch(1) },
 ]
 
 /** A key press as the table writes it: Mod for Ctrl or Cmd, Shift, then the key, a digit by its place on the keyboard. */
@@ -48,4 +101,14 @@ export function chord(event: { key: string; code: string; ctrlKey: boolean; meta
 /** The command a key press runs on its target, if any. */
 export function commandFor(pressed: string, target: Target): Command | undefined {
   return COMMANDS.find((command) => command.keys.includes(pressed) && (command.on === 'page' || target.box !== null))
+}
+
+/** What the context menu offers on a target of the subject, in the table's order, each with its label. */
+export function menuFor({ box }: Target, subject: Subject): { command: Command; label: string }[] {
+  const item = box ? subject.items[box] : undefined
+  return COMMANDS.flatMap((command) => {
+    if (command.on === 'box' && !item) return []
+    const label = command.label?.(item) ?? null
+    return label === null ? [] : [{ command, label }]
+  })
 }

@@ -164,3 +164,39 @@
   font-family: var(--f-mono);
   font-size: 11px;
 }
+
+/* The context menu, the prototype's: a raised panel of rows, each command's keys at its right. */
+.menu {
+  z-index: 30;
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--pop);
+  color: var(--ink);
+  font-size: 13px;
+}
+.item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 4px;
+  outline: none;
+  cursor: default;
+}
+.item[data-highlighted] {
+  background: var(--accent);
+  color: var(--surface);
+}
+.item[data-disabled] {
+  color: var(--muted);
+}
+.item kbd {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  opacity: 0.75;
+}
