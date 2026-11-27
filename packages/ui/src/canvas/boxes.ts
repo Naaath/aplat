@@ -158,7 +158,10 @@ type Drawn = {
   changesNothing: ReadonlySet<Id>
 }
 
-/** The nodes, keeping from the previous ones what React Flow owns: selection, measures, a drag in progress. */
+/**
+ * The nodes, keeping from the previous ones what React Flow owns: selection, measures, a drag in progress. They come
+ * in the order Tab walks them: the ranked forks in ranked order, then the rest in the order of `items`.
+ */
 export function toNodes(
   subject: Subject,
   { rejected, fresh, createdBy, warnings, at, ranking, changesNothing }: Drawn,
@@ -166,28 +169,31 @@ export function toNodes(
 ): BoxNode[] {
   const before = new Map(previous.map((node) => [node.id, node]))
   const rank = new Map(ranking.map((ranked, index) => [ranked.fork, index + 1]))
-  return itemsOf(subject).map(([id, item]): BoxNode => {
-    const old = before.get(id)
-    const { width, height } =
-      item.kind === 'frame' && item.size ? { width: item.size.w, height: item.size.h } : SIZE[item.kind]
-    return {
-      id,
-      type: item.kind,
-      data: { id },
-      position: old?.dragging ? old.position : (at.get(id) ?? { x: 0, y: 0 }),
-      width,
-      height,
-      zIndex: item.kind === 'frame' ? -1 : 0,
-      ariaLabel: ariaLabel(item, rejected.has(id), fresh.has(id), createdBy.get(id), warnings.get(id) ?? [], {
-        rank: rank.get(id) ?? 0,
-        first: ranking[0]?.fork === id ? ranking[0] : undefined,
-        same: changesNothing.has(id),
-      }),
-      selected: old?.selected,
-      dragging: old?.dragging,
-      measured: old?.measured,
-    }
-  })
+  const order = (id: Id) => rank.get(id) ?? rank.size + 1
+  return itemsOf(subject)
+    .toSorted(([a], [b]) => order(a) - order(b))
+    .map(([id, item]): BoxNode => {
+      const old = before.get(id)
+      const { width, height } =
+        item.kind === 'frame' && item.size ? { width: item.size.w, height: item.size.h } : SIZE[item.kind]
+      return {
+        id,
+        type: item.kind,
+        data: { id },
+        position: old?.dragging ? old.position : (at.get(id) ?? { x: 0, y: 0 }),
+        width,
+        height,
+        zIndex: item.kind === 'frame' ? -1 : 0,
+        ariaLabel: ariaLabel(item, rejected.has(id), fresh.has(id), createdBy.get(id), warnings.get(id) ?? [], {
+          rank: rank.get(id) ?? 0,
+          first: ranking[0]?.fork === id ? ranking[0] : undefined,
+          same: changesNothing.has(id),
+        }),
+        selected: old?.selected,
+        dragging: old?.dragging,
+        measured: old?.measured,
+      }
+    })
 }
 
 export function toEdges(subject: Subject, rejected: ReadonlySet<Id>): (BranchEdge | AttachmentEdge)[] {

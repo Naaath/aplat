@@ -81,9 +81,15 @@ function Board() {
     const { at, drawn: remembered } = layout(display, drawn.current)
     drawn.current = remembered
     where.current = at
-    setNodes((previous) =>
-      toNodes(display, { rejected, fresh, createdBy, warnings, at, ranking, changesNothing }, previous),
-    )
+    setNodes((previous) => {
+      const next = toNodes(display, { rejected, fresh, createdBy, warnings, at, ranking, changesNothing }, previous)
+      if (!wrapper.current?.contains(document.activeElement)) return next
+      // While the focus walks the canvas, the order Tab follows holds, so a fork just decided keeps its place and the
+      // forks after it stay reachable; a new box goes last. Leaving the canvas sorts again.
+      const was = new Map(previous.map((node, index) => [node.id, index]))
+      const place = (id: string) => was.get(id) ?? previous.length
+      return next.toSorted((a, b) => place(a.id) - place(b.id))
+    })
   }, [display, rejected, fresh, createdBy, warnings, ranking, changesNothing, log])
 
   // The whole subject when it fits at a legible zoom; else its top, from the left, at the floor.
@@ -119,31 +125,42 @@ function Board() {
 
   const element = (id: Id) => wrapper.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)
 
-  const focusBox = (id: Id) => {
-    const target = element(id)
-    if (!target || !wrapper.current) return
-    target.focus({ preventScroll: true })
-    setNodes((all) => all.map((node) => ({ ...node, selected: node.id === id })))
-    const seen = wrapper.current.getBoundingClientRect()
-    const box = target.getBoundingClientRect()
-    if (box.left < seen.left || box.right > seen.right || box.top < seen.top || box.bottom > seen.bottom) {
-      const node = flow.getNode(id)
-      if (node) {
-        const x = node.position.x + (node.width ?? 0) / 2
-        void flow.setCenter(x, node.position.y + (node.height ?? 0) / 2, { zoom: flow.getZoom(), duration: motion() })
-      }
-    }
+  const focusBox = (id: Id) => element(id)?.focus({ preventScroll: true })
+
+  // A box out of view comes to the middle, at the same zoom. Measured in flow coordinates: when the focus lands, the
+  // browser has already scrolled the wrapper to the box, so the box's DOM rect lies.
+  const show = (id: Id) => {
+    const node = flow.getNode(id)
+    const box = wrapper.current
+    if (!node || !box) return
+    const { x, y, zoom } = flow.getViewport()
+    const [width, height] = [node.width ?? 0, node.height ?? 0]
+    const [left, top] = [node.position.x * zoom + x, node.position.y * zoom + y]
+    if (left >= 0 && top >= 0 && left + width * zoom <= box.clientWidth && top + height * zoom <= box.clientHeight)
+      return
+    void flow.setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom, duration: motion() })
   }
 
   useEffect(() => {
     reach = focusBox
   })
 
-  // A box reached with Tab is selected, as a click selects it: the keys act on it and its Reopen shows.
+  // A box reached with Tab is selected, as a click selects it: the keys act on it and its Reopen shows. A focus
+  // anywhere in a box out of view brings it into view, since `disableKeyboardA11y` also turns off React Flow's own.
   const focused = (event: FocusEvent) => {
-    const target = event.target instanceof Element && event.target.matches('.react-flow__node') ? event.target : null
+    const target = event.target instanceof Element ? event.target.closest('.react-flow__node') : null
     const id = target ? parseId(target.getAttribute('data-id') ?? '') : null
-    if (id) setNodes((all) => all.map((node) => ({ ...node, selected: node.id === id })))
+    if (!id) return
+    if (target === event.target) setNodes((all) => all.map((node) => ({ ...node, selected: node.id === id })))
+    show(id)
+  }
+
+  // The focus leaving the canvas sorts the boxes again in the order of the ranking.
+  const blurred = (event: FocusEvent) => {
+    if (event.relatedTarget instanceof Node && wrapper.current?.contains(event.relatedTarget)) return
+    setNodes((all) =>
+      toNodes(display, { rejected, fresh, createdBy, warnings, at: where.current, ranking, changesNothing }, all),
+    )
   }
 
   const keys = (event: KeyboardEvent) => {
@@ -204,6 +221,7 @@ function Board() {
       tabIndex={-1}
       onKeyDown={keys}
       onFocus={focused}
+      onBlur={blurred}
     >
       <ReactFlow<BoxNode, BranchEdge | AttachmentEdge>
         nodes={boxes}

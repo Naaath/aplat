@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { empty, parseId, type Fork, type Id, type Item, type Subject } from '@aplat/engine'
-import { layout, say } from './boxes.ts'
+import { layout, say, toNodes } from './boxes.ts'
 
 const id = (raw: string): Id => {
   const parsed = parseId(raw)
@@ -47,4 +47,28 @@ test('a warning names its branch by position when both branches carry the same l
   expect(say({ item: id('f1'), warning: 'recommended-without-danger', branch: 1 }, same)).toBe(
     'Branch 2 leads to a box with no danger',
   )
+})
+
+test('the boxes come in the order Tab walks them: the ranked forks in ranked order, then the rest in items order', () => {
+  const s = subject({
+    o1: outcome,
+    f1: fork('o1', 'f2', null),
+    f2: fork('o1', 'f3', null),
+    o2: outcome,
+    f3: fork('o2', 'o1', null),
+  })
+  const ranking = [
+    { fork: id('f3'), irreversible: true, rejects: 0 },
+    { fork: id('f1'), irreversible: false, rejects: 1 },
+  ]
+  const drawn = {
+    rejected: new Set<Id>(),
+    fresh: new Set<Id>(),
+    createdBy: new Map(),
+    warnings: new Map(),
+    at: new Map(),
+    ranking,
+    changesNothing: new Set<Id>(),
+  }
+  expect(toNodes(s, drawn, []).map((node) => node.id)).toEqual(['f3', 'f1', 'o1', 'f2', 'o2'])
 })
