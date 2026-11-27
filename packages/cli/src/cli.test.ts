@@ -95,15 +95,24 @@ test('an unexpected error answers internal and leaves its stack in a crash file 
   expect(readFileSync(file, 'utf8')).toContain('aplat show s')
 })
 
-test('apply with no server answers its committed entry even when the snapshot cannot be written', () => {
+test('a snapshot that cannot be written fails no apply: stderr and requests.jsonl say why, and no temporary file stays', () => {
   const w = workspace()
   w.aplat(['new', 's'])
   // A folder where the snapshot goes: renaming a new snapshot over it fails, as a full disk fails the write.
   rmSync(join(w.subject('s'), 'subject.json'))
   mkdirSync(join(w.subject('s'), 'subject.json'))
   const applied = w.aplat(['apply', 's', '-', '--base', '0'], { stdin: json(FILING.slice(0, 1)) })
-  expect(applied).toMatchObject({ code: 0, json: { v: 1 } })
+  expect(applied).toMatchObject({
+    code: 0,
+    json: { v: 1 },
+    err: expect.stringContaining('subject.json was not written'),
+  })
   expect(w.log('s').trim().split('\n')).toHaveLength(1)
+  const requests = readFileSync(join(w.subject('s'), 'requests.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+  expect(JSON.parse(requests.at(-1) ?? '')).toMatchObject({ snapshot: expect.stringContaining('was not written') })
+  expect(readdirSync(w.subject('s')).filter((name) => name.endsWith('.tmp'))).toEqual([])
 })
 
 test('apply refuses a malformed request with invalid before the engine sees it, and writes nothing', () => {

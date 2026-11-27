@@ -234,16 +234,18 @@ test('an owner past its probe that answers what no route answers gets internal, 
   void broken.stop(true)
 })
 
-test('an entry the log lacks is internal: a program on a stale port cannot fake a commit', async () => {
+test('a program on a stale port cannot fake a commit, a Done or a close: each answer the log belies is internal', async () => {
   const w = workspace()
-  w.aplat(['new', 'filing'])
-  // It answers the probe as an owner does, and any request as an accepted entry it never wrote.
+  w.aplat(['new', 'filing', '--title', 'Filing'])
+  // It answers the probe as an owner does, any request as entry 1 under the request's key, which the log holds under
+  // another, any wait as a Done at entry 1, which is no Done, and any close as done.
   const forger = Bun.serve({
     port: 0,
     async fetch(request) {
-      if (new URL(request.url).pathname === '/subject') {
-        return Response.json({ slug: 'filing', version: 0, subject: { version: 0 } })
-      }
+      const { pathname } = new URL(request.url)
+      if (pathname === '/subject') return Response.json({ slug: 'filing', version: 1, subject: { version: 1 } })
+      if (pathname === '/done') return Response.json({ done: 1 })
+      if (pathname === '/close') return Response.json({ closed: true })
       const { key, base, ops } = JSON.parse(await request.text())
       const at = new Date().toISOString()
       const kept: unknown[] = []
@@ -264,11 +266,12 @@ test('an entry the log lacks is internal: a program on a stale port cannot fake 
   })
   writeFileSync(serverJson(w), json({ pid: 1, port: forger.port, pageToken: 'p', agentToken: 'a' }))
   const holder = await holding(w)
-  expect(await w.spawn(['apply', 'filing', opsFile(w, 0), '--base', '0'])).toMatchObject({
-    code: 1,
-    json: { error: 'internal', hint: expect.stringContaining(`port ${forger.port}`) },
-  })
-  expect(w.log('filing')).toBe('')
+  const log = w.log('filing')
+  const belied = { code: 1, json: { error: 'internal', hint: expect.stringContaining(`port ${forger.port}`) } }
+  expect(await w.spawn(['apply', 'filing', opsFile(w, 0), '--base', '1'])).toMatchObject(belied)
+  expect(await w.spawn(['wait', 'filing', '--after', '0'])).toMatchObject(belied)
+  expect(await w.spawn(['close', 'filing'])).toMatchObject(belied)
+  expect(w.log('filing')).toBe(log)
   holder.kill('SIGKILL')
   await holder.exited
   void forger.stop(true)
