@@ -248,3 +248,88 @@ test('a stopped page takes no decision, no Reopen and no Done', async ({ page })
     owner.stop()
   }
 })
+
+/** The OKLCH hue, in degrees, of a computed `rgb(...)` colour. */
+const hue = (rgb: string) => {
+  const [r = 0, g = 0, b = 0] = (rgb.match(/[\d.]+/g) ?? []).map((c) => {
+    const v = Number(c) / 255
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  })
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  const a = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+  const bb = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  return (Math.atan2(bb, a) * 180) / Math.PI
+}
+// The Okabe-Ito hues, told apart under every colour-vision deficiency, in OKLCH degrees.
+const OKABE_ITO = {
+  orange: hue('rgb(230, 159, 0)'),
+  green: hue('rgb(0, 158, 115)'),
+  vermillion: hue('rgb(213, 94, 0)'),
+}
+const OKABE_ITO_MORE = { blue: hue('rgb(0, 114, 178)'), yellow: hue('rgb(240, 228, 66)') }
+
+/** A state's painted colour, by its text or its fill, and its text on the ground behind it. */
+const read = async (at: Locator, by: 'color' | 'backgroundColor') => {
+  const [painted, text] = await Promise.all([
+    at.evaluate((el, property) => getComputedStyle(el)[property], by, { timeout: 5000 }),
+    legibility(at),
+  ])
+  return { painted, ...text }
+}
+const judge = (
+  name: string,
+  { painted, ink, ground }: { painted: string; ink: string; ground: string },
+  want: number,
+) => ({
+  name,
+  off: Math.round(Math.abs(hue(painted) - want)),
+  contrast: contrast(ink, ground),
+})
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`each state speaks in its Okabe-Ito hue and reads at 4.5:1, ${colorScheme}`, async ({ browser }) => {
+    const owner = agent()
+    const context = await browser.newContext({ colorScheme, viewport: { width: 1440, height: 900 } })
+    try {
+      const page = await context.newPage()
+      await page.goto(
+        owner.start('Hues', [
+          ...FILING,
+          { type: 'create', id: 'n1', item: { kind: 'note', text: 'Two funders publish an API.', on: 'f2' } },
+          { type: 'create', id: 'd1', item: { kind: 'danger', text: 'A filing cannot be recalled.', on: 'f3' } },
+        ]),
+      )
+      await settled(page)
+      const f2 = box(page, `Fork: ${F2}`)
+      const f3 = box(page, `Fork: ${F3}`)
+      const recommended = await read(decideOn(page, 'Yes', F2), 'color')
+      await decideOn(page, 'No', F2).click()
+      const states = [
+        { name: 'rank', hue: OKABE_ITO.orange, at: f3.getByText('1', { exact: true }), by: 'backgroundColor' },
+        {
+          name: 'chosen',
+          hue: OKABE_ITO.green,
+          at: f2.getByRole('button', { name: /decided/ }),
+          by: 'backgroundColor',
+        },
+        { name: 'irreversible', hue: OKABE_ITO.vermillion, at: f3.getByText('Irreversible'), by: 'backgroundColor' },
+        { name: 'note', hue: OKABE_ITO_MORE.yellow, at: page.getByText('Note', { exact: true }), by: 'color' },
+        { name: 'danger', hue: OKABE_ITO.vermillion, at: page.getByText('Danger', { exact: true }), by: 'color' },
+      ] as const
+      // Polled: a decided label's fill eases over 120 ms.
+      const wrong = async () =>
+        [
+          judge('recommended', recommended, OKABE_ITO_MORE.blue),
+          ...(await Promise.all(
+            states.map(async ({ name, hue: want, at, by }) => judge(name, await read(at, by), want)),
+          )),
+        ].filter(({ off, contrast: c }) => off > 8 || c < 4.5)
+      await expect.poll(wrong).toEqual([])
+    } finally {
+      await context.close()
+      owner.stop()
+    }
+  })
+}
