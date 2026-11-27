@@ -85,7 +85,7 @@ Checked after the last of a request's operations is applied, before anything is 
 
 1. `two-branches`: a fork has exactly two branches. The type of a fork's `branches` holds exactly two, so a parsed request cannot break it.
 2. `no-dangling`: every `to` names an existing fork or outcome, and every `on` an existing item.
-3. `no-cycle`: no path through branches returns to a fork it left.
+3. `no-cycle`: no path through branches returns to a fork it left. The item named is a fork on the loop that the request changed, when there is one: the fork whose branch was pointed back.
 4. `world-undecided`: a world fork has `chosen` and `recommended` equal to `null`.
 5. `premortem`: a decided irreversible fork has a `premortem` that is not blank (whitespace alone is none).
 

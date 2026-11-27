@@ -17,8 +17,10 @@ function dangling(subject: Subject): Id | undefined {
   })?.[0]
 }
 
-// Depth-first: a fork met again while still on the path closes a cycle, and is the one named.
-function cycle(subject: Subject): Id | undefined {
+// Depth-first: a fork met again while still on the path closes a cycle, and is the one named. The walk starts from the
+// forks the request changed: a loop it closes runs through one of them, and that fork is named, the one the user
+// pointed back.
+function cycle(subject: Subject, changed: readonly Id[]): Id | undefined {
   const done = new Set<Id>()
   const onPath = new Set<Id>()
   const closing = (id: Id): Id | undefined => {
@@ -32,11 +34,11 @@ function cycle(subject: Subject): Id | undefined {
     return found
   }
   let found: Id | undefined
-  for (const [id] of forksOf(subject)) found ??= closing(id)
+  for (const id of [...changed, ...forksOf(subject).map(([fork]) => fork)]) found ??= closing(id)
   return found
 }
 
-const CHECKS: [InvariantName, (subject: Subject) => Id | undefined][] = [
+const CHECKS: [InvariantName, (subject: Subject, changed: readonly Id[]) => Id | undefined][] = [
   ['no-dangling', dangling],
   ['no-cycle', cycle],
   [
@@ -53,10 +55,13 @@ const CHECKS: [InvariantName, (subject: Subject) => Id | undefined][] = [
   ],
 ]
 
-/** The first invariant the subject breaks, in the order of docs/format.md, with an item that breaks it. */
-export function broken(subject: Subject): Broken | null {
+/**
+ * The first invariant the subject breaks, in the order of docs/format.md, with an item that breaks it; `changed`, the
+ * items the request changed, is where a loop is looked for first.
+ */
+export function broken(subject: Subject, changed: readonly Id[] = []): Broken | null {
   for (const [reason, find] of CHECKS) {
-    const item = find(subject)
+    const item = find(subject, changed)
     if (item) return { reason, item }
   }
   return null
