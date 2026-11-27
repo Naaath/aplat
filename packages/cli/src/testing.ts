@@ -28,7 +28,13 @@ export function temporary(): string {
   return dir
 }
 
-export type Run = { code: number | null; signal: string | null; out: string; json: Record<string, unknown> }
+export type Run = {
+  code: number | null
+  signal: string | null
+  out: string
+  err: string
+  json: Record<string, unknown>
+}
 
 // The test's environment, without what would change the command's behaviour.
 function environment(home: string, extra: Record<string, string>): Record<string, string> {
@@ -82,14 +88,19 @@ export function workspace() {
     ): Run {
       const run = Bun.spawnSync([process.execPath, MAIN, ...args], { ...options(env, cwd), stdin: Buffer.from(stdin) })
       const out = run.stdout.toString()
-      return answered(args, { code: run.exitCode, signal: signalOf(run.signalCode), out, json: parse(out) })
+      const err = run.stderr.toString()
+      return answered(args, { code: run.exitCode, signal: signalOf(run.signalCode), out, err, json: parse(out) })
     },
     /** Starts `aplat` without waiting, for runs that overlap. */
     async spawn(args: string[], env: Record<string, string> = {}): Promise<Run> {
-      const child = Bun.spawn([process.execPath, MAIN, ...args], { ...options(env, repo), stdout: 'pipe' })
-      const out = await new Response(child.stdout).text()
+      const child = Bun.spawn([process.execPath, MAIN, ...args], {
+        ...options(env, repo),
+        stdout: 'pipe',
+        stderr: 'pipe',
+      })
+      const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])
       await child.exited
-      return answered(args, { code: child.exitCode, signal: signalOf(child.signalCode), out, json: parse(out) })
+      return answered(args, { code: child.exitCode, signal: signalOf(child.signalCode), out, err, json: parse(out) })
     },
   }
 }

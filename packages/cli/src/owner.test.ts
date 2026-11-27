@@ -5,7 +5,7 @@
 import { replay, type Actor } from '@aplat/engine'
 import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
 import * as fc from 'fast-check'
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { canonical } from './canonical.ts'
@@ -278,4 +278,45 @@ test('once closed, the owner refuses every request with no-owner and writes noth
   owner.close()
   expect(owner.handle('agent:a', titled('k', 0, 'Filing'))).toMatchObject({ ok: false, refused: { error: 'no-owner' } })
   expect(lines(dir)).toEqual([])
+})
+
+test('the lock is never free while server.json names a server, so an old owner never removes a new one', async () => {
+  const dir = subject()
+  const ready = join(dir, 'ready')
+  const stop = join(dir, 'stop')
+  // Another process takes the lock whenever it is free, as the next owner would, and counts the server.json it finds.
+  const taker = Bun.spawn(
+    [
+      process.execPath,
+      '-e',
+      `import { existsSync, writeFileSync } from 'node:fs'
+      import { tryLock, unlock } from '${join(import.meta.dir, 'flock.ts')}'
+      let taken = 0
+      let found = 0
+      writeFileSync('${ready}', '')
+      while (!existsSync('${stop}')) {
+        const lock = tryLock('${files(dir).lock}')
+        if (lock === null) continue
+        taken += 1
+        if (existsSync('${files(dir).server}')) found += 1
+        unlock(lock)
+      }
+      console.log(JSON.stringify({ taken, found }))`,
+    ],
+    { stdout: 'pipe' },
+  )
+  const output = new Response(taker.stdout).text()
+  // Only the closes the taker can race count.
+  for (let closed = 0; closed < 300;) {
+    const started = Owner.start(dir, 's')
+    if (!started.ok) continue
+    // What `aplat serve` writes once it listens.
+    writeFileSync(files(dir).server, '{}')
+    started.owner.close()
+    if (existsSync(ready)) closed += 1
+  }
+  writeFileSync(stop, '')
+  const { taken, found } = JSON.parse(await output)
+  expect(taken).toBeGreaterThan(0)
+  expect(found).toBe(0)
 })

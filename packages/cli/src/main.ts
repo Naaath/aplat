@@ -281,24 +281,25 @@ function apply(): Promise<unknown> {
       const answer = owner.handle(actor, request)
       return answer.ok ? answered(answer) : refuse(answer.refused)
     },
-    async (server) => committed(dir, server, answerOf(await send(server, '/ops', { body: request }), Entry)),
+    async (server) => {
+      const answer = answerOf(await send(server, '/ops', { body: request }), Entry)
+      if (answer === undefined) return undefined
+      const { v, key } = Entry.parse(answer)
+      return loaded(dir).log[v - 1]?.key === key ? answer : belied(server, `entry ${v}, which ${files(dir).log} lacks`)
+    },
   )
 }
 
 /**
- * The entry a server answered, once the log holds it: a program that took a dead owner's port could answer the probe
- * and echo an entry it never wrote.
+ * Refuses an answer of a probed server that the subject's files belie: a program that took a dead owner's port could
+ * pass the probe, then answer an entry it never wrote, a Done nobody clicked or a close that never ran.
  */
-function committed(dir: string, server: Running, answer: unknown): unknown {
-  const entry = Entry.safeParse(answer)
-  if (!entry.success || loaded(dir).log[entry.data.v - 1]?.key === entry.data.key) return answer
-  const { v, key } = entry.data
-  return refuse({
+const belied = (server: Running, claim: string): never =>
+  refuse({
     error: 'internal',
-    detail: { port: server.port, v, key },
-    hint: `The program on port ${server.port} answered entry ${v}, which ${files(dir).log} lacks: it is not the owner of ${slug}, and nothing was applied. Stop it, then apply again.`,
+    detail: { port: server.port, claim },
+    hint: `The program on port ${server.port} answered ${claim}: it is not the owner of ${slug}, and nothing was done. Stop it, then try again.`,
   })
-}
 
 function create(): Promise<unknown> {
   const dir = subjectDir()
@@ -419,7 +420,12 @@ async function wait(): Promise<unknown> {
   return patiently(async () => {
     const server = await serverNow(dir)
     if (server === null) return noOwner(`No owner runs ${slug}, so nobody can click Done`)
-    return server && answerOf(await send(server, `/done?after=${cursor}`, { signal, held: true }), Done, true)
+    if (server === undefined) return undefined
+    // A held route answers its shape or throws.
+    const answer = Done.parse(answerOf(await send(server, `/done?after=${cursor}`, { signal, held: true }), Done, true))
+    const entry = loaded(dir).log[answer.done - 1]
+    if (answer.done > cursor && entry && closes(entry)) return answer
+    return belied(server, `a Done at entry ${answer.done}, which ${files(dir).log} does not hold`)
   })
 }
 
@@ -428,7 +434,11 @@ async function close(): Promise<unknown> {
   return patiently(async () => {
     const server = await serverNow(dir)
     if (server === null) return noOwner(`No owner runs ${slug}`)
-    return server && answerOf(await send(server, '/close'), Closed)
+    if (server === undefined) return undefined
+    const answer = answerOf(await send(server, '/close'), Closed)
+    // An owner removes server.json before it answers; the next owner's file holds other tokens.
+    if (answer === undefined || serverFile(dir)?.agentToken !== server.agentToken) return answer
+    return belied(server, `closed, while ${files(dir).server} still names it`)
   })
 }
 
