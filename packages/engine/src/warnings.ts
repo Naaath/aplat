@@ -10,6 +10,7 @@ export type Warning = {
     | 'duplicate-labels'
     | 'unreachable-outcome'
     | 'recommended-without-note'
+    | 'recommended-without-danger'
     | 'irreversible-without-danger'
   item: Id
   branch: BranchIndex | null
@@ -28,6 +29,11 @@ export function warnings(subject: Subject): Warning[] {
     fork.branches.forEach(({ label }, b) => label.trim() === '' && flag('empty-label', b === 0 ? 0 : 1))
     if (yes.label.trim() !== '' && yes.label.trim() === no.label.trim()) flag('duplicate-labels')
     if (fork.recommended !== null && !kindsOn(item).includes('note')) flag('recommended-without-note', fork.recommended)
+    if (fork.recommended !== null)
+      fork.branches.forEach(
+        ({ to }, b) =>
+          to !== null && !kindsOn(to).includes('danger') && flag('recommended-without-danger', b === 0 ? 0 : 1),
+      )
     if (fork.irreversible && !kindsOn(item).includes('danger')) flag('irreversible-without-danger')
     return found
   })
