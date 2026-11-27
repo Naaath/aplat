@@ -31,6 +31,7 @@ const FORK: Fork = {
 const entry = (v: number, actor: Stored['actor'], ops: Op[], patch: Change[], key = `k${v}`): Stored => ({
   formatVersion: 1,
   v,
+  at: '2026-11-25T18:04:11.402Z',
   actor,
   key,
   base: v - 1,
