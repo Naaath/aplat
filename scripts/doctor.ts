@@ -77,19 +77,13 @@ const listening = (port: number) =>
     ),
   ).then((answers) => answers.includes(true))
 
-async function ports(): Promise<Result[]> {
-  const [dev, preview] = await Promise.all([listening(5180), listening(5181)])
-  return [
-    dev
-      ? { level: 'ATTENTION', label: 'port 5180 busy: mise run dev will pick another port', fix: 'lsof -i tcp:5180' }
-      : { level: 'OK', label: 'port 5180 free (mise run dev)' },
-    preview
-      ? { level: 'KO', label: 'port 5181 busy: mise run e2e would test what listens there', fix: 'lsof -i tcp:5181' }
-      : { level: 'OK', label: 'port 5181 free (mise run e2e)' },
-  ]
+async function devPort(): Promise<Result> {
+  return (await listening(5180))
+    ? { level: 'ATTENTION', label: 'port 5180 busy: mise run dev will pick another port', fix: 'lsof -i tcp:5180' }
+    : { level: 'OK', label: 'port 5180 free (mise run dev)' }
 }
 
-const results = [bun(), node(), installed(), browser(), hooks(), ...(await ports())]
+const results = [bun(), node(), installed(), browser(), hooks(), await devPort()]
 for (const { level, label, fix } of results) {
   console.log(`${level.padEnd(10)} ${label}`)
   if (fix) console.log(`${''.padEnd(10)} → ${fix}`)
