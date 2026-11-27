@@ -89,7 +89,7 @@ export function anchorOf(subject: Subject, boxes: readonly { id: Id; at: Point; 
 }
 
 /** What place() keeps clear around a box: a fork's or an outcome's whole column, where it widens at the overview. */
-function room(item: Item, lines: Lines): Size {
+export function room(item: Item, lines: Lines): Size {
   const size = sizeOf(item, lines)
   return item.kind === 'fork' || item.kind === 'outcome' ? { ...size, w: WIDE } : size
 }

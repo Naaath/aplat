@@ -1,5 +1,5 @@
 // The canvas: React Flow, controlled from the sync, with aplat's keys in place of React Flow's.
-import { parseId, projection, type Id, type Op, type Point } from '@aplat/engine'
+import { clearSpot, parseId, projection, type Id, type Op, type Point } from '@aplat/engine'
 import {
   Background,
   ReactFlow,
@@ -17,6 +17,7 @@ import {
   FONTS,
   itemsOf,
   layout,
+  room,
   toEdges,
   toNodes,
   type AttachmentEdge,
@@ -197,6 +198,12 @@ function Board() {
     void flow.setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom, duration: motion() })
   }
 
+  // What a drawn box keeps clear around it (boxes.ts).
+  const roomOf = (id: Id) => {
+    const item = display.items[id]
+    return item ? room(item, measured) : { w: 0, h: 0 }
+  }
+
   // The box as the canvas draws it, which tidy lays out.
   const drawnSize = (id: Id) => {
     const node = flow.getNode(id)
@@ -235,6 +242,12 @@ function Board() {
           y: (box?.top ?? 0) + (box?.height ?? 0) / 2,
         })
         return { x: Math.round(at.x), y: Math.round(at.y) }
+      },
+      // A frame keeps clear of frames, any other box of the boxes a frame may hold.
+      clear: (at, item) => {
+        const frame = item.kind === 'frame'
+        const others = [...where.current].filter(([id]) => (display.items[id]?.kind === 'frame') === frame)
+        return clearSpot(new Map(others), roomOf, at, room(item, measured))
       },
       selected: () => flow.getNodes().find((node) => node.selected)?.data.id ?? null,
       tidy: () => void tidied(),
