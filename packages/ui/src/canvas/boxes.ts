@@ -69,6 +69,25 @@ function sizeOf(item: Item, lines: Lines): Size {
 /** How wide a fork or an outcome grows at the overview: its column, up to the 24 px gap before the next. */
 const WIDE = 376
 
+/** The destination as the canvas anchors it: a box 60 left of the first fork nothing leads to, level with it. */
+export type Anchor = Point & Size & { root: Id }
+
+/**
+ * Where the destination is drawn: before the first fork from the left that no branch leads to, where the reading
+ * starts, as tall as its text under its kind; nothing without a destination or a fork. Pure.
+ */
+export function anchorOf(subject: Subject, boxes: readonly { id: Id; at: Point; h: number }[], lines: Lines) {
+  const text = subject.framing.destination.trim()
+  const led = new Set(
+    itemsOf(subject).flatMap(([, item]) => (item.kind === 'fork' ? item.branches.map((b) => b.to) : [])),
+  )
+  const roots = boxes.filter(({ id }) => subject.items[id]?.kind === 'fork' && !led.has(id))
+  const root = roots.toSorted((a, b) => a.at.x - b.at.x || a.at.y - b.at.y)[0]
+  if (!text || !root) return null
+  const h = 46 + 17 * lines(text, `700 14px ${FAMILY}`, 272)
+  return { root: root.id, w: 300, h, x: root.at.x - 360, y: root.at.y + root.h / 2 - h / 2 } satisfies Anchor
+}
+
 /** What place() keeps clear around a box: a fork's or an outcome's whole column, where it widens at the overview. */
 function room(item: Item, lines: Lines): Size {
   const size = sizeOf(item, lines)

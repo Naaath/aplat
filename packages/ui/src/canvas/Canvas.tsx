@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 import { send, syncState, useSync } from '../sync/page.ts'
 import {
+  anchorOf,
   FONTS,
   itemsOf,
   layout,
@@ -26,6 +27,7 @@ import { Menu } from './Menu.tsx'
 import { detailAt, growth, OVERVIEW } from './zoom.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
+import { Destination } from './Destination.tsx'
 import { projected, useGestures } from '../commands/gestures.ts'
 import { chord, commandFor } from '../commands/table.ts'
 import { mountView } from '../commands/view.ts'
@@ -85,6 +87,17 @@ function Board() {
     () => nodes.map((node) => (falls.has(node.data.id) ? { ...node, className: styles.ghost } : node)),
     [nodes, falls],
   )
+  // The destination, anchored before the first fork from the left.
+  const anchor = useMemo(
+    () =>
+      anchorOf(
+        display,
+        nodes.map((node) => ({ id: node.data.id, at: node.position, h: node.height ?? 0 })),
+        measured,
+      ),
+    [display, nodes],
+  )
+  const rootNode = anchor ? nodes.find((node) => node.data.id === anchor.root) : undefined
 
   // Boxes are sized from their text, so they are laid out once the fonts they are measured in have loaded.
   const [fonts, setFonts] = useState(false)
@@ -127,7 +140,12 @@ function Board() {
     const shown = flow.getNodes()
     const box = wrapper.current
     if (!box || shown.length === 0) return
-    const bounds = flow.getNodesBounds(shown)
+    const shownBounds = flow.getNodesBounds(shown)
+    // The destination before the first fork belongs to what the opening view frames.
+    const left = anchor ? Math.min(shownBounds.x, anchor.x) : shownBounds.x
+    const top = anchor ? Math.min(shownBounds.y, anchor.y) : shownBounds.y
+    const bottom = Math.max(shownBounds.y + shownBounds.height, anchor ? anchor.y + anchor.h : -Infinity)
+    const bounds = { x: left, y: top, width: shownBounds.x + shownBounds.width - left, height: bottom - top }
     const [w, h] = [box.clientWidth, box.clientHeight]
     const scale = Math.max(FLOOR, Math.min(1, (w - 2 * PAD) / bounds.width, (h - 2 * PAD) / bounds.height))
     const x = bounds.width * scale <= w - 2 * PAD ? (w - bounds.width * scale) / 2 : PAD
@@ -296,6 +314,13 @@ function Board() {
           proOptions={{ hideAttribution: true }}
           zIndexMode="manual"
         >
+          {anchor && rootNode && (
+            <Destination
+              anchor={anchor}
+              text={display.framing.destination.trim()}
+              to={{ x: rootNode.position.x, y: rootNode.position.y + (rootNode.height ?? 0) / 2 }}
+            />
+          )}
           <Background color="var(--grid)" bgColor="var(--canvas)" gap={16} size={1.2} />
         </ReactFlow>
         {empty && (
