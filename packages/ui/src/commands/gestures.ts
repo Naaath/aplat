@@ -23,7 +23,7 @@ type Gestures = {
    * The irreversible decision waiting for its second gesture; `confirm`, when an undo or a redo would make it, sends
    * that instead of a decision.
    */
-  confirming: { fork: Id; branch: BranchIndex; confirm?: () => void } | null
+  confirming: { fork: Id; branch: BranchIndex; confirm?: () => void; opener: HTMLElement | null } | null
   /** The last announcement, read out by the canvas's live region. */
   said: string
   /** The box whose text the user is writing on the canvas. */
@@ -69,7 +69,7 @@ export function decide(id: Id, branch: BranchIndex, confirmed = false): void {
   const fork = display.items[id]
   if (link === 'stopped' || fork?.kind !== 'fork' || fork.decidedBy === 'world' || fork.chosen === branch) return
   if (fork.irreversible && !confirmed) {
-    useGestures.setState({ confirming: { fork: id, branch } })
+    useGestures.setState({ confirming: { fork: id, branch, opener: focused() } })
     return
   }
   useGestures.setState({ confirming: null })
@@ -152,6 +152,9 @@ export function gesture(ops: Ops, subject: Subject): string {
 
 export const cancel = () => useGestures.setState({ confirming: null })
 
+/** What has the focus when a gesture opens a dialog, to give it back once the dialog closes. */
+const focused = () => (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+
 /** Opens a box's text for writing on the canvas. */
 export function startEdit(id: Id): void {
   const { display, link } = syncState()
@@ -225,7 +228,9 @@ export function takeBack(type: Revert['type'], confirmed?: number): Promise<Id[]
     // Deciding an irreversible fork again takes the same second gesture as deciding it: the pre-mortem first.
     const again = confirmed === v ? null : decidesAgain(entry, before)
     if (again) {
-      useGestures.setState({ confirming: { ...again, confirm: () => void takeBack(type, v).then(view.show) } })
+      useGestures.setState({
+        confirming: { ...again, confirm: () => void takeBack(type, v).then(view.show), opener: focused() },
+      })
       return []
     }
     const outcome = await revert(type, v)

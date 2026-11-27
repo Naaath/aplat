@@ -81,3 +81,28 @@ test('after a Done, the New marks and the panel show what the agent created, cha
     owner.stop()
   }
 })
+
+test('a row of the panel names its box in full, however long its text', async ({ page }) => {
+  const long =
+    'Does every funder publish an API we can file through without a manual step, including the three regional ones?'
+  const owner = agent()
+  try {
+    await page.goto(
+      owner.start('Automatic filing', [
+        { type: 'create', id: 'o1', item: outcome('API filing') },
+        { type: 'create', id: 'o2', item: outcome('Manual filing') },
+        { type: 'create', id: 'f1', item: fork(F1, 'o1', 'o2') },
+      ]),
+    )
+    await expect(box(page, `Fork: ${F1}`)).toBeVisible()
+    await page.getByRole('button', { name: 'Done · send this round to the agent' }).click()
+    expect(owner.apply([{ type: 'set', path: 'f1.text', value: long }]).code).toBe(0)
+    const row = page.getByRole('region', { name: /since your last Done/ }).getByText(`Fork: ${long}`)
+    await expect(row).toBeVisible()
+    expect(
+      await row.evaluate((el) => el.scrollWidth <= el.clientWidth && getComputedStyle(el).textOverflow !== 'ellipsis'),
+    ).toBe(true)
+  } finally {
+    owner.stop()
+  }
+})

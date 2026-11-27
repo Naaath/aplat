@@ -185,3 +185,43 @@ test('while the pre-mortem dialog or the context menu is open, Ctrl-Z does nothi
     owner.stop()
   }
 })
+
+test('the pre-mortem dialog is modal: a click outside it reaches nothing, and keys still act on nothing behind it', async ({
+  page,
+}) => {
+  const owner = agent()
+  try {
+    await page.goto(
+      owner.start('Undo', [
+        ...SUBJECT,
+        { type: 'create', id: 'o4', item: outcome('Courier filing') },
+        {
+          type: 'create',
+          id: 'f2',
+          item: fork('Do we sign now?', 'o3', 'o4', { irreversible: true, premortem: 'Too early' }),
+        },
+      ]),
+    )
+    // A decision taken back, so a redo waits.
+    await box(page, `Fork: ${F1}`).focus()
+    await page.keyboard.press('1')
+    await expect.poll(() => chosen(owner, 'f1')).toBe(0)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(() => chosen(owner, 'f1')).toBeNull()
+
+    await box(page, 'Fork: Do we sign now?').focus()
+    await page.keyboard.press('1')
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    // A click on another box behind the dialog, then its keys.
+    // Hidden from the accessibility tree while the dialog is up, the box is found by its id.
+    const behind = await page.locator('.react-flow__node[data-id="f1"]').boundingBox()
+    await page.mouse.click((behind?.x ?? 0) + 10, (behind?.y ?? 0) + 10)
+    await page.keyboard.press('2')
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expect(page.getByRole('alertdialog')).toBeVisible()
+    expect(chosen(owner, 'f2')).toBeNull()
+    expect(chosen(owner, 'f1')).toBeNull()
+  } finally {
+    owner.stop()
+  }
+})

@@ -126,7 +126,14 @@ function Board() {
         previous,
         measured,
       )
-      if (!wrapper.current?.contains(document.activeElement)) return next
+      // The confirmation, drawn over the page, belongs to the walk, and so does a focus a closing dialog let fall.
+      const active = document.activeElement
+      const walking =
+        !active ||
+        active === document.body ||
+        active.closest('[role="alertdialog"]') ||
+        wrapper.current?.contains(active)
+      if (!walking) return next
       // While the focus walks the canvas, the order Tab follows holds, so a fork just decided keeps its place and the
       // forks after it stay reachable; a new box goes last. Leaving the canvas sorts again.
       const was = new Map(previous.map((node, index) => [node.id, index]))
@@ -259,9 +266,8 @@ function Board() {
     const press = (event: globalThis.KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null
       if (event.defaultPrevented || target?.isContentEditable || target?.closest('input, textarea, select')) return
-      // A menu or a dialog with the focus takes its keys alone; the dialog leaves Escape to the table, which closes it.
-      if (target?.closest('[role="menu"]')) return
-      if (target?.closest('[role="dialog"], [role="alertdialog"]') && event.key !== 'Escape') return
+      // While a menu or a dialog is open, it takes the keys alone, Escape included, wherever the focus went.
+      if (document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) return
       pressed.current(event)
     }
     document.addEventListener('keydown', press)

@@ -2,20 +2,29 @@
 // a button per branch. The accessible way to decide (WAI-ARIA's tree does not fit a graph, docs/sources.md), and the
 // quick one: a fork read and decided without finding it on the canvas.
 import type { BranchIndex, Fork, Id } from '@aplat/engine'
-import { decide } from '../commands/gestures.ts'
+import { useEffect, useRef } from 'react'
+import { decide, useGestures } from '../commands/gestures.ts'
 import { view } from '../commands/view.ts'
 import { why } from '../commands/words.ts'
 import { useSync } from '../sync/page.ts'
 import styles from './panels.module.css'
 import { WORDS } from './words.ts'
 
-function Row({ id, fork, rank, reason }: { id: Id; fork: Fork; rank: number; reason: string }) {
+function Row({
+  id,
+  fork,
+  rank,
+  reason,
+  decided,
+}: {
+  id: Id
+  fork: Fork
+  rank: number
+  reason: string
+  decided: () => void
+}) {
   const stopped = useSync((state) => state.link === 'stopped')
-  const notes = [
-    fork.irreversible ? WORDS.ranking.irreversible : '',
-    reason,
-    fork.recommended === null ? WORDS.ranking.noRecommendation : '',
-  ]
+  const notes = [reason, fork.recommended === null ? WORDS.ranking.noRecommendation : '']
   return (
     <li className={styles.row} aria-labelledby={`rank-${id}`}>
       <button
@@ -39,7 +48,10 @@ function Row({ id, fork, rank, reason }: { id: Id; fork: Fork; rank: number; rea
               type="button"
               className={`${styles.branch} ${fork.recommended === b ? styles.recommended : ''}`}
               disabled={stopped}
-              onClick={() => decide(id, b)}
+              onClick={() => {
+                decided()
+                decide(id, b)
+              }}
             >
               {branch.label}
             </button>
@@ -52,6 +64,22 @@ function Row({ id, fork, rank, reason }: { id: Id; fork: Fork; rank: number; rea
 
 export function Ranking() {
   const ranking = useSync((state) => state.ranking)
+  const confirming = useGestures((state) => state.confirming !== null)
+  const list = useRef<HTMLOListElement>(null)
+  // A row that decides leaves the list: once nothing holds the focus any more, it goes to the row now in its place,
+  // so the keyboard goes on down the list instead of starting over from the top of the page.
+  const restore = useRef<number | null>(null)
+  useEffect(() => {
+    const at = restore.current
+    if (at === null || confirming) return
+    requestAnimationFrame(() => {
+      restore.current = null
+      if (document.activeElement && document.activeElement !== document.body) return
+      const rows = list.current?.querySelectorAll<HTMLElement>(':scope > li > button') ?? []
+      ;(rows[Math.min(at, rows.length - 1)] ?? panel.current)?.focus()
+    })
+  })
+  const panel = useRef<HTMLElement>(null)
   const display = useSync((state) => state.display)
   const same = useSync((state) => state.changesNothing)
   const forks = (ids: Iterable<Id>) =>
@@ -61,17 +89,19 @@ export function Ranking() {
     })
   const ranked = ranking.flatMap((one, index) => {
     const fork = display.items[one.fork]
-    return fork?.kind === 'fork' ? [{ id: one.fork, fork, rank: index + 1, reason: why(one) }] : []
+    return fork?.kind === 'fork'
+      ? [{ id: one.fork, fork, rank: index + 1, reason: why(one), decided: () => (restore.current = index) }]
+      : []
   })
   return (
-    <nav className={styles.panel} aria-labelledby="ranking-title">
+    <nav ref={panel} className={styles.panel} aria-labelledby="ranking-title" tabIndex={-1}>
       <h2 id="ranking-title">
         {WORDS.ranking.title} <span className={styles.count}>{ranked.length}</span>
       </h2>
       {ranked.length === 0 ? (
         <p className={styles.quiet}>{WORDS.ranking.none}</p>
       ) : (
-        <ol className={styles.list}>
+        <ol ref={list} className={styles.list}>
           {ranked.map((row) => (
             <Row key={row.id} {...row} />
           ))}
