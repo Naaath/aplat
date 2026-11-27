@@ -3,7 +3,7 @@ import { hasPremortem, type Id } from '@aplat/engine'
 import { useEffect, useRef } from 'react'
 import { useSync } from '../sync/page.ts'
 import styles from './canvas.module.css'
-import { cancel, decide, useGestures } from './gestures.ts'
+import { cancel, decide, useGestures } from '../commands/gestures.ts'
 
 export function Confirm({ settled }: { settled: (fork: Id) => void }) {
   const confirming = useGestures((state) => state.confirming)

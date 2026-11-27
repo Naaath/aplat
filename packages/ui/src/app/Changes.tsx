@@ -3,7 +3,7 @@
 import { closes, type AgentChange, type Id, type Subject, type Target } from '@aplat/engine'
 import { useState } from 'react'
 import { boxName } from '../canvas/boxes.ts'
-import { goTo } from '../canvas/Canvas.tsx'
+import { reach } from '../commands/view.ts'
 import { useSync } from '../sync/page.ts'
 import styles from './app.module.css'
 
@@ -112,7 +112,7 @@ export function Changes() {
               return (
                 <li key={id}>
                   {change.what !== 'deleted' && !isTop(id) && subject.items[id] ? (
-                    <button type="button" onClick={() => goTo(id)}>
+                    <button type="button" onClick={() => reach(id)}>
                       {body}
                     </button>
                   ) : (

@@ -2,7 +2,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { useSync } from '../sync/page.ts'
 import { who, type BoxNode } from './boxes.ts'
 import styles from './boxes.module.css'
-import { swapKind } from './gestures.ts'
+import { swapKind } from '../commands/gestures.ts'
 import { useBox } from './useBox.ts'
 
 /** A danger: a consequence you would not see by reading the question, attached to the box that carries it. */

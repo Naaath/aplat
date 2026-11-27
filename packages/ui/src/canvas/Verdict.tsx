@@ -4,7 +4,7 @@ import { hasPremortem, verdict, type Id, type Subject, type Verdict as Found } f
 import { useMemo, useState } from 'react'
 import { useSync } from '../sync/page.ts'
 import styles from './canvas.module.css'
-import { plural } from './gestures.ts'
+import { plural } from '../commands/gestures.ts'
 
 export function Verdict() {
   const display = useSync((state) => state.display)
