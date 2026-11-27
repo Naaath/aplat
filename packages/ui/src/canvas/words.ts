@@ -124,5 +124,8 @@ export const WORDS = {
     later: (text: string, revisitWhen: string) => `${text}: revisit when ${revisitWhen}`,
     close: 'Close',
     closeVerdict: 'Close the verdict',
+    copy: 'Copy the verdict',
+    copied: 'The verdict is copied.',
+    selected: 'The browser refused to copy: the verdict is selected, copy it with Ctrl-C.',
   },
 }
