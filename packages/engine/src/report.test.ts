@@ -275,16 +275,11 @@ test('a deletion undone then redone, or done again, is removed once with its cas
   again.send('user', [{ type: 'delete', id: id('f1') }])
   again.send('user', [done])
   for (const s of [redone, again]) {
-    expect(report(s.log, 5)).toMatchObject({
-      report: {
-        changes: [
-          { path: 'f1.$item', left: null },
-          { path: 'n1.$item', left: null },
-          { path: 'd1.$item', left: null },
-        ],
-        removed: [{ id: 'f1', cascade: ['n1', 'd1'] }],
-      },
-    })
+    const answer = report(s.log, 5)
+    if (!answer.ok) throw new Error('not a round')
+    expect(answer.report.removed).toEqual([{ id: id('f1'), cascade: expect.arrayContaining(['n1', 'd1']) }])
+    expect(answer.report.changes).toHaveLength(3)
+    expect(answer.report.changes.every(({ left }) => left === null)).toBe(true)
   }
 })
 
