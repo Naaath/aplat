@@ -1,4 +1,4 @@
-import { isId, type Fork, type Id, type Item, type Subject } from './model.ts'
+import { isId, type BranchIndex, type Fork, type Id, type Item, type Subject } from './model.ts'
 
 export function itemsOf(subject: Subject): [Id, Item][] {
   return Object.entries(subject.items).flatMap(([id, item]): [Id, Item][] => (isId(id) ? [[id, item]] : []))
@@ -71,6 +71,18 @@ export function rejected(subject: Subject): Set<Id> {
     .filter(([id, item]) => (item.kind === 'fork' || item.kind === 'outcome') && !found.has(id))
     .map(([id]) => id)
   return new Set([...off, ...attached(subject, new Set(off))])
+}
+
+/**
+ * What deciding `fork` for `branch` would reject that is not rejected now: forks, outcomes, and the notes and dangers
+ * on them. Empty for a world fork, for the branch already chosen, or for an id that is no fork.
+ */
+export function projection(subject: Subject, fork: Id, branch: BranchIndex): Set<Id> {
+  const item = subject.items[fork]
+  if (item?.kind !== 'fork' || item.decidedBy === 'world' || item.chosen === branch) return new Set()
+  const now = rejected(subject)
+  const decided = rejected({ ...subject, items: { ...subject.items, [fork]: { ...item, chosen: branch } } })
+  return new Set([...decided].filter((id) => !now.has(id)))
 }
 
 /** The one outcome still live once every other is rejected; `null` while several are, or none. */

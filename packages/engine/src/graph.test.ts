@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { live, onlyOutcome, progress, rejected } from './graph.ts'
+import { live, onlyOutcome, progress, projection, rejected } from './graph.ts'
 import { create, FILING, fork, id, note, outcome, session } from './testing.ts'
 
 test('every fork and outcome under an open fork is live; notes and dangers are not counted', () => {
@@ -64,4 +64,28 @@ test('progress counts the live forks the user decides, open and decided, never a
   expect(progress(s.subject)).toEqual({ open: 1, decided: 1 })
   s.send('user', [{ type: 'decide', fork: id('f1'), branch: 1 }])
   expect(progress(s.subject)).toEqual({ open: 0, decided: 1 })
+})
+
+test('the projection of a branch is what deciding it would reject, the notes and dangers on it included', () => {
+  const s = session(FILING, [create('n2', note('o4', 'Two funders publish an API'))])
+  expect<string[]>([...projection(s.subject, id('f1'), 1)].toSorted()).toEqual(['f2', 'n2', 'o4', 'o5'])
+  expect<string[]>([...projection(s.subject, id('f2'), 0)]).toEqual(['o5'])
+})
+
+test('the projection of the other branch of a decided fork is what switching would reject', () => {
+  const s = session(FILING)
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 1 }])
+  expect(projection(s.subject, id('f1'), 1).size).toBe(0)
+  expect<string[]>([...projection(s.subject, id('f1'), 0)]).toEqual(['o3'])
+})
+
+test('a world fork, an outcome and a missing id project nothing', () => {
+  const s = session([
+    create('o1', outcome('The API opens')),
+    create('o2', outcome('It stays closed')),
+    create('w1', fork('Will the funder open its API?', 'o1', 'o2', { decidedBy: 'world' })),
+  ])
+  expect(projection(s.subject, id('w1'), 0).size).toBe(0)
+  expect(projection(s.subject, id('o1'), 0).size).toBe(0)
+  expect(projection(s.subject, id('f9'), 0).size).toBe(0)
 })
