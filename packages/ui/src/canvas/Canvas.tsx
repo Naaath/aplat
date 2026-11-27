@@ -26,6 +26,7 @@ import {
 import { measured } from './measure.ts'
 import { Menu } from './Menu.tsx'
 import { Offscreen } from './Offscreen.tsx'
+import { tidy } from './tidy.ts'
 import { detailAt, growth, OVERVIEW } from './zoom.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
@@ -33,6 +34,7 @@ import { Destination } from './Destination.tsx'
 import { attach, branchToNew, connectBranch, projected, startEdit, useGestures } from '../commands/gestures.ts'
 import { chord, commandFor } from '../commands/table.ts'
 import { mountView } from '../commands/view.ts'
+import { SAID } from '../commands/words.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
 import { Projection } from './Projection.tsx'
@@ -196,6 +198,21 @@ function Board() {
     void flow.setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom, duration: motion() })
   }
 
+  // The box as the canvas draws it, which tidy lays out.
+  const drawnSize = (id: Id) => {
+    const node = flow.getNode(id)
+    return { w: node?.width ?? 0, h: node?.height ?? 0 }
+  }
+  const tidied = async () => {
+    const ops = [...tidy(display, drawnSize)].flatMap(([id, at]) => {
+      const was = where.current.get(id)
+      return was?.x === at.x && was.y === at.y ? [] : [set(id, at)]
+    })
+    if (ops.length === 0 || !(await send(ops))) return
+    useGestures.setState({ said: SAID.tidied(ops.length) })
+    requestAnimationFrame(() => fit())
+  }
+
   useEffect(() => {
     mountView({
       reach: focusBox,
@@ -220,6 +237,7 @@ function Board() {
         return { x: Math.round(at.x), y: Math.round(at.y) }
       },
       selected: () => flow.getNodes().find((node) => node.selected)?.data.id ?? null,
+      tidy: () => void tidied(),
       toCanvas: (x, y) => {
         const at = flow.screenToFlowPosition({ x, y })
         return { x: Math.round(at.x), y: Math.round(at.y) }
