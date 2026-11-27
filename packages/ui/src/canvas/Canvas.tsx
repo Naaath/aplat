@@ -24,6 +24,7 @@ import {
 } from './boxes.ts'
 import { measured } from './measure.ts'
 import { Menu } from './Menu.tsx'
+import { Offscreen } from './Offscreen.tsx'
 import { detailAt, growth, OVERVIEW } from './zoom.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
@@ -61,6 +62,7 @@ function Board() {
   const log = useSync((state) => state.log)
   const said = useGestures((state) => state.said)
   const projecting = useGestures(projected)
+  const confirming = useGestures((state) => state.confirming !== null)
   const flow = useReactFlow<BoxNode, BranchEdge | AttachmentEdge>()
   // The level of detail follows the zoom; the words a box keeps grow with it (zoom.ts).
   const zoomed = useViewportStore((state) => state.transform[2])
@@ -329,6 +331,7 @@ function Board() {
             {display.framing.destination && <p className={styles.destination}>{display.framing.destination}</p>}
           </div>
         )}
+        {framed && !confirming && <Offscreen nodes={nodes} reach={focusBox} />}
         <Projection falls={falls} />
         <Verdict />
         <Confirm settled={focusBox} />

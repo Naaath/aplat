@@ -265,3 +265,51 @@
   stroke-width: 2.5;
   opacity: 0.75;
 }
+
+/* A cue on an edge past which boxes lie: an arrow and a count, the new ones in the accent colour. */
+.cue {
+  position: absolute;
+  z-index: 5;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-family: var(--f-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+.cue:hover {
+  border-color: var(--accent);
+}
+.cue.news {
+  border-color: var(--accent);
+}
+.cue span {
+  color: var(--accent);
+}
+.cue.left {
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.cue.right {
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.cue.top {
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.cue.bottom {
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}

@@ -48,9 +48,17 @@ export const counted = (warnings: readonly Warning[]) => plural(warnings.length,
 export const boxName = (item: Item) =>
   `${item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]}: ${item.text}`
 
+const SIDE = { left: 'to the left', right: 'to the right', top: 'above', bottom: 'below' } as const
+
 const SAME = 'Both branches lead to the same thing'
 
 export const WORDS = {
+  offscreen: {
+    arrow: { left: '←', right: '→', top: '↑', bottom: '↓' },
+    fresh: (n: number) => `${n} new`,
+    label: (side: keyof typeof SIDE, count: number, fresh: number) =>
+      `${count === 1 ? '1 box' : `${count} boxes`} ${SIDE[side]}${fresh > 0 ? `, ${fresh} new` : ''}: show the nearest`,
+  },
   destination: { kind: 'Destination', named: (text: string) => `Destination: ${text}` },
   counts: (notes: number, dangers: number) =>
     [notes && plural(notes, 'note'), dangers && plural(dangers, 'danger')].filter(Boolean).join(', '),
