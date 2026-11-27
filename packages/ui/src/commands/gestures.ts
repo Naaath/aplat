@@ -192,6 +192,20 @@ export function createBox(kind: Item['kind'], on: Id | null, at: Point | null): 
   useGestures.setState({ editing: id, said: SAID.created(kind) })
 }
 
+/**
+ * Deletes a box, and with it the notes and dangers attached to it; the branches that led to it lead nowhere. Said once
+ * the owner holds it; Ctrl-Z brings it all back.
+ */
+export function deleteBox(id: Id): void {
+  const { display, link } = syncState()
+  const item = display.items[id]
+  if (link === 'stopped' || !item) return
+  const saved = send([{ type: 'delete', id }])
+  void saved.then((accepted) =>
+    useGestures.setState({ said: accepted ? SAID.deleted(item.text) : SAID.notDeleted(item.text) }),
+  )
+}
+
 /** Opens a box's text for writing on the canvas. */
 export function startEdit(id: Id): void {
   const { display, link } = syncState()
