@@ -280,3 +280,38 @@ for (const [title, ops, first] of [
     }
   })
 }
+
+/** The element shows all its text: nothing clamped, nothing cut. */
+const whole = (el: Element) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1
+
+test('a branch label and a note of a real subject read whole without hovering', async ({ page }) => {
+  const label = 'Nouveau serveur, réplication logique'
+  const note =
+    'Autre cible possible : Postgres 18, supporté jusqu’en nov. 2030 (17 : nov. 2029) ; son pg_upgrade garde les statistiques du planificateur'
+  const owner = agent()
+  try {
+    await page.goto(
+      owner.start('Postgres', [
+        { type: 'create', id: 'o1', item: outcome('Prod migrée le dimanche 13 déc.') },
+        { type: 'create', id: 'o2', item: outcome('Bascule par réplication logique') },
+        {
+          type: 'create',
+          id: 'f1',
+          item: {
+            ...fork('Méthode de migration ?', 'o1', 'o2'),
+            branches: [
+              { label: 'En place : pg_upgrade --copy', to: 'o1' },
+              { label, to: 'o2' },
+            ],
+          },
+        },
+        { type: 'create', id: 'n1', item: { kind: 'note', text: note, on: 'f1' } },
+      ]),
+    )
+    await settled(page)
+    expect(await page.getByRole('button', { name: `Decide “${label}”`, exact: false }).evaluate(whole)).toBe(true)
+    expect(await page.getByText(note, { exact: true }).evaluate(whole)).toBe(true)
+  } finally {
+    owner.stop()
+  }
+})

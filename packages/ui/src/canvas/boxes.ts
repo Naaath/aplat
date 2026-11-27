@@ -9,6 +9,7 @@ import {
   type Item,
   type Point,
   type Ranked,
+  type Size,
   type Subject,
   type Warning,
 } from '@aplat/engine'
@@ -27,17 +28,21 @@ type BranchData = {
 export type BranchEdge = Edge<BranchData, 'branch'>
 export type AttachmentEdge = Edge<{ danger: boolean; dim: boolean }, 'attachment'>
 
-// place() lays boxes 290 apart across and 76 down; these sizes keep them from touching.
-const SIZE: Record<Item['kind'], { width: number; height: number }> = {
-  fork: { width: 200, height: 62 },
-  outcome: { width: 180, height: 44 },
-  note: { width: 220, height: 68 },
-  danger: { width: 220, height: 68 },
-  frame: { width: 400, height: 260 },
+/**
+ * Each box as the page draws it, which place() keeps 12 apart (docs/format.md "The snapshot"). A fork is narrower
+ * than the 400 px column by the 180 px its branch labels need; a note or a danger is as tall as its kind, up to six
+ * lines of about 36 characters, and its foot.
+ */
+function sizeOf(item: Item): Size {
+  if (item.kind === 'note' || item.kind === 'danger') {
+    return { w: 240, h: 56 + 16 * Math.min(6, Math.max(1, Math.ceil(item.text.length / 36))) }
+  }
+  if (item.kind === 'frame') return item.size ?? { w: 400, h: 260 }
+  return item.kind === 'fork' ? { w: 220, h: 64 } : { w: 200, h: 48 }
 }
 
-/** Where each branch leaves its fork, as a share of its height. */
-export const PORTS = ['24%', '76%'] as const
+/** Where each branch leaves its fork, as a share of its height: further apart than two two-line labels are tall. */
+export const PORTS = ['18%', '82%'] as const
 
 const KIND: Record<Item['kind'], string> = {
   fork: 'Fork',
@@ -102,7 +107,10 @@ export function layout(
     ...subject,
     items: Object.fromEntries(items.map(([id, item]) => [id, { ...item, at: item.at ?? drawn.get(id) ?? null }])),
   }
-  const placed = place(anchored)
+  const placed = place(anchored, (id) => {
+    const item = anchored.items[id]
+    return item ? sizeOf(item) : { w: 0, h: 0 }
+  })
   const unplaced = items.flatMap(([id, item]): [Id, Point][] =>
     item.at === null ? [[id, drawn.get(id) ?? placed[id] ?? { x: 0, y: 0 }]] : [],
   )
@@ -177,8 +185,7 @@ export function toNodes(
     .toSorted(([a], [b]) => order(a) - order(b))
     .map(([id, item]): BoxNode => {
       const old = before.get(id)
-      const { width, height } =
-        item.kind === 'frame' && item.size ? { width: item.size.w, height: item.size.h } : SIZE[item.kind]
+      const { w: width, h: height } = sizeOf(item)
       return {
         id,
         type: item.kind,

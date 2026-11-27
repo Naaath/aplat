@@ -28,14 +28,14 @@ const subject = (items: Record<string, Item>): Subject => ({ ...empty(), items }
 test('an id deleted then created again is drawn next to its new fork, not where the deleted box was', () => {
   const f2 = fork(null, null, { x: 0, y: 600 })
   const first = layout(subject({ f1: fork('o1', 'o2', { x: 0, y: 0 }), o1: outcome, o2: outcome, f2 }), new Map())
-  expect(first.at.get(id('o2'))).toEqual({ x: 290, y: 76 })
+  expect(first.at.get(id('o2'))).toEqual({ x: 400, y: 76 })
 
   const deleted = layout(subject({ f1: fork('o1', null, { x: 0, y: 0 }), o1: outcome, f2 }), first.drawn)
   const again = layout(
     subject({ f1: fork('o1', null, { x: 0, y: 0 }), o1: outcome, f2: fork('o2', null, { x: 0, y: 600 }), o2: outcome }),
     deleted.drawn,
   )
-  expect(again.at.get(id('o2'))).toEqual({ x: 290, y: 600 })
+  expect(again.at.get(id('o2'))).toEqual({ x: 400, y: 600 })
 })
 
 test('a warning names its branch by position when both branches carry the same label', () => {

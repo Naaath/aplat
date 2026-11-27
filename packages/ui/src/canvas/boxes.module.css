@@ -102,19 +102,20 @@
   background: var(--chosen);
 }
 
-/* The kind and the text on top; under them, in flow, who created it and the swap button, so neither covers text. */
+/* The kind, then the text on up to six lines, then, in flow, who created it and the swap button, so neither covers
+   text. The box is as tall as boxes.ts sizes it for its text. */
 .note,
 .danger {
   display: grid;
-  grid-template-columns: auto 1fr;
-  grid-template-rows: 1fr auto;
-  gap: 2px 6px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 2px;
   align-items: start;
   padding: 5px 8px 4px;
   border: 1px solid transparent;
   border-radius: 3px;
   box-shadow: var(--shadow);
   font-size: 13px;
+  line-height: 16px;
 }
 .note {
   background: var(--note-soft);
@@ -124,10 +125,9 @@
 }
 .note .text,
 .danger .text {
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 6;
 }
 .foot {
-  grid-column: 1 / -1;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -136,6 +136,7 @@
 }
 .kind {
   flex: none;
+  justify-self: start;
   font-family: var(--f-mono);
   font-size: 12px;
   font-weight: 700;
@@ -372,7 +373,7 @@
   left: 100%;
   display: flex;
   align-items: center;
-  padding-left: 3px;
+  padding-left: 4px;
   transform: translateY(-50%);
 }
 .port.stub {
