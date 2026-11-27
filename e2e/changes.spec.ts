@@ -8,7 +8,7 @@ import { box, drag } from './page.ts'
 const F1 = 'Does every funder have an API?'
 const RENAMED = 'Does each funder expose an API?'
 
-test('after a Done, the panel lists what the agent created, changed and deleted, and a row leads to its box', async ({
+test('after a Done, the New marks and the panel show what the agent created, changed, replaced and deleted, and a row leads to its box', async ({
   page,
 }) => {
   const owner = agent()
@@ -19,6 +19,7 @@ test('after a Done, the panel lists what the agent created, changed and deleted,
         { type: 'create', id: 'o2', item: outcome('Manual filing') },
         { type: 'create', id: 'f1', item: fork(F1, 'o1', 'o2') },
         { type: 'create', id: 'n1', item: { kind: 'note', text: 'Two funders out of five publish an API.', on: 'o1' } },
+        { type: 'create', id: 'n2', item: { kind: 'note', text: 'Filing by hand takes a day.', on: 'o2' } },
       ]),
     )
     await expect(box(page, `Fork: ${F1}`)).toBeVisible()
@@ -38,14 +39,27 @@ test('after a Done, the panel lists what the agent created, changed and deleted,
         { type: 'create', id: 'o3', item: { ...outcome('Batch filing'), at: { x: 4000, y: 3000 } } },
         { type: 'set', path: 'f1.text', value: RENAMED },
         { type: 'delete', id: 'n1' },
+        { type: 'delete', id: 'n2' },
+        { type: 'create', id: 'n2', item: { kind: 'note', text: 'Filing by hand takes two days.', on: 'o2' } },
       ]).code,
     ).toBe(0)
-    await expect(panel).toHaveAccessibleName(/3 changes/)
+    await expect(panel).toHaveAccessibleName(/4 changes/)
+    // The boxes the agent created, changed or replaced are marked New, and no other.
+    const marked = /new since your last Done/
+    await Promise.all([
+      ...['Outcome: Batch filing', `Fork: ${RENAMED}`, 'Note: Filing by hand takes two days.'].map((name) =>
+        expect(box(page, name)).toHaveAccessibleName(marked),
+      ),
+      ...['Outcome: API filing', 'Outcome: Manual filing'].map((name) =>
+        expect(box(page, name)).not.toHaveAccessibleName(marked),
+      ),
+    ])
     const rows = panel.getByRole('listitem')
     await expect(rows).toHaveText([
       /^Outcome: Batch filing,\s*The agent created · /,
       /^Fork: Does each funder expose an API\?,\s*The agent changed the text · /,
       /^“Two funders out of five publish an API\.”,\s*The agent deleted · /,
+      /^Note: Filing by hand takes two days\.,\s*The agent replaced it · /,
     ])
     // A deleted box is gone: its row names it by its text and leads nowhere.
     await expect(rows.nth(2).getByRole('button')).toHaveCount(0)

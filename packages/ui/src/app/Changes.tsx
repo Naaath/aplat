@@ -9,8 +9,8 @@ import styles from './app.module.css'
 
 type Field = Extract<AgentChange, { what: 'changed' }>['fields'][number]
 
-const FIELD: Record<Field, string> = {
-  $item: 'the box',
+// An agent that deletes a box and creates it again under the same id replaced it: `what` says so.
+const FIELD: Record<Exclude<Field, '$item'>, string> = {
   kind: 'the kind',
   text: 'the text',
   decidedBy: 'who decides',
@@ -42,7 +42,8 @@ const listed = (words: string[]) =>
 
 function what(change: AgentChange): string {
   if (change.what !== 'changed') return change.what
-  const fields = listed([...new Set(change.fields.map((field) => FIELD[field]))])
+  if (change.fields.includes('$item')) return 'replaced it'
+  const fields = listed([...new Set(change.fields.flatMap((field) => (field === '$item' ? [] : [FIELD[field]])))])
   return fields ? `changed ${fields}` : 'changed it'
 }
 
