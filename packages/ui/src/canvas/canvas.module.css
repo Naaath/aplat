@@ -46,10 +46,11 @@
   visibility: hidden;
 }
 
-/* The verdict, at the canvas's top right, above the boxes and out of the way of the bottom lines. */
+/* The verdict, at the canvas's bottom right: clear of the subject's top, where the view opens, and of the bottom
+   lines, centred. */
 .verdict {
   position: absolute;
-  top: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   right: 16px;
   z-index: 6;
   display: grid;
