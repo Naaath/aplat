@@ -357,6 +357,10 @@ function Board() {
     void send([...ops, ...unplaced])
   }
 
+  // The selection, for the panels beside the canvas.
+  const chosen = nodes.find((node) => node.selected)?.data.id ?? null
+  useEffect(() => useGestures.setState({ selected: chosen }), [chosen])
+
   const empty = link !== 'connecting' && nodes.length === 0
   return (
     <Menu select={(id) => setNodes((all) => all.map((node) => ({ ...node, selected: node.id === id })))}>
