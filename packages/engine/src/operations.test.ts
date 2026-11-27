@@ -93,14 +93,38 @@ describe('set', () => {
     })
   })
 
-  test.each(['f1.$item', 'f1.chosen', 'f1.branches.1.to', 'f1.kind', 'o3.on'])('refuses to set %s', (raw) => {
+  test('turns a note into a danger and back, keeping its id, text and attachment', () => {
     const s = session(FILING)
-    expect(s.send('agent:a', [{ type: 'set', path: path(raw), value: null }])).toEqual({
+    expect(s.send('user', [{ type: 'set', path: path('n1.kind'), value: 'danger' }])).toMatchObject({
+      ok: true,
+      patch: [{ path: path('n1.kind'), from: 'note', to: 'danger' }],
+    })
+    expect(s.subject.items[id('n1')]).toEqual(danger('f1', '3 schools out of 4 ask for it'))
+    expect(s.send('agent:a', [{ type: 'set', path: path('n1.kind'), value: 'note' }])).toMatchObject({ ok: true })
+    expect(s.subject.items[id('n1')]).toEqual(note('f1', '3 schools out of 4 ask for it'))
+  })
+
+  test('an agent may not retype a note attached to a decided fork', () => {
+    const s = session(FILING)
+    s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])
+    expect(s.send('agent:a', [{ type: 'set', path: path('n1.kind'), value: 'danger' }])).toEqual({
       ok: false,
-      error: 'invalid',
-      detail: { reason: 'not-settable', op: 0 },
+      error: 'forbidden',
+      detail: { reason: 'decided', fork: id('f1') },
     })
   })
+
+  test.each(['f1.$item', 'f1.chosen', 'f1.branches.1.to', 'f1.kind', 'o3.kind', 'o3.on'])(
+    'refuses to set %s',
+    (raw) => {
+      const s = session(FILING)
+      expect(s.send('agent:a', [{ type: 'set', path: path(raw), value: null }])).toEqual({
+        ok: false,
+        error: 'invalid',
+        detail: { reason: 'not-settable', op: 0 },
+      })
+    },
+  )
 
   test.each([
     ['f1.irreversible', 'yes'],
@@ -109,6 +133,8 @@ describe('set', () => {
     ['f1.premortem', 3],
     ['f1.branches.0.label', null],
     ['n1.on', 'title'],
+    ['n1.kind', 'fork'],
+    ['d1.kind', 'outcome'],
     ['o3.at', { x: 0 }],
     ['o3.at', { x: 0, y: 0, z: 0 }],
     ['fr1.size', { w: 520 }],

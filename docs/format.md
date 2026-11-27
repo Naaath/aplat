@@ -123,7 +123,7 @@ A request is `{ key, base, head, ops }`, applied entirely or not at all. `base` 
 | --------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `create`  | `id`, `item`           | adds an item; the id must be new, and a fork is created undecided (`chosen: null`)                                                                              |
 | `delete`  | `id`                   | removes the item and, transitively, every note and danger attached to it or to anything removed with it; branches pointing to a removed item become empty ports |
-| `set`     | `path`, `value`        | changes one field (not `$item`, `kind`, `chosen` or a branch's `to`) to a value of its type                                                                     |
+| `set`     | `path`, `value`        | changes one field to a value of its type; not `$item`, `chosen` or a branch's `to`, and `kind` only between `note` and `danger`                                 |
 | `connect` | `fork`, `branch`, `to` | points a branch at an item, or empties it with `to: null`                                                                                                       |
 | `decide`  | `fork`, `branch`       | sets `chosen` to the branch. Only the user decides                                                                                                              |
 | `reopen`  | `fork`                 | sets `chosen` back to `null`. Only the user reopens                                                                                                             |
