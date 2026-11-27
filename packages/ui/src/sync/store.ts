@@ -61,6 +61,8 @@ export type SyncState = {
   pending: Gesture[]
   /** Once stopped: each gesture the owner never confirmed. */
   unsaved: { key: string; ops: Op[] }[]
+  /** A gesture's request went unanswered and is being sent again: the owner may be hung while the stream lives. */
+  retrying: boolean
   /** The `v` of the user's latest entry: a request's `head`. */
   head: number
   /** The last refusal, until the user dismisses it or another refusal replaces it. */
@@ -99,6 +101,7 @@ export function createSync(transport: Transport) {
     log: [],
     pending: [],
     unsaved: [],
+    retrying: false,
     head: 0,
     refusal: null,
     display: empty(),
@@ -175,10 +178,12 @@ export function createSync(transport: Transport) {
       const answer = await transport.post(request).catch(() => null)
       const [wait, ...rest] = waits
       if (answer || wait === undefined) return answer
+      update({ retrying: true })
       await transport.sleep(wait)
       return attempt(rest)
     }
     const answer = await attempt(RETRY_MS)
+    update({ retrying: false })
     if (!answer) return stop()
     if (answer.ok) return update({ head: committed(request.key, answer.value.v) })
     if (fatal(answer.refused)) return stop()
@@ -187,7 +192,8 @@ export function createSync(transport: Transport) {
       refusal: { ...answer.refused, ops: request.ops },
     })
     gesture.settle(false)
-    if (answer.refused.error === 'conflict') await reload()
+    // Not awaited: the next gesture's request is already fixed, so a reload that never answers holds nothing back.
+    if (answer.refused.error === 'conflict') void reload()
   }
 
   // One gesture in flight at a time, in the order the user made them: a later one is sent after the earlier answer.

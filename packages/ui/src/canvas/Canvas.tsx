@@ -34,21 +34,30 @@ function Board() {
   const rejected = useSync((state) => state.rejected)
   const fresh = useSync((state) => state.fresh)
   const link = useSync((state) => state.link)
+  const log = useSync((state) => state.log)
   const said = useGestures((state) => state.said)
   const flow = useReactFlow<BoxNode, BranchEdge | AttachmentEdge>()
   const [nodes, setNodes] = useState<BoxNode[]>([])
   const drawn = useRef(new Map<Id, Point>())
+  const laidOut = useRef(0)
   const where = useRef(new Map<Id, Point>())
   const cameFrom = useRef(new Map<Id, Id>())
   const wrapper = useRef<HTMLElement>(null)
   const edges = useMemo(() => toEdges(display, rejected), [display, rejected])
 
   useEffect(() => {
+    // An item an entry deleted, even one it created again with the same id, is placed anew.
+    for (const { patch } of log.slice(laidOut.current))
+      for (const { path, from } of patch) {
+        const id = path.endsWith('.$item') && from !== null ? parseId(path.split('.')[0] ?? '') : null
+        if (id) drawn.current.delete(id)
+      }
+    laidOut.current = log.length
     const { at, drawn: remembered } = layout(display, drawn.current)
     drawn.current = remembered
     where.current = at
     setNodes((previous) => toNodes(display, { rejected, fresh, at }, previous))
-  }, [display, rejected, fresh])
+  }, [display, rejected, fresh, log])
 
   // The whole subject when it fits at a legible zoom; else its top, from the left, at the floor.
   const fit = (duration = motion()) => {

@@ -10,14 +10,14 @@ import styles from './app.module.css'
  */
 function round({ pending, log }: SyncState): 'sending' | 'sent' | 'empty' | 'open' {
   if (pending.some(({ request: { ops } }) => ops.length === 1 && ops[0]?.type === 'done')) return 'sending'
-  if (pending.length > 0 || canClose(log)) return 'open'
+  if (canClose(log)) return 'open'
   return log.some(closes) ? 'sent' : 'empty'
 }
 
-/** Why Done is off, for its tooltip. */
+/** Why Done is off, shown beside it and read as its description. */
 const WHY: Record<Exclude<ReturnType<typeof round>, 'open'>, string> = {
-  sending: 'This round is on its way to the agent',
-  sent: 'Nothing changed since your last Done',
+  sending: 'Sending…',
+  sent: 'Sent: the agent has this round',
   empty: 'Nothing to send yet',
 }
 
@@ -34,14 +34,18 @@ export function TopBar() {
         {open === 0 && decided > 0 && <span className={`${styles.chip} ${styles.decided}`}>Everything is decided</span>}
         {decided > 0 && <span className={`${styles.chip} ${styles.decided}`}>{decided} decided</span>}
       </div>
-      <span className={styles.status} role="status">
-        {turn === 'sent' ? 'Sent: the agent has this round' : turn === 'sending' ? 'Sending…' : ''}
+      <span
+        id="done-why"
+        className={`${styles.status} ${turn === 'sent' && !stopped ? styles.sent : ''}`}
+        role="status"
+      >
+        {stopped ? 'This page can no longer change the subject' : turn === 'open' ? '' : WHY[turn]}
       </span>
       <button
         type="button"
         className={styles.done}
         disabled={turn !== 'open' || stopped}
-        title={stopped ? 'This page can no longer change the subject' : turn === 'open' ? undefined : WHY[turn]}
+        aria-describedby="done-why"
         onClick={() => void send([{ type: 'done' }])}
       >
         Done <span>· send this round to the agent</span>

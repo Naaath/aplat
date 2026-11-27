@@ -13,6 +13,7 @@ const FILING = [
   { type: 'create', id: 'o3', item: outcome('Manual filing on the portal') },
   { type: 'create', id: 'f2', item: fork(F2, 'o1', 'o2', { recommended: 0 }) },
   { type: 'create', id: 'f1', item: fork(F1, 'f2', 'o3', { irreversible: true, premortem: PREMORTEM }) },
+  { type: 'create', id: 'n1', item: { kind: 'note', text: 'Two funders out of five publish an API.', on: 'o1' } },
 ]
 
 const box = (page: Page, name: string) => page.getByRole('group', { name: new RegExp(`^${name}`) })
@@ -64,6 +65,9 @@ test('the user decides, sees what falls grey, reopens, decides again and hands t
     await expect.poll(() => look(page, api)).toMatchObject({ fill: 'rgba(0, 0, 0, 0)', border: 'dashed' })
     expect((await look(page, api)).contrast).toBeGreaterThanOrEqual(4.5)
     await expect.poll(() => look(page, box(page, 'Outcome: Manual filing'))).toMatchObject({ border: 'solid' })
+    // A note falls with the box it is attached to.
+    const note = box(page, 'Note: Two funders')
+    await expect.poll(() => look(page, note)).toMatchObject({ fill: 'rgba(0, 0, 0, 0)', border: 'dashed' })
 
     // Reopen shows on the fork the user looks at: polled on its computed opacity, since a click lands even at 0.
     const reopen = page.getByRole('button', { name: `Reopen “${F1}”` })

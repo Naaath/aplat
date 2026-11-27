@@ -64,13 +64,14 @@ const inTurn = (times: number, step: (index: number) => Promise<unknown>) =>
 
 /** An owner whose every answer, entry and stream the test releases by hand. */
 function owner(log: Stored[]) {
-  let subject: Answer<Subject> | Error = { ok: true, value: replay(log) }
+  let subject: Answer<Subject> | Error | 'hang' = { ok: true, value: replay(log) }
   const posted: Request[] = []
   const replies: ((answer: Answer<Stored> | Error) => void)[] = []
   const afters: number[] = []
   let stream = { push: (_entry: Stored) => {}, end: (_refused: Refused | null | Error) => {} }
   const transport: Transport = {
     subject: async () => {
+      if (subject === 'hang') return new Promise(() => {})
       if (subject instanceof Error) throw subject
       return subject.ok ? { ok: true, value: { slug: 'filing', subject: subject.value } } : subject
     },
@@ -111,11 +112,13 @@ function owner(log: Stored[]) {
     reachable: (yes: boolean) => {
       opens = yes
     },
-    serve: (answer: Answer<Subject> | Error) => {
+    /** What `/subject` answers next: a subject, a refusal, a failed connection, or nothing ever. */
+    serve: (answer: Answer<Subject> | Error | 'hang') => {
       subject = answer
     },
     commit: (one: Stored) => {
-      if (!(subject instanceof Error) && subject.ok) subject = { ok: true, value: replay([one], subject.value) }
+      if (subject !== 'hang' && !(subject instanceof Error) && subject.ok)
+        subject = { ok: true, value: replay([one], subject.value) }
     },
   }
 }
@@ -209,6 +212,21 @@ test('a queued gesture keeps the version the user saw, so an agent change it nev
   expect(refusedThenQueued.server.posted[1]).toMatchObject({ base: 1, ops: reopen })
 })
 
+test("each request's head is the user's latest entry, whether its answer or its entry came first", async () => {
+  const { server, sync } = await started([created])
+  void sync.send(decide)
+  await server.reply(0, { ok: true, value: decided(2, server.posted[0]?.key ?? '') })
+  void sync.send(reopen)
+  await flush()
+  expect(server.posted[1]).toMatchObject({ head: 2 })
+
+  const key = server.posted[1]?.key ?? ''
+  server.push(reopened(3, key))
+  void sync.send(decide)
+  await server.reply(1, { ok: true, value: reopened(3, key) })
+  expect(server.posted[2]).toMatchObject({ head: 3 })
+})
+
 test('a lost answer is retried with the same key, base, head and operations', async () => {
   const { server, sync, fork } = await started([created])
   void sync.send(decide)
@@ -288,6 +306,18 @@ test('a conflict drops the gesture, says why with the hint, and reloads the subj
   await server.reply(0, { ok: false, refused })
   expect(fork()).toMatchObject({ chosen: null, text: 'Does the filing leave on its own?' })
   expect(sync.store.getState().refusal).toEqual({ ...refused, ops: decide })
+})
+
+test('a reload that never answers after a conflict holds back no later gesture', async () => {
+  const { server, sync } = await started([created])
+  void sync.send(decide)
+  const next = sync.send(reopen)
+  server.serve('hang')
+  const refused = { error: 'conflict', detail: { item: 'f1', v: 2, actor: 'agent:a' }, hint: 'agent:a changed f1.' }
+  await server.reply(0, { ok: false, refused })
+  expect(server.posted[1]).toMatchObject({ ops: reopen })
+  await server.reply(1, { ok: true, value: reopened(2, server.posted[1]?.key ?? '') })
+  expect(await next).toBe(true)
 })
 
 test('a reload never takes the subject back to an older version', async () => {

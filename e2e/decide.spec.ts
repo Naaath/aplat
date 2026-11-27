@@ -96,7 +96,7 @@ test('Done is off after Sent until anyone writes something new, the agent includ
     await done(page).click()
     await expect(page.getByRole('status').filter({ hasText: 'Sent' })).toHaveText('Sent: the agent has this round')
     await expect(done(page)).toBeDisabled()
-    await expect(done(page)).toHaveAttribute('title', 'Nothing changed since your last Done')
+    await expect(done(page)).toHaveAccessibleDescription('Sent: the agent has this round')
     expect(owner.apply([{ type: 'set', path: 'o3.text', value: 'Manual filing, nightly' }]).code).toBe(0)
     await expect(box(page, 'Outcome: Manual filing, nightly')).toBeVisible()
     await expect(done(page)).toBeEnabled()
@@ -104,6 +104,47 @@ test('Done is off after Sent until anyone writes something new, the agent includ
     const next = owner.wait(Number(owner.aplat(['show', 'filing']).json.lastDone))
     await done(page).click()
     expect((await next).code).toBe(0)
+
+    // A decision on its way is not written yet, and the owner may refuse it: Done stays off until it holds it.
+    const held = Promise.withResolvers<void>()
+    await page.route('**/ops', async (route) => {
+      await held.promise
+      await route.continue()
+    })
+    await decideOn(page, 'Yes', F2).click()
+    await expect(box(page, `Fork: ${F2}`)).toHaveAccessibleName(/decided: Yes/)
+    await expect(done(page)).toBeDisabled()
+    held.resolve()
+    await expect(done(page)).toBeEnabled()
+  } finally {
+    owner.stop()
+  }
+})
+
+test('an irreversible fork without a pre-mortem cannot be decided: its confirmation offers only Cancel', async ({
+  page,
+}) => {
+  const owner = agent()
+  try {
+    await page.goto(owner.start('No pre-mortem', FILING))
+    await decideOn(page, 'Yes', F3).click()
+    const confirm = page.getByRole('alertdialog')
+    await expect(confirm).toContainText('This fork has no pre-mortem yet.')
+    await expect(confirm.getByRole('button')).toHaveText([/^Cancel/])
+  } finally {
+    owner.stop()
+  }
+})
+
+test('before any Done there is nothing to send, and Done says so in words', async ({ page }) => {
+  const owner = agent()
+  try {
+    // The page never hears the agent's entries, so the round holds nothing yet.
+    await page.route('**/events*', () => {})
+    await page.goto(owner.start('Nothing yet', FILING))
+    await expect(done(page)).toBeDisabled()
+    await expect(page.getByText('Nothing to send yet')).toBeVisible()
+    await expect(done(page)).toHaveAccessibleDescription('Nothing to send yet')
   } finally {
     owner.stop()
   }
@@ -200,7 +241,7 @@ test('a stopped page takes no decision, no Reopen and no Done', async ({ page })
     await expect(decideOn(page, 'Yes', F2)).toBeDisabled()
     await expect(page.getByRole('button', { name: `Reopen “${F2}”` })).toBeDisabled()
     await expect(done(page)).toBeDisabled()
-    await expect(done(page)).toHaveAttribute('title', 'This page can no longer change the subject')
+    await expect(done(page)).toHaveAccessibleDescription('This page can no longer change the subject')
   } finally {
     owner.stop()
   }

@@ -225,3 +225,37 @@ test('the canvas opens framed: no box moves once it shows, so a click at load la
     owner.stop()
   }
 })
+
+test('a box the agent deletes and creates again in one request is placed next to what it now hangs from', async ({
+  page,
+}) => {
+  const owner = agent()
+  try {
+    await page.goto(
+      owner.start('Replaced', [
+        { type: 'create', id: 'o1', item: outcome('API filing') },
+        { type: 'create', id: 'o2', item: outcome('Manual filing') },
+        { type: 'create', id: 'o3', item: outcome('Batch filing') },
+        { type: 'create', id: 'f2', item: fork('Do we batch the rest?', 'o3', 'o2') },
+        { type: 'create', id: 'f1', item: fork('Does every funder have an API?', 'o1', 'f2') },
+      ]),
+    )
+    await expect(box(page, 'Outcome: API filing')).toBeVisible()
+    // o1 comes back under f2 instead of f1, in the column right of f2, where o1 was never drawn.
+    expect(
+      owner.apply([
+        { type: 'delete', id: 'o1' },
+        { type: 'create', id: 'o1', item: outcome('API filing, again') },
+        { type: 'connect', fork: 'f2', branch: 0, to: 'o1' },
+      ]).code,
+    ).toBe(0)
+    const again = box(page, 'Outcome: API filing, again')
+    await expect(again).toBeVisible()
+    const [o1, f2] = await Promise.all(
+      [again, box(page, 'Fork: Do we batch the rest?')].map((one) => one.boundingBox()),
+    )
+    expect(o1?.x).toBeGreaterThan((f2?.x ?? Infinity) + (f2?.width ?? 0))
+  } finally {
+    owner.stop()
+  }
+})
