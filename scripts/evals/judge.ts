@@ -6,6 +6,7 @@ import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { type Check, checkGraph, direction } from './checks.ts'
 import { askPanel, oneAtATime, type Said, spent } from './panel.ts'
+import { writeRatification } from './ratify.ts'
 import {
   casePasses,
   type Direction,
@@ -171,7 +172,15 @@ export async function judge(results: string): Promise<number> {
         ? await judgeRun(runDir(results, name, index + 1), paired.pair, promptMarkdown)
         : { checks: [], direction: null, panel: [], verdict: null }
       const run = { case: name, subject: basename(dirname(dir)), leaning: paired?.leaning, run: index + 1 }
-      return { ...run, error: ran.error, gradersPassed, ...judged, passed: runPasses({ gradersPassed, ...judged }) }
+      const pair = paired?.pair ?? null
+      return {
+        ...run,
+        pair,
+        error: ran.error,
+        gradersPassed,
+        ...judged,
+        passed: runPasses({ gradersPassed, ...judged }),
+      }
     })
   })
   const runs = await oneAtATime(tasks)
@@ -219,6 +228,7 @@ export async function judge(results: string): Promise<number> {
     for (const said of run.panel)
       if (said.error) console.log(`${said.judge} failed on ${run.case} run ${run.run}, counted unknown: ${said.error}`)
   console.log(`Results: ${join(results, 'judged.json')}`)
+  console.log(`To ratify: ${writeRatification(results)}`)
   return cases.every((one) => one['case passes'] === 'yes') ? 0 : 1
 }
 
