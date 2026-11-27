@@ -33,6 +33,7 @@ const MODULES: Record<string, Record<string, string>> = {
     'footprint-without-parents': 'EditsKeepTheirQuestion',
     'footprint-now-only': 'DecisionsLandOnTheDangersTheUserSaw',
     'agent-changes-decided-danger': 'DecidedContextFrozenForAgents',
+    'footprint-at-base': 'DecisionsLandOnTheDangersTheUserSaw',
   },
 }
 

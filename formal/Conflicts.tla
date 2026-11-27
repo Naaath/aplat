@@ -9,8 +9,9 @@
 (* and docs/adr/0001-one-owner-and-a-log.md, "Decision".                   *)
 (*                                                                         *)
 (* The subject: fork f1 with branches to fork f2 and outcome o3; f2 with   *)
-(* branches to outcomes o4 and o5; danger d1 on f1; danger d2, which an    *)
-(* agent may create on f2. Positions are left out: they never conflict.   *)
+(* branches to outcomes o4 and o5; danger d1 on f1, which the user may     *)
+(* move onto o4; danger d2, which an agent may create on f2. Positions are *)
+(* left out: they never conflict.                                          *)
 (* A request is one operation with the `base` its actor last saw; the      *)
 (* owner applies one request at a time, so a request is one atomic step    *)
 (* that appends one entry or, when refused, changes nothing.               *)
@@ -27,7 +28,7 @@ CONSTANTS
 
 Breaks == {"none", "decide-footprint-fork-only", "agent-changes-decided",
            "context-stops-one-level", "own-entries-conflict", "footprint-without-parents",
-           "footprint-now-only", "agent-changes-decided-danger"}
+           "footprint-now-only", "agent-changes-decided-danger", "footprint-at-base"}
 ASSUME Break \in Breaks
 
 Actors == {"user"} \cup Agents
@@ -123,7 +124,8 @@ UserOps ==
       Op("reopen", "f1", "chosen", "null"),
       Op("decide", "f2", "chosen", "0"),
       Op("set", "f2", "b0.label", "L2"),
-      Op("set", "o4", "text", "t2") }
+      Op("set", "o4", "text", "t2"),
+      Op("set", "d1", "on", "o4") }          \* moves the danger on f1 under f2
 
 Menu(a) == IF a = "user" THEN UserOps ELSE AgentOps
 
@@ -148,7 +150,7 @@ Patch(op, s) ==
 (* one of the five "Invariants" otherwise.                                  *)
 Valid(op, s) ==
     /\ IF op.type = "create" THEN ~Exists(op.x, s) /\ Exists(op.value, s) ELSE Exists(op.x, s)
-    /\ op.type = "connect" => Exists(op.value, s)
+    /\ (op.type = "connect" \/ op.field = "on") => Exists(op.value, s)
     /\ op.type \in {"set", "connect", "decide", "reopen"} => s[<<op.x, op.field>>] # op.value
 
 (* "Conflicts": the footprint of op, computed by the owner on subject s.    *)
@@ -160,7 +162,8 @@ Footprint(op, s) ==
     CASE op.type = "create" -> {op.value}
       [] op.type = "delete" -> Removed(op.x, s) \cup Up(Removed(op.x, s), s)
       [] op.type = "set" ->
-           {op.x} \cup (IF op.x \in Dangers THEN {s[<<op.x, "on">>]} ELSE {}) \cup Up({op.x}, s)
+           {op.x} \cup (IF op.x \in Dangers THEN {s[<<op.x, "on">>]} ELSE {})
+           \cup (IF op.field = "on" THEN {op.value} ELSE {}) \cup Up({op.x}, s)
       [] op.type = "connect" ->
            ({op.x, op.value, s[<<op.x, op.field>>]} \ {"null"}) \cup Up({op.x}, s)
       [] op.type \in {"decide", "reopen"} ->
@@ -175,15 +178,27 @@ ConflictSince(a, footprint, since) ==
         /\ log[i].actor # a \/ Break = "own-entries-conflict"
         /\ ItemsOf(log[i].patch) \cap footprint # {}
 
-(* The footprint is computed on the subject at `base` and on the current   *)
-(* subject, and is the union of both, so an item removed since `base`       *)
-(* still counts. Variant footprint-now-only computes it on the current      *)
-(* subject alone.                                                           *)
-FootprintBetween(op, then) ==
-    IF Break = "footprint-now-only" THEN Footprint(op, Subject)
-    ELSE Footprint(op, then) \cup Footprint(op, Subject)
+(* What actor a saw when it sent the request of entry i: the subject at     *)
+(* version `from`, with its own entries since then, which its page applies  *)
+(* without waiting. For a request, `from` is its base; for an undo, the     *)
+(* entry it reverts, since "Conflicts" checks an undo from there.           *)
+SeenFrom(a, from, i) ==
+    LET F[k \in from..(i - 1)] ==
+            IF k = from THEN At(from)
+            ELSE IF log[k].actor = a THEN Apply(F[k - 1], log[k].patch) ELSE F[k - 1]
+    IN F[i - 1]
 
-Conflict(a, op, base) == ConflictSince(a, FootprintBetween(op, At(base)), base)
+(* The footprint is computed on the subject actor a saw from `from` and on  *)
+(* the current subject, and is the union of both, so an item another actor  *)
+(* removed since still counts. Variant footprint-now-only computes it on    *)
+(* the current subject alone; variant footprint-at-base computes it on the  *)
+(* subject at `from`, without the actor's own entries since.                *)
+FootprintBetween(a, op, from) ==
+    CASE Break = "footprint-now-only" -> Footprint(op, Subject)
+      [] Break = "footprint-at-base" -> Footprint(op, At(from)) \cup Footprint(op, Subject)
+      [] OTHER -> Footprint(op, SeenFrom(a, from, Len(log) + 1)) \cup Footprint(op, Subject)
+
+Conflict(a, op, base) == ConflictSince(a, FootprintBetween(a, op, base), base)
 
 (* Refused with `forbidden`: while a fork is decided, an agent changes      *)
 (* something in its decision context, or a note or a danger already         *)
@@ -235,7 +250,7 @@ UndoDecision ==
            /\ e.op.type \in {"decide", "reopen"}
            /\ ~\E u \in DOMAIN log : log[u].undoes = v
            /\ Subject[c.path] = c.to
-           /\ ~ConflictSince("user", FootprintBetween(e.op, At(v)) \cup ItemsOf(e.patch), v)
+           /\ ~ConflictSince("user", FootprintBetween("user", e.op, v) \cup ItemsOf(e.patch), v)
            /\ log' = Append(log, [actor |-> "user", base |-> LastBase("user"),
                                   op |-> Op("undo", e.op.x, "chosen", c.from), undoes |-> v, patch |-> patch])
            /\ history' = Append(history, Apply(Subject, patch))
@@ -254,16 +269,6 @@ Spec == Init /\ [][Next]_vars
 
 -----------------------------------------------------------------------------
 (* Properties *)
-
-(* What actor a saw when it sent the request of entry i: the subject at     *)
-(* version `from`, with its own entries since then, which its page applies  *)
-(* without waiting. For a request, `from` is its base; for an undo, the     *)
-(* entry it reverts, since "Conflicts" checks an undo from there.           *)
-SeenFrom(a, from, i) ==
-    LET F[k \in from..(i - 1)] ==
-            IF k = from THEN At(from)
-            ELSE IF log[k].actor = a THEN Apply(F[k - 1], log[k].patch) ELSE F[k - 1]
-    IN F[i - 1]
 
 Seen(a, i) == SeenFrom(a, log[i].base, i)
 
