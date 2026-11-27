@@ -1,6 +1,6 @@
 export type { Conflict, Target } from './conflicts.ts'
 export { evaluate, type ErrorCode, type Evaluation, type Forbidden, type Invalid, type Refusal } from './evaluate.ts'
-export { live, onlyOutcome, progress, rejected } from './graph.ts'
+export { live, onlyOutcome, progress, projection, rejected } from './graph.ts'
 export { broken, hasPremortem, type InvariantName } from './invariants.ts'
 export {
   empty,
