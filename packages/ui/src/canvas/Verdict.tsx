@@ -4,7 +4,7 @@ import { hasPremortem, verdict, type Id, type Subject, type Verdict as Found } f
 import { useMemo, useState } from 'react'
 import { useSync } from '../sync/page.ts'
 import styles from './canvas.module.css'
-import { plural } from '../commands/gestures.ts'
+import { WORDS } from './words.ts'
 
 export function Verdict() {
   const display = useSync((state) => state.display)
@@ -21,7 +21,6 @@ const textOf = (subject: Subject, id: Id) => subject.items[id]?.text ?? ''
 
 function Panel({ found, display, close }: { found: Found; display: Subject; close: () => void }) {
   const text = (id: Id) => textOf(display, id)
-  const quoted = (ids: Id[]) => ids.map((id) => `“${text(id)}”`).join(', ')
   const irreversible = found.decided.flatMap((id) => {
     const fork = display.items[id]
     return fork?.kind === 'fork' && fork.irreversible && fork.chosen !== null ? [{ id, fork, chosen: fork.chosen }] : []
@@ -30,17 +29,15 @@ function Panel({ found, display, close }: { found: Found; display: Subject; clos
   const [only, ...others] = found.outcomes
   return (
     <section className={styles.verdict} aria-labelledby="verdict-title">
-      <h2 id="verdict-title">Everything is decided</h2>
+      <h2 id="verdict-title">{WORDS.verdict.title}</h2>
       {only && others.length === 0 ? (
         <p>
-          Outcome: <strong>{text(only)}</strong>
+          {WORDS.verdict.outcome}
+          <strong>{text(only)}</strong>
         </p>
       ) : (
         <>
-          <p>
-            {plural(found.outcomes.length, 'outcome')} still possible
-            {found.world.length > 0 && `, as the world decides ${quoted(found.world)}`}:
-          </p>
+          <p>{WORDS.verdict.possible(found.outcomes.length, found.world.map(text))}</p>
           <ul>
             {found.outcomes.map((id) => (
               <li key={id}>
@@ -52,12 +49,14 @@ function Panel({ found, display, close }: { found: Found; display: Subject; clos
       )}
       {irreversible.length > 0 && (
         <>
-          <p>Irreversible:</p>
+          <p>{WORDS.verdict.irreversible}</p>
           <ul>
             {irreversible.map(({ id, fork, chosen }) => (
               <li key={id}>
                 {fork.text} <strong>{fork.branches[chosen].label}</strong> ·{' '}
-                {hasPremortem(fork) ? `Pre-mortem: ${(fork.premortem ?? '').trim()}` : 'No pre-mortem'}
+                {hasPremortem(fork)
+                  ? WORDS.verdict.premortem((fork.premortem ?? '').trim())
+                  : WORDS.verdict.noPremortem}
               </li>
             ))}
           </ul>
@@ -65,7 +64,7 @@ function Panel({ found, display, close }: { found: Found; display: Subject; clos
       )}
       {found.dangers.length > 0 && (
         <>
-          <p>{plural(found.dangers.length, 'danger')} still in play:</p>
+          <p>{WORDS.verdict.dangers(found.dangers.length)}</p>
           <ul>
             {found.dangers.map((id) => {
               const danger = display.items[id]
@@ -73,7 +72,7 @@ function Panel({ found, display, close }: { found: Found; display: Subject; clos
               return (
                 <li key={id}>
                   {text(id)}
-                  {on && `, on “${on.text}”`}
+                  {on && WORDS.verdict.on(on.text)}
                 </li>
               )
             })}
@@ -82,18 +81,16 @@ function Panel({ found, display, close }: { found: Found; display: Subject; clos
       )}
       {later.length > 0 && (
         <>
-          <p>What waits:</p>
+          <p>{WORDS.verdict.waits}</p>
           <ul>
             {later.map((one) => (
-              <li key={one.text}>
-                {one.text}: revisit when {one.revisitWhen}
-              </li>
+              <li key={one.text}>{WORDS.verdict.later(one.text, one.revisitWhen)}</li>
             ))}
           </ul>
         </>
       )}
-      <button type="button" aria-label="Close the verdict" onClick={close}>
-        Close
+      <button type="button" aria-label={WORDS.verdict.closeVerdict} onClick={close}>
+        {WORDS.verdict.close}
       </button>
     </section>
   )

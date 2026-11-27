@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { useSync } from '../sync/page.ts'
 import styles from './canvas.module.css'
 import { cancel, decide, useGestures } from '../commands/gestures.ts'
+import { WORDS } from './words.ts'
 
 export function Confirm({ settled }: { settled: (fork: Id) => void }) {
   const confirming = useGestures((state) => state.confirming)
@@ -23,25 +24,26 @@ export function Confirm({ settled }: { settled: (fork: Id) => void }) {
   return (
     <div className={styles.confirm} role="alertdialog" aria-labelledby="confirm-title" aria-describedby="confirm-why">
       <p id="confirm-title">
-        <strong>Irreversible.</strong> Decide “{label}” on “{fork.text}”
+        <strong>{WORDS.confirm.irreversible}</strong>
+        {WORDS.confirm.decide(label, fork.text)}
       </p>
       <p id="confirm-why">
         {premortem ? (
           <>
-            <strong>Pre-mortem:</strong> {premortem}
+            <strong>{WORDS.confirm.premortem}</strong> {premortem}
           </>
         ) : (
-          'This fork has no pre-mortem yet. Ask the agent to write one, then decide.'
+          WORDS.confirm.noPremortem
         )}
       </p>
       <div className={styles.actions}>
         {premortem && (
           <button ref={first} type="button" className={styles.danger} onClick={() => close(true)}>
-            Decide “{label}”
+            {WORDS.confirm.confirm(label)}
           </button>
         )}
         <button ref={premortem ? undefined : first} type="button" onClick={() => close(false)}>
-          Cancel <kbd>Esc</kbd>
+          {WORDS.confirm.cancel} <kbd>Esc</kbd>
         </button>
       </div>
     </div>

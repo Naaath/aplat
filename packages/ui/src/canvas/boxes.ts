@@ -15,11 +15,12 @@ import {
 } from '@aplat/engine'
 import { MarkerType, type Edge, type Node } from '@xyflow/react'
 import type { Lines } from './measure.ts'
+import { ADVICE, boxName, counted, WORDS } from './words.ts'
 
 export type BoxNode = Node<{ id: Id }, Item['kind']>
 
 /** How a branch is drawn: what the user picked, what that rejected, what the agent recommends. */
-export type BranchState = 'chosen' | 'rejected' | 'recommended' | 'open' | 'world'
+export type BranchState = keyof typeof ADVICE
 
 type BranchData = {
   state: BranchState
@@ -71,38 +72,6 @@ function room(item: Item, lines: Lines): Size {
   return item.kind === 'fork' ? { ...size, w: 376 } : size
 }
 
-const KIND: Record<Item['kind'], string> = {
-  fork: 'Fork',
-  outcome: 'Outcome',
-  note: 'Note',
-  danger: 'Danger',
-  frame: 'Frame',
-}
-
-/** Each warning in plain words; `branch` names the branch it flags, if any. */
-const SAY: Record<Warning['warning'], (branch: string) => string> = {
-  'same-target': () => 'Both branches lead to the same box: deciding changes nothing',
-  'empty-port': (branch) => `${branch} leads nowhere yet`,
-  'empty-label': (branch) => `No label on ${branch}`,
-  'duplicate-labels': () => 'Both branches carry the same label',
-  'unreachable-outcome': () => 'No branch leads here',
-  'recommended-without-note': (branch) => `The agent recommends ${branch} with no note to back it`,
-  'recommended-without-danger': (branch) => `${branch} leads to a box with no danger`,
-  'irreversible-without-danger': () => 'Irreversible, with no danger attached',
-}
-
-/** A warning in plain words, naming its branch by its label, or by its place when the label is empty or both share it. */
-export function say({ warning, branch }: Warning, item: Item): string {
-  const labels = item.kind === 'fork' ? item.branches.map((one) => one.label.trim()) : []
-  const label = branch === null ? '' : (labels[branch] ?? '')
-  return SAY[warning](label && labels[0] !== labels[1] ? `“${label}”` : `Branch ${branch === 1 ? 2 : 1}`)
-}
-
-/** Who created an item, as its box says it: one name for every agent. */
-export const who = (actor: Actor) => (actor === 'user' ? 'you' : 'the agent')
-
-export const counted = (warnings: readonly Warning[]) => `${warnings.length} warning${warnings.length === 1 ? '' : 's'}`
-
 export function branchState(fork: Fork, branch: BranchIndex): BranchState {
   if (fork.decidedBy === 'world') return 'world'
   if (fork.chosen === branch) return 'chosen'
@@ -146,23 +115,6 @@ export function layout(
   return { at: new Map(items.map(([id, item]) => [id, item.at ?? kept.get(id) ?? { x: 0, y: 0 }])), drawn: kept }
 }
 
-/** A box as the page names it: its kind, then its text. */
-export const boxName = (item: Item) =>
-  `${item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]}: ${item.text}`
-
-/**
- * Why the first fork of the ranking comes first. `short` fits the box's border: "2+", since either branch rejects 2;
- * and nothing for an irreversible fork, whose Irreversible flag already says it.
- */
-export function why({ irreversible, rejects }: Ranked, short = false): string {
-  if (irreversible) return short ? '' : 'irreversible'
-  if (rejects === 0) return 'first from the left'
-  const outcomes = `outcome${rejects === 1 ? '' : 's'}`
-  return short ? `rejects ${rejects}+ ${outcomes}` : `rejects ${rejects} ${outcomes} whichever branch`
-}
-
-export const SAME = 'Both branches lead to the same thing'
-
 type Order = { rank: number; first: Ranked | undefined; same: boolean }
 
 // The warnings' words are the marker's description, so a screen reader hears them once; the name counts them.
@@ -175,14 +127,14 @@ function ariaLabel(
   { rank, first, same }: Order,
 ): string {
   const parts = [boxName(item)]
-  if (creator && (item.kind === 'note' || item.kind === 'danger')) parts.push(`by ${who(creator)}`)
-  if (item.kind === 'fork' && item.chosen !== null) parts.push(`decided: ${item.branches[item.chosen].label}`)
-  if (item.kind === 'fork' && item.irreversible) parts.push('irreversible')
-  if (rank > 0) parts.push(`rank ${rank}`)
-  if (first) parts.push(`next: ${why(first)}`)
-  if (same) parts.push(`changes nothing: ${SAME.toLowerCase()}`)
-  if (rejected) parts.push('rejected')
-  if (fresh) parts.push('new since your last Done')
+  if (creator && (item.kind === 'note' || item.kind === 'danger')) parts.push(WORDS.box.by(creator))
+  if (item.kind === 'fork' && item.chosen !== null) parts.push(WORDS.box.decided(item.branches[item.chosen].label))
+  if (item.kind === 'fork' && item.irreversible) parts.push(WORDS.box.irreversible)
+  if (rank > 0) parts.push(WORDS.box.rank(rank))
+  if (first) parts.push(WORDS.box.next(first))
+  if (same) parts.push(WORDS.box.changesNothing)
+  if (rejected) parts.push(WORDS.box.rejected)
+  if (fresh) parts.push(WORDS.box.fresh)
   if (warnings.length > 0) parts.push(counted(warnings))
   return parts.join(', ')
 }

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { empty, parseId, type Fork, type Id, type Item, type Subject } from '@aplat/engine'
-import { layout, say, toNodes } from './boxes.ts'
+import { layout, toNodes } from './boxes.ts'
+import { say } from './words.ts'
 
 const id = (raw: string): Id => {
   const parsed = parseId(raw)

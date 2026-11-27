@@ -2,7 +2,7 @@
 // aid: a row leads to its box, and changes nothing.
 import { closes, type AgentChange, type Id, type Subject, type Target } from '@aplat/engine'
 import { useState } from 'react'
-import { boxName } from '../canvas/boxes.ts'
+import { boxName } from '../canvas/words.ts'
 import { reach } from '../commands/view.ts'
 import { useSync } from '../sync/page.ts'
 import styles from './app.module.css'

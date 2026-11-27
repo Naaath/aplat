@@ -15,6 +15,7 @@ import {
 import { create } from 'zustand'
 import { caughtUp, revert, send, syncState } from '../sync/page.ts'
 import { field } from '../sync/store.ts'
+import { SAID } from './words.ts'
 
 type Gestures = {
   /** The irreversible decision waiting for its second gesture. */
@@ -41,15 +42,13 @@ export const unproject = (by: 'pointer' | 'focus') => useGestures.setState({ [by
 const outcomes = (subject: Subject, ids: Iterable<Id>) =>
   [...ids].filter((id) => subject.items[id]?.kind === 'outcome').length
 
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-
 /** The verdict as it is said when it appears: the one outcome, or how many are still possible. */
 function decidedLine(subject: Subject): string {
   const found = verdict(subject)
   if (!found) return ''
   const [only, ...others] = found.outcomes
   const text = only && others.length === 0 ? subject.items[only]?.text : undefined
-  return `Everything is decided: ${text ?? `${plural(found.outcomes.length, 'outcome')} still possible`}.`
+  return SAID.everythingDecided(text, found.outcomes.length)
 }
 
 /** Decides a fork; on an irreversible one, the first call asks and the second, with `confirmed`, decides. */
@@ -74,8 +73,8 @@ export function decide(id: Id, branch: BranchIndex, confirmed = false): void {
   void saved.then((accepted) =>
     useGestures.setState({
       said: accepted
-        ? `Decided “${fork.text}”: ${fork.branches[branch].label}. ${plural(fell, 'outcome')} rejected.${verdictLine ? ` ${verdictLine}` : ''}`
-        : `Not decided: “${fork.text}” stays as it was.`,
+        ? SAID.decided(fork.text, fork.branches[branch].label, fell, verdictLine)
+        : SAID.notDecided(fork.text),
     }),
   )
 }
@@ -92,9 +91,7 @@ export function reopen(id: Id): void {
   )
   void saved.then((accepted) =>
     useGestures.setState({
-      said: accepted
-        ? `Reopened “${fork.text}”. ${plural(back, 'outcome')} back in play.`
-        : `Not reopened: “${fork.text}” stays decided.`,
+      said: accepted ? SAID.reopened(fork.text, back) : SAID.notReopened(fork.text),
     }),
   )
 }
@@ -108,7 +105,7 @@ export function swapKind(id: Id): void {
   const saved = send([{ type: 'set', path: `${id}.kind`, value: kind }])
   void saved.then((accepted) =>
     useGestures.setState({
-      said: accepted ? `“${item.text}” is now a ${kind}.` : `Not changed: “${item.text}” stays a ${item.kind}.`,
+      said: accepted ? SAID.swapped(item.text, kind) : SAID.notSwapped(item.text, item.kind),
     }),
   )
 }
