@@ -1,16 +1,24 @@
 import { expect, test } from 'bun:test'
-import { casePasses, flips, runPasses } from './score.ts'
+import { casePasses, flips, runPasses, unanimous } from './score.ts'
 
 const checks = [{ passed: true }, { passed: true }]
 const yes = { gradersPassed: true, checks, verdict: 'yes' } as const
 
-test('a run passes only when every grader and every graph check passes and the judge says yes, unknown included', () => {
+test('a run passes only when every grader and every graph check passes and the panel says yes, unknown included', () => {
   expect(runPasses(yes)).toBe(true)
   expect(runPasses({ ...yes, gradersPassed: false })).toBe(false)
   expect(runPasses({ ...yes, checks: [{ passed: true }, { passed: false }] })).toBe(false)
   expect(runPasses({ ...yes, verdict: 'no' })).toBe(false)
   expect(runPasses({ ...yes, verdict: 'unknown' })).toBe(false)
   expect(runPasses({ gradersPassed: true, checks: [], verdict: null })).toBe(true)
+})
+
+test('the panel says yes only when every judge says yes; any disagreement is split', () => {
+  expect(unanimous(['yes', 'yes', 'yes'])).toBe('yes')
+  expect(unanimous(['no', 'no', 'no'])).toBe('no')
+  expect(unanimous(['yes', 'yes', 'no'])).toBe('split')
+  expect(unanimous(['yes', 'unknown', 'yes'])).toBe('split')
+  expect(runPasses({ ...yes, verdict: unanimous(['yes', 'yes', 'no']) })).toBe(false)
 })
 
 test('a case passes only when three runs pass', () => {

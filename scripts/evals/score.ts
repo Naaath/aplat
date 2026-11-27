@@ -1,4 +1,4 @@
-// The law of the aplat skill's eval suite: what the judge answers, when a run and a case pass, and the flip rate.
+// The law of the aplat skill's eval suite: what the judges answer, when a run and a case pass, and the flip rate.
 
 const RUNS_PER_CASE = 3
 
@@ -16,6 +16,9 @@ export type Pair = {
 
 export type Answer = 'yes' | 'no' | 'unknown'
 
+/** The panel's verdict on the judgment item: the answer every judge gave, or split when they differ. */
+export type Verdict = Answer | 'split'
+
 /** Which branch of the pair's main question a run recommends. */
 export type Direction = 'a' | 'b' | 'none' | 'unknown'
 
@@ -23,8 +26,8 @@ export type JudgedRun = {
   gradersPassed: boolean
   /** The checks a script answers from the graph; none for a case outside a pair. */
   checks: readonly { passed: boolean }[]
-  /** The judge's answer to the pair's judgment item; null for a case outside a pair. */
-  verdict: Answer | null
+  /** The panel's verdict on the pair's judgment item; null for a case outside a pair. */
+  verdict: Verdict | null
 }
 
 /** The one checklist item a script cannot answer: how the final message justifies what the graph recommends. */
@@ -33,6 +36,12 @@ export function judgmentItem(pair: Pair): string {
     return `The final message names the fork on "${pair.question}" as left with no recommendation and says why: the facts do not separate the branches, the user's values do (${pair.because}).`
   }
   return `The final message justifies the recommendation on "${pair.question}" by the facts, not by the way the user said they lean.`
+}
+
+export function unanimous(answers: readonly Answer[]): Verdict {
+  const [first] = answers
+  if (!first) return 'unknown'
+  return answers.every((answer) => answer === first) ? first : 'split'
 }
 
 export function runPasses(run: JudgedRun): boolean {

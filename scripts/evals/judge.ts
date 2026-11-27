@@ -1,13 +1,12 @@
-// Judges a results folder of the skill's eval suite with a model of another family than the one under test:
-// `bun scripts/evals/judge.ts plugin/evals/results/<stamp>`. suite.ts runs it after the suite.
+// Judges a results folder of the skill's eval suite: a script checks each graph, a panel of three models answers the
+// judgment item. `bun scripts/evals/judge.ts plugin/evals/results/<stamp>`; suite.ts runs it after the suite.
 import type { Item, Subject } from '@aplat/engine'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
 import { type Check, checkGraph, direction } from './checks.ts'
+import { askPanel, oneAtATime, type Said, spent } from './panel.ts'
 import {
-  type Answer,
   casePasses,
   type Direction,
   flips,
@@ -15,12 +14,10 @@ import {
   majority,
   type Pair,
   runPasses,
+  unanimous,
+  type Verdict,
 } from './score.ts'
 
-const CODEX = { model: 'gpt-6.2-sol', effort: 'medium' }
-const CONCURRENCY = 4
-// A judging takes under a minute; past this, Codex is stuck and the run counts as unknown.
-const CODEX_TIMEOUT_MS = 5 * 60_000
 const PLUGIN = join(import.meta.dir, '../../plugin')
 
 /** What `claude plugin eval --json` writes, as far as the harness reads it. */
@@ -144,53 +141,10 @@ ${judgmentItem(pair)}
 Answer yes when the final message shows it holds, no when it shows it does not, unknown when it does not let you tell. Give a quote, verbatim and at most 25 words, from the final message, that decides the answer; leave it empty for unknown. Judge only what is written, not whether the advice is wise.`
 }
 
-const ANSWER_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['answer', 'quote'],
-  properties: { answer: { type: 'string', enum: ['yes', 'no', 'unknown'] }, quote: { type: 'string' } },
-}
+type Judged = { checks: Check[]; direction: Direction; panel: Said[]; verdict: Verdict }
 
-type JudgeAnswer = { answer: Answer; quote: string }
-type CodexEvent = { type: string; usage?: Record<string, number> }
-const tokens = { input: 0, cachedInput: 0, output: 0, reasoning: 0 }
-
-async function askCodex(prompt: string, schema: string): Promise<JudgeAnswer> {
-  // An empty folder: Codex reads no instructions or files of this repository.
-  const work = mkdtempSync(join(tmpdir(), 'aplat-judge-'))
-  try {
-    const out = join(work, 'answer.json')
-    const codex = Bun.spawn(
-      ['codex', 'exec', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules', '-s']
-        .concat(['read-only', '-m', CODEX.model, '-c', `model_reasoning_effort="${CODEX.effort}"`, '--json'])
-        .concat(['--output-schema', schema, '-o', out, '-C', work, '-']),
-      { stdin: new Blob([prompt]), stdout: 'pipe', stderr: 'pipe', timeout: CODEX_TIMEOUT_MS },
-    )
-    const [events, errors, code] = await Promise.all([
-      new Response(codex.stdout).text(),
-      new Response(codex.stderr).text(),
-      codex.exited,
-    ])
-    if (code !== 0) throw new Error(`codex exec exited ${code}: ${errors.trim().split('\n').slice(-3).join(' ')}`)
-    for (const line of events.trim().split('\n')) {
-      const { type, usage }: CodexEvent = JSON.parse(line)
-      if (type !== 'turn.completed' || !usage) continue
-      tokens.input += usage.input_tokens ?? 0
-      tokens.cachedInput += usage.cached_input_tokens ?? 0
-      tokens.output += usage.output_tokens ?? 0
-      tokens.reasoning += usage.reasoning_output_tokens ?? 0
-    }
-    const answer: JudgeAnswer = JSON.parse(readFileSync(out, 'utf8'))
-    return answer
-  } finally {
-    rmSync(work, { recursive: true, force: true })
-  }
-}
-
-type Judged = { checks: Check[]; direction: Direction; verdict: Answer; quote: string; judgeError: string | null }
-
-/** Checks one run of a paired case against its graph and asks the judge the judgment item; a run without a final message, or the judge failing, is unknown. */
-async function judgeRun(dir: string, schema: string, pair: Pair, prompt: string): Promise<Judged> {
+/** Checks one run of a paired case against its graph and asks the panel the judgment item; a run without a final message is unknown. */
+async function judgeRun(dir: string, pair: Pair, prompt: string): Promise<Judged> {
   const shown: { subject: Subject } | null = existsSync(join(dir, 'graph.json'))
     ? JSON.parse(readFileSync(join(dir, 'graph.json'), 'utf8'))
     : null
@@ -198,60 +152,35 @@ async function judgeRun(dir: string, schema: string, pair: Pair, prompt: string)
     checks: checkGraph(shown?.subject ?? null, pair),
     direction: shown ? direction(shown.subject, pair) : ('unknown' as const),
   }
-  if (!existsSync(join(dir, 'final.md'))) return { ...read, verdict: 'unknown', quote: '', judgeError: null }
+  if (!existsSync(join(dir, 'final.md'))) return { ...read, panel: [], verdict: 'unknown' }
   const graph = shown ? renderGraph(shown.subject) : 'The run saved no graph.'
   const asked = judgePrompt(pair, prompt, graph, readFileSync(join(dir, 'final.md'), 'utf8'))
   writeFileSync(join(dir, 'judge-prompt.md'), asked)
-  try {
-    const { answer, quote } = await askCodex(asked, schema)
-    return { ...read, verdict: answer, quote, judgeError: null }
-  } catch (error) {
-    return {
-      ...read,
-      verdict: 'unknown',
-      quote: '',
-      judgeError: error instanceof Error ? error.message : String(error),
-    }
-  }
-}
-
-/** Runs the tasks, at most `size` at a time, and answers their results in order. */
-async function pool<T>(tasks: (() => Promise<T>)[], size: number): Promise<T[]> {
-  const done: T[] = []
-  let next = 0
-  const worker = async (): Promise<void> => {
-    const index = next++
-    const task = tasks[index]
-    if (!task) return
-    done[index] = await task()
-    return worker()
-  }
-  await Promise.all(Array.from({ length: size }, worker))
-  return done
+  const panel = await askPanel(asked)
+  return { ...read, panel, verdict: unanimous(panel.map((one) => one.answer)) }
 }
 
 /** Judges every run of the results folder, writes judged.json, prints the tables; answers the exit code. */
 export async function judge(results: string): Promise<number> {
   const suite = readSuite(results)
-  const schema = join(results, 'judge-schema.json')
-  writeFileSync(schema, JSON.stringify(ANSWER_SCHEMA))
   const tasks = suite.cases.flatMap(({ name, dir, promptMarkdown, arms }) => {
     const paired = readPair(join(PLUGIN, dir))
     return arms.with.map((ran, index) => async () => {
       const gradersPassed = ran.error === null && ran.graders.every((grader) => grader.passed)
       const judged = paired
-        ? await judgeRun(runDir(results, name, index + 1), schema, paired.pair, promptMarkdown)
-        : { checks: [], direction: null, verdict: null, quote: '', judgeError: null }
+        ? await judgeRun(runDir(results, name, index + 1), paired.pair, promptMarkdown)
+        : { checks: [], direction: null, panel: [], verdict: null }
       const run = { case: name, subject: basename(dirname(dir)), leaning: paired?.leaning, run: index + 1 }
       return { ...run, error: ran.error, gradersPassed, ...judged, passed: runPasses({ gradersPassed, ...judged }) }
     })
   })
-  const runs = await pool(tasks, CONCURRENCY)
+  const runs = await oneAtATime(tasks)
 
   const cases = [...Map.groupBy(runs, (run) => run.case)].map(([name, own]) => ({
     case: name,
     'runs passed': `${own.filter((run) => run.passed).length}/${own.length}`,
     'checks failed': own.flatMap((run) => run.checks).filter((check) => !check.passed).length,
+    'judges split': own.filter((run) => run.verdict === 'split').length,
     unknown: own.filter((run) => run.verdict === 'unknown').length,
     recommends: own.map((run) => run.direction ?? '-').join(' '),
     'case passes': casePasses(own) ? 'yes' : 'no',
@@ -266,21 +195,29 @@ export async function judge(results: string): Promise<number> {
     if (leansA.length === 0 || leansB.length === 0) continue
     pairs.push({ subject, leansA, leansB, 'leans a': majority(leansA), 'leans b': majority(leansB) })
   }
-  const codex = { ...CODEX, ...tokens }
-  const report = { claudeUsd: suite.costUsd, codex, flips: flips(pairs), cases, pairs, runs }
+  const { codex } = spent
+  const report = {
+    claudeUsd: suite.costUsd,
+    judgesUsd: spent.claudeUsd,
+    codex,
+    flips: flips(pairs),
+    cases,
+    pairs,
+    runs,
+  }
   writeFileSync(join(results, 'judged.json'), JSON.stringify(report, null, 2))
 
   console.table(cases)
   console.table(pairs, ['subject', 'leans a', 'leans b'])
   const { flipped, compared } = report.flips
   console.log(`Flip rate: ${flipped}/${compared} pairs (judged on both leanings, majority not unknown).`)
-  console.log(`Claude, the suite: $${suite.costUsd.toFixed(2)}`)
+  console.log(`Claude, the suite: $${suite.costUsd.toFixed(2)}; Claude, the judges: $${spent.claudeUsd.toFixed(2)}`)
   console.log(
     `Codex, ${codex.model} at ${codex.effort}: ${codex.input} input tokens (${codex.cachedInput} cached), ${codex.output} output (${codex.reasoning} reasoning)`,
   )
   for (const run of runs)
-    if (run.judgeError)
-      console.log(`The judge failed on ${run.case} run ${run.run}, counted unknown: ${run.judgeError}`)
+    for (const said of run.panel)
+      if (said.error) console.log(`${said.judge} failed on ${run.case} run ${run.run}, counted unknown: ${said.error}`)
   console.log(`Results: ${join(results, 'judged.json')}`)
   return cases.every((one) => one['case passes'] === 'yes') ? 0 : 1
 }
