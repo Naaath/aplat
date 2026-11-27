@@ -35,7 +35,7 @@ export function Offscreen({ nodes, reach }: { nodes: readonly BoxNode[]; reach: 
       aria-label={WORDS.offscreen.label(side, count, news)}
       onClick={() => reach(nearest)}
     >
-      {WORDS.offscreen.arrow[side]} {count}
+      {WORDS.offscreen.arrow[side]} {WORDS.offscreen.count(count)}
       {news > 0 && <span>{WORDS.offscreen.fresh(news)}</span>}
     </button>
   ))

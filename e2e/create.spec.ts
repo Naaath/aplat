@@ -44,3 +44,34 @@ test('the toolbar, a key and the canvas menu create a fork, a note on the select
     owner.stop()
   }
 })
+
+test('two forks created in a row never land on each other, and the note tool says what it needs while nothing is selected', async ({
+  page,
+}) => {
+  const owner = agent()
+  const items = () => fields(fields(owner.aplat(['show', 'filing']).json.subject).items)
+  try {
+    await page.goto(owner.start('Create', [{ type: 'create', id: 'o1', item: outcome('API filing') }]))
+    await settled(page)
+    const tools = page.getByRole('toolbar', { name: 'Tools' })
+    await expect(tools.getByRole('button', { name: /^Note/ })).toBeDisabled()
+    await expect(tools.getByRole('button', { name: /^Note/ })).toHaveAttribute(
+      'title',
+      'Select a fork or an outcome to add a note to',
+    )
+    await expect(tools.getByRole('button', { name: /^Note/ })).toContainText('select a box')
+
+    await tools.getByRole('button', { name: /^Fork/ }).click()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => fields(items().f2).kind).toBe('fork')
+    await tools.getByRole('button', { name: /^Fork/ }).click()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => fields(items().f3).kind).toBe('fork')
+    expect(fields(items().f2).at).not.toEqual(fields(items().f3).at)
+
+    await box(page, 'Outcome: API filing').click()
+    await expect(tools.getByRole('button', { name: /^Note/ })).toBeEnabled()
+  } finally {
+    owner.stop()
+  }
+})

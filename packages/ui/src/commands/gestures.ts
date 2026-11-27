@@ -174,6 +174,13 @@ export function createBox(kind: Item['kind'], on: Id | null, at: Point | null): 
   if (link === 'stopped') return
   const id = freshId(display, kind)
   const text = NEW[kind]
+  // A box created where another already starts goes a step down and right, so two in a row never hide each other.
+  const taken = (spot: Point) =>
+    Object.values(display.items).some(
+      (one) => one.at && Math.abs(one.at.x - spot.x) < 8 && Math.abs(one.at.y - spot.y) < 8,
+    )
+  let spot = at
+  while (spot && taken(spot)) spot = { x: spot.x + 24, y: spot.y + 24 }
   const item: Item =
     kind === 'fork'
       ? {
@@ -188,13 +195,13 @@ export function createBox(kind: Item['kind'], on: Id | null, at: Point | null): 
             { label: NEW.yes, to: null },
             { label: NEW.no, to: null },
           ],
-          at,
+          at: spot,
         }
       : kind === 'note' || kind === 'danger'
-        ? { kind, text, on, at: on ? null : at }
+        ? { kind, text, on, at: on ? null : spot }
         : kind === 'frame'
-          ? { kind, text, at, size: { w: 400, h: 260 } }
-          : { kind, text, at }
+          ? { kind, text, at: spot, size: { w: 400, h: 260 } }
+          : { kind, text, at: spot }
   void send([{ type: 'create', id, item }])
   useGestures.setState({ editing: id, said: SAID.created(kind) })
 }

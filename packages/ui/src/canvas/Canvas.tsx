@@ -329,17 +329,25 @@ function Board() {
 
   // A drag commits once, on release, in one request: every box it moved, and every box still unplaced where it is
   // drawn, since the user arranged the canvas they see. Nothing moves on the next load.
-  // A frame carries what it holds: the boxes wholly inside it when its drag starts follow it, and land with it.
+  // A frame carries what it holds: the forks and outcomes wholly inside it when its drag starts, with their notes and
+  // dangers, follow it and land with it.
   const carried = useRef(new Map<string, { from: Point; frame: Point }>())
   const lifted: OnNodeDrag<BoxNode> = (_event, _node, moving) => {
     carried.current = new Map()
     for (const frame of moving.filter((node) => node.type === 'frame')) {
       const [x, y, w, h] = [frame.position.x, frame.position.y, frame.width ?? 0, frame.height ?? 0]
-      for (const node of flow.getNodes()) {
+      const held = flow.getNodes().filter((node) => node.type === 'fork' || node.type === 'outcome')
+      for (const node of held) {
         const [nw, nh] = [node.width ?? 0, node.height ?? 0]
-        const inside = node.type !== 'frame' && node.position.x >= x && node.position.y >= y
+        const inside = node.position.x >= x && node.position.y >= y
         if (inside && node.position.x + nw <= x + w && node.position.y + nh <= y + h)
           carried.current.set(node.id, { from: node.position, frame: frame.position })
+      }
+      // A note or a danger goes where its box goes, inside the frame or not.
+      for (const node of flow.getNodes()) {
+        const item = display.items[node.data.id]
+        const on = item?.kind === 'note' || item?.kind === 'danger' ? item.on : null
+        if (on && carried.current.has(on)) carried.current.set(node.id, { from: node.position, frame: frame.position })
       }
     }
   }
