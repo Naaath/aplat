@@ -54,6 +54,11 @@ export function parsePath(raw: string): Path | null {
   return isPath(raw) ? raw : null
 }
 
+/** The item field a path names; `null` for a `Top`. */
+export function fieldOf(path: Path): Field | null {
+  return FIELDS.find((field) => field === path.slice(path.indexOf('.') + 1)) ?? null
+}
+
 export type Actor = 'user' | `agent:${string}`
 
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json }
