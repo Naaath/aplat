@@ -15,11 +15,15 @@ import {
 import { create } from 'zustand'
 import { caughtUp, revert, send, syncState } from '../sync/page.ts'
 import { field } from '../sync/store.ts'
+import { view } from './view.ts'
 import { GESTURE, quote, SAID, TAKEN } from './words.ts'
 
 type Gestures = {
-  /** The irreversible decision waiting for its second gesture. */
-  confirming: { fork: Id; branch: BranchIndex } | null
+  /**
+   * The irreversible decision waiting for its second gesture; `confirm`, when an undo or a redo would make it, sends
+   * that instead of a decision.
+   */
+  confirming: { fork: Id; branch: BranchIndex; confirm?: () => void } | null
   /** The last announcement, read out by the canvas's live region. */
   said: string
   /** The branch label under the pointer, and the one with the focus: the canvas shows the first one's projection. */
@@ -159,12 +163,26 @@ function lastText(log: readonly Entry[], id: string): string {
 }
 
 /**
+ * The irreversible fork, undecided now, that taking back `entry` would decide again: the revert puts back each value
+ * the entry changed from, an undo's entry being the gesture and a redo's the undo it reverts.
+ */
+function decidesAgain(entry: Entry | undefined, subject: Subject): { fork: Id; branch: BranchIndex } | null {
+  for (const { path, from } of entry?.patch ?? []) {
+    const id = path.endsWith('.chosen') ? parseId(path.split('.')[0] ?? '') : null
+    const fork = id ? subject.items[id] : undefined
+    if (id && fork?.kind === 'fork' && fork.irreversible && fork.chosen === null && (from === 0 || from === 1))
+      return { fork: id, branch: from }
+  }
+  return null
+}
+
+/**
  * Ctrl-Z, and Shift-Ctrl-Z for `redo`: takes back the user's latest entry still on its stack, once every gesture
  * before it is saved. An entry with nothing left to take back, or whose result would not hold, gives way to the one
  * below it in the same keystroke; a `conflict` says who changed what and stops, and the next keystroke tries the
  * entry below. Resolves to the boxes the entry changed, to show one.
  */
-export function takeBack(type: Revert['type']): Promise<Id[]> {
+export function takeBack(type: Revert['type'], confirmed?: number): Promise<Id[]> {
   const attempt = async ([v, ...below]: number[]): Promise<Id[]> => {
     if (v === undefined) {
       said(TAKEN.nothing(type))
@@ -175,6 +193,12 @@ export function takeBack(type: Revert['type']): Promise<Id[]> {
     const first = entry?.ops[0]
     const original = first?.type === 'undo' ? entryAt(log, first.v) : entry
     if (!original) return attempt(below)
+    // Deciding an irreversible fork again takes the same second gesture as deciding it: the pre-mortem first.
+    const again = confirmed === v ? null : decidesAgain(entry, before)
+    if (again) {
+      useGestures.setState({ confirming: { ...again, confirm: () => void takeBack(type, v).then(view.show) } })
+      return []
+    }
     const outcome = await revert(type, v)
     if (outcome === 'unsaved') return []
     if (outcome === 'saved') {

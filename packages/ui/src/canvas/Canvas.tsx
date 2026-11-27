@@ -8,7 +8,7 @@ import {
   type NodeChangeset,
   type OnNodeDrag,
 } from '@xyflow/react'
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
 import { send, syncState, useSync } from '../sync/page.ts'
 import {
   FONTS,
@@ -203,7 +203,7 @@ function Board() {
   }
 
   // Each key press runs its command from the table; the arrow keys walk the branches from the box with the focus.
-  const keys = (event: KeyboardEvent) => {
+  const keys = (event: globalThis.KeyboardEvent) => {
     const at =
       event.target instanceof Element ? event.target.closest('.react-flow__node')?.getAttribute('data-id') : null
     const id = at ? parseId(at) : null
@@ -220,6 +220,22 @@ function Board() {
     if (next.through) cameFrom.current.set(next.to, next.through)
     focusBox(next.to)
   }
+
+  // The keys work wherever the page has the focus, a button clicked outside a box or the page itself, unless the user
+  // is typing.
+  const pressed = useRef(keys)
+  useEffect(() => {
+    pressed.current = keys
+  })
+  useEffect(() => {
+    const press = (event: globalThis.KeyboardEvent) => {
+      const target = event.target instanceof HTMLElement ? event.target : null
+      if (event.defaultPrevented || target?.isContentEditable || target?.closest('input, textarea, select')) return
+      pressed.current(event)
+    }
+    document.addEventListener('keydown', press)
+    return () => document.removeEventListener('keydown', press)
+  }, [])
 
   // A drag commits once, on release, in one request: every box it moved, and every box still unplaced where it is
   // drawn, since the user arranged the canvas they see. Nothing moves on the next load.
@@ -245,7 +261,6 @@ function Board() {
       className={`${styles.canvas} ${framed ? '' : styles.unframed}`}
       aria-label={WORDS.canvas}
       tabIndex={-1}
-      onKeyDown={keys}
       onFocus={focused}
       onBlur={blurred}
     >
