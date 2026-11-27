@@ -83,9 +83,13 @@ test('a gesture the owner never answers is sent again, then the page stops and l
     })
     await page.clock.install()
     await page.getByRole('button', { name: `Decide “No” on “${F1}”` }).click()
+    // The route sees a request only if its timeout has not fired yet, and one clock jump fires it a task after the
+    // send: wait for each request before the jump that times it out.
+    await expect.poll(() => keys.length).toBe(1)
+    await page.clock.runFor(10_000)
+    await expect.poll(() => keys.length).toBe(2)
     await page.clock.runFor(90_000)
     await expect(stopped(page)).toContainText(`Not saved:Decide “No” on “${F1}”`)
-    expect(keys.length).toBeGreaterThan(1)
     expect(new Set(keys).size).toBe(1)
   } finally {
     owner.stop()
