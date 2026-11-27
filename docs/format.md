@@ -176,7 +176,7 @@ Before applying a request, the owner looks at the entries written after `base` b
 
 ## Undo and redo
 
-The engine implements this section in `packages/engine/src/undo.ts` and `evaluate.ts`; the paths of the broken variants of `formal/UndoRedo.tla` are replayed in its tests.
+The engine implements this section in `packages/engine/src/undo.ts` and `evaluate.ts`; the paths of the broken variants of `formal/UndoRedo.tla` are replayed in its tests, and its invariants are properties of `properties.test.ts`.
 
 Each actor has an undo stack of entries and a redo stack of undo entries, derived by replaying its own entries in order: a new entry (other than `done`) goes on the undo stack and empties the redo stack; an undo entry takes its target off the undo stack and goes on the redo stack; a redo entry takes its undo entry off the redo stack and puts the original entry back on the undo stack.
 
