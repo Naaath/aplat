@@ -18,8 +18,8 @@ export function Danger({ data, selected }: NodeProps<BoxNode>) {
         ' ',
       )}
     >
-      <Handle type="target" position={Position.Left} isConnectable={false} />
-      <Handle type="source" position={Position.Top} isConnectable={false} />
+      <Handle type="target" position={Position.Left} />
+      <Handle type="source" position={Position.Top} />
       <span className={styles.kind}>{WORDS.danger.kind}</span>
       <Text id={data.id} text={item.text} className={styles.text} />
       {fresh && <span className={styles.new}>{WORDS.fork.new}</span>}

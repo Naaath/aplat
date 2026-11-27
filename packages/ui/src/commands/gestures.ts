@@ -206,6 +206,43 @@ export function deleteBox(id: Id): void {
   )
 }
 
+/** Points a fork's branch at a box, as the user drags it there. Refused when it would close a loop, as any request. */
+export function connectBranch(fork: Id, branch: BranchIndex, to: Id): void {
+  const { display, link } = syncState()
+  const from = display.items[fork]
+  const target = display.items[to]
+  if (link === 'stopped' || from?.kind !== 'fork' || !target || from.branches[branch].to === to) return
+  const saved = send([{ type: 'connect', fork, branch, to }])
+  const label = from.branches[branch].label
+  void saved.then((accepted) =>
+    useGestures.setState({ said: accepted ? SAID.connected(label, target.text) : SAID.notConnected(label) }),
+  )
+}
+
+/** A branch dropped on nothing: an outcome is born where it was dropped, the branch leading to it, its text open. */
+export function branchToNew(fork: Id, branch: BranchIndex, at: Point): void {
+  const { display, link } = syncState()
+  if (link === 'stopped' || display.items[fork]?.kind !== 'fork') return
+  const id = freshId(display, 'outcome')
+  void send([
+    { type: 'create', id, item: { kind: 'outcome', text: NEW.outcome, at } },
+    { type: 'connect', fork, branch, to: id },
+  ])
+  useGestures.setState({ editing: id, said: SAID.created('outcome') })
+}
+
+/** Attaches a note or a danger to the box it is dragged to. */
+export function attach(id: Id, on: Id): void {
+  const { display, link } = syncState()
+  const item = display.items[id]
+  const target = display.items[on]
+  if (link === 'stopped' || (item?.kind !== 'note' && item?.kind !== 'danger') || !target || item.on === on) return
+  const saved = send([{ type: 'set', path: `${id}.on`, value: on }])
+  void saved.then((accepted) =>
+    useGestures.setState({ said: accepted ? SAID.attached(item.text, target.text) : SAID.notAttached(item.text) }),
+  )
+}
+
 /** Opens a box's text for writing on the canvas. */
 export function startEdit(id: Id): void {
   const { display, link } = syncState()

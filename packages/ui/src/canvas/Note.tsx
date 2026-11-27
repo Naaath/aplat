@@ -16,8 +16,8 @@ export function Note({ data, selected }: NodeProps<BoxNode>) {
     <div
       className={[styles.box, styles.note, rejected ? styles.rejected : '', selected ? styles.selected : ''].join(' ')}
     >
-      <Handle type="target" position={Position.Left} isConnectable={false} />
-      <Handle type="source" position={Position.Top} isConnectable={false} />
+      <Handle type="target" position={Position.Left} />
+      <Handle type="source" position={Position.Top} />
       <span className={styles.kind}>{WORDS.note.kind}</span>
       <Text id={data.id} text={item.text} className={styles.text} />
       {fresh && <span className={styles.new}>{WORDS.fork.new}</span>}

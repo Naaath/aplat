@@ -28,7 +28,7 @@ export function Outcome({ data, selected, width = 200, height = 48 }: NodeProps<
           vectorEffect="non-scaling-stroke"
         />
       </svg>
-      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <Handle type="target" position={Position.Left} />
       <Text
         id={data.id}
         text={item.text}

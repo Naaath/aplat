@@ -376,8 +376,13 @@
   left: 100%;
   display: flex;
   align-items: center;
-  padding-left: 4px;
+  padding-left: 8px;
   transform: translateY(-50%);
+  pointer-events: none;
+}
+/* Only the label takes the pointer: the gap before it leaves the branch's handle within reach. */
+.port > * {
+  pointer-events: auto;
 }
 .port.stub {
   padding-left: 0;
@@ -434,11 +439,29 @@
   color: var(--muted);
 }
 
-/* Handles anchor the wires; nothing is connected by hand yet. */
+/* Handles anchor the wires. Where a wire can be drawn from, a fork's branch or a note's top, the handle shows as a
+   ring on hover or selection, to drag to a box: a branch then leads there, a note hangs there. */
 .box :global(.react-flow__handle),
 .frame :global(.react-flow__handle) {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  background: var(--surface);
   opacity: 0;
+  transition: opacity var(--t);
+}
+.box :global(.react-flow__handle-left),
+.frame :global(.react-flow__handle) {
   pointer-events: none;
+}
+.box :global(.react-flow__handle-right) {
+  z-index: 2;
+}
+.box:hover :global(.react-flow__handle-right),
+.box:hover :global(.react-flow__handle-top),
+.selected :global(.react-flow__handle-right),
+.selected :global(.react-flow__handle-top) {
+  opacity: 1;
 }
 
 /* Semantic zoom (zoom.ts): below the detail level, the words a box keeps grow by --grow to stay 12 px on screen, as

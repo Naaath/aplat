@@ -41,7 +41,7 @@ export function Fork({ data, selected, height }: NodeProps<BoxNode>) {
         selected ? styles.selected : '',
       ].join(' ')}
     >
-      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <Handle type="target" position={Position.Left} />
       <Text
         id={data.id}
         text={fork.text}
@@ -67,13 +67,7 @@ export function Fork({ data, selected, height }: NodeProps<BoxNode>) {
         const b = index === 0 ? 0 : 1
         return (
           <div key={b}>
-            <Handle
-              id={`b${b}`}
-              type="source"
-              position={Position.Right}
-              style={{ top: ports[b] }}
-              isConnectable={false}
-            />
+            <Handle id={`b${b}`} type="source" position={Position.Right} style={{ top: ports[b] }} />
             <div
               className={`${styles.port} ${branch.to === null ? styles.stub : ''}`}
               data-state={branchState(fork, b)}
