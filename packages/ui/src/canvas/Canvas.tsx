@@ -229,7 +229,7 @@ function Board() {
   }
 
   // The keys work wherever the page has the focus, a button clicked outside a box or the page itself, unless the user
-  // is typing.
+  // is typing or a menu or a dialog is open.
   const pressed = useRef(keys)
   useEffect(() => {
     pressed.current = keys
@@ -238,6 +238,9 @@ function Board() {
     const press = (event: globalThis.KeyboardEvent) => {
       const target = event.target instanceof HTMLElement ? event.target : null
       if (event.defaultPrevented || target?.isContentEditable || target?.closest('input, textarea, select')) return
+      // A menu or a dialog with the focus takes its keys alone; the dialog leaves Escape to the table, which closes it.
+      if (target?.closest('[role="menu"]')) return
+      if (target?.closest('[role="dialog"], [role="alertdialog"]') && event.key !== 'Escape') return
       pressed.current(event)
     }
     document.addEventListener('keydown', press)
