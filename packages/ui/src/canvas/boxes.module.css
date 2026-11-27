@@ -14,16 +14,15 @@
     background-color var(--t);
 }
 
+/* Text is never cut: each box is laid out as tall as its text (boxes.ts). */
 .text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
+/* Its corner tags sit on its borders, in 12 px rows of their own above and below the text. */
 .fork {
-  padding: 6px 10px 6px 32px;
+  padding: 12px 10px 12px 32px;
+  line-height: 17px;
   border: 2px solid var(--line);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -74,13 +73,11 @@
 }
 
 .outcome {
-  padding: 4px 10px 4px 28px;
+  padding: 10px 10px 10px 28px;
+  line-height: 16px;
   border: 1.5px solid var(--line);
   background: var(--surface);
   font-size: 13px;
-}
-.outcome .text {
-  -webkit-line-clamp: 2;
 }
 .outcome::before {
   content: '';
@@ -102,8 +99,8 @@
   background: var(--chosen);
 }
 
-/* The kind, then the text on up to six lines, then, in flow, who created it and the swap button, so neither covers
-   text. The box is as tall as boxes.ts sizes it for its text. */
+/* The kind, then the text, then, in flow, who created it and the swap button, so neither covers text. The box is as
+   tall as boxes.ts sizes it for its text. */
 .note,
 .danger {
   display: grid;
@@ -122,10 +119,6 @@
 }
 .danger {
   background: var(--danger-soft);
-}
-.note .text,
-.danger .text {
-  -webkit-line-clamp: 6;
 }
 .foot {
   display: flex;
@@ -291,9 +284,8 @@
   color: var(--muted);
 }
 
-/* A fork's bottom border is one row, left to right: its warnings, then the ranking's word on it or "Changes nothing",
-   never both. Laid out in a row, none can cover another; the ranking's word shortens, its full text in its title,
-   when the row runs out. */
+/* A fork's bottom border is one row, left to right: its warnings, then the ranking's short word on it or "Changes
+   nothing", never both, so the row always fits the fork's 220 px. Laid out in a row, none can cover another. */
 .rim {
   position: absolute;
   left: 8px;
@@ -348,10 +340,6 @@
   border-radius: 4px;
 }
 .rim > :is(.next, .same) {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .same {

@@ -29,15 +29,13 @@
   stroke: var(--line);
 }
 
-/* Labels: both branches weigh the same; only the recommendation's dashed outline sets one apart. A label fits the
-   180 px between a fork and the next column (docs/format.md "The snapshot") on up to two lines, 13 px so it reads at
-   12 px at the fit floor; a longer one ends in an ellipsis and shows in full on hover or focus. */
+/* Labels: both branches weigh the same; only the recommendation's dashed outline sets one apart. A label wraps in
+   the 168 px between a fork and the next column (docs/format.md "The snapshot") on as many lines as it needs, the fork
+   growing to hold it, 13 px so it reads at 12 px at the fit floor. */
 .pill {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  display: block;
   width: max-content;
-  max-width: 152px;
+  max-width: 168px;
   min-height: 24px;
   padding: 2px 9px;
   border: 1px solid var(--line);
@@ -50,7 +48,6 @@
   font-weight: 400;
   line-height: 16px;
   text-align: left;
-  overflow: hidden;
   overflow-wrap: anywhere;
   transition:
     background-color var(--t),
@@ -58,12 +55,6 @@
 }
 button.pill:hover {
   border-color: var(--accent);
-}
-.pill:hover,
-.pill:focus-visible {
-  width: max-content;
-  max-width: 260px;
-  -webkit-line-clamp: unset;
 }
 .pill.chosen {
   border-color: var(--chosen);

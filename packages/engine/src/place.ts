@@ -2,8 +2,8 @@ import { forksOf, itemsOf } from './graph.ts'
 import type { Id, Point, Size, Subject } from './model.ts'
 
 const COLUMN = 400
-const ROW = 76
-const GAP = 12
+const ROW = 88
+const GAP = 24
 const NOTE = { x: 16, y: ROW }
 
 /**
@@ -46,7 +46,8 @@ export function place(subject: Subject, size: (id: Id) => Size): Record<Id, Poin
     const own = size(id)
     const bottom = Math.max(-GAP, ...[...boxes].map(([other, box]) => box.y + size(other).h))
     const spot = origin ? { x: origin.x + hang.offset.x, y: origin.y + hang.offset.y } : { x: 0, y: bottom + GAP }
-    // The first box the spot would come within GAP of pushes it down to GAP below that box, until none does.
+    // The first box the spot would come within GAP of pushes it down to GAP below that box, until none does: the tags
+    // on two boxes' borders, 12 out of each, never meet.
     for (
       let blocker = blocking(boxes, size, spot, own);
       blocker !== undefined;

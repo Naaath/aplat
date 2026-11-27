@@ -10,7 +10,17 @@ import {
 } from '@xyflow/react'
 import { useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { send, syncState, useSync } from '../sync/page.ts'
-import { itemsOf, layout, toEdges, toNodes, type AttachmentEdge, type BoxNode, type BranchEdge } from './boxes.ts'
+import {
+  FONTS,
+  itemsOf,
+  layout,
+  toEdges,
+  toNodes,
+  type AttachmentEdge,
+  type BoxNode,
+  type BranchEdge,
+} from './boxes.ts'
+import { measured } from './measure.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
 import { cancel, decide, projected, takeBack, useGestures } from './gestures.ts'
@@ -70,6 +80,12 @@ function Board() {
     [nodes, falls],
   )
 
+  // Boxes are sized from their text, so they are laid out once the fonts they are measured in have loaded.
+  const [fonts, setFonts] = useState(false)
+  useEffect(() => {
+    void Promise.all(FONTS.map((font) => document.fonts.load(font))).then(() => setFonts(true))
+  }, [])
+
   useEffect(() => {
     // An item an entry deleted, even one it created again with the same id, is placed anew.
     for (const { patch } of log.slice(laidOut.current))
@@ -78,11 +94,17 @@ function Board() {
         if (id) drawn.current.delete(id)
       }
     laidOut.current = log.length
-    const { at, drawn: remembered } = layout(display, drawn.current)
+    if (!fonts) return
+    const { at, drawn: remembered } = layout(display, drawn.current, measured)
     drawn.current = remembered
     where.current = at
     setNodes((previous) => {
-      const next = toNodes(display, { rejected, fresh, createdBy, warnings, at, ranking, changesNothing }, previous)
+      const next = toNodes(
+        display,
+        { rejected, fresh, createdBy, warnings, at, ranking, changesNothing },
+        previous,
+        measured,
+      )
       if (!wrapper.current?.contains(document.activeElement)) return next
       // While the focus walks the canvas, the order Tab follows holds, so a fork just decided keeps its place and the
       // forks after it stay reachable; a new box goes last. Leaving the canvas sorts again.
@@ -90,7 +112,7 @@ function Board() {
       const place = (id: string) => was.get(id) ?? previous.length
       return next.toSorted((a, b) => place(a.id) - place(b.id))
     })
-  }, [display, rejected, fresh, createdBy, warnings, ranking, changesNothing, log])
+  }, [display, rejected, fresh, createdBy, warnings, ranking, changesNothing, log, fonts])
 
   // The whole subject when it fits at a legible zoom, else as much as the floor shows from its left; from its top
   // either way, so no empty band sits above it, unless that would hide the first box from the left, where the

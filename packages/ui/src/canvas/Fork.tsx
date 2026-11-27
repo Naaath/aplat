@@ -1,16 +1,17 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { useSync } from '../sync/page.ts'
-import { PORTS, SAME, branchState, why, type BoxNode } from './boxes.ts'
+import { SAME, branchState, forkShape, why, type BoxNode } from './boxes.ts'
 import styles from './boxes.module.css'
 import { BranchLabel } from './Branch.tsx'
 import { reopen } from './gestures.ts'
+import { measured } from './measure.ts'
 import { useBox } from './useBox.ts'
 import { Warnings } from './Warnings.tsx'
 
 /**
  * A fork: a square the user decides, or a circle the world decides. Each branch label sits at its port, where it
- * never meets a neighbour: the two ports are further apart than a label is tall, and the next column further off
- * than a label is wide.
+ * never meets a neighbour: the fork is as tall as its two labels and its ports centre them, and the next column is
+ * further off than a label is wide.
  */
 export function Fork({ data, selected }: NodeProps<BoxNode>) {
   const { item: fork, rejected, fresh, warnings } = useBox(data.id)
@@ -21,6 +22,7 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
   if (fork?.kind !== 'fork') return null
   const world = fork.decidedBy === 'world'
   const short = first ? why(first, true) : ''
+  const { ports } = forkShape(fork, measured)
   const state = rejected ? styles.rejected : world ? '' : fork.chosen === null ? styles.open : styles.decided
   return (
     <div
@@ -57,10 +59,10 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
               id={`b${b}`}
               type="source"
               position={Position.Right}
-              style={{ top: PORTS[b] }}
+              style={{ top: ports[b] }}
               isConnectable={false}
             />
-            <div className={`${styles.port} ${branch.to === null ? styles.stub : ''}`} style={{ top: PORTS[b] }}>
+            <div className={`${styles.port} ${branch.to === null ? styles.stub : ''}`} style={{ top: ports[b] }}>
               <BranchLabel
                 fork={data.id}
                 branch={b}
