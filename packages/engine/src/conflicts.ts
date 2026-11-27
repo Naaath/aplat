@@ -42,12 +42,13 @@ function footprint(subject: Subject, op: Op): Target[] {
       if (item?.kind !== 'fork') return []
       return [...up([op.fork]), ...[op.to, item.branches[op.branch].to].filter(exists)]
     }
-    case 'decide':
-    case 'reopen': {
+    case 'decide': {
       if (!exists(op.fork)) return []
       const context = reach(subject, op.fork)
       return [...context, ...attached(subject, context)]
     }
+    case 'reopen':
+      return [op.fork].filter(exists)
     case 'done':
       break
   }

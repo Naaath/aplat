@@ -136,10 +136,14 @@ Reapply(changes, s, locked) ==
     IN F[Len(changes)]
 
 (* "Conflicts": an undo or redo of entry w conflicts when an entry after w, *)
-(* by another actor, changed an item of its footprint (f1, the only item)   *)
-(* through any path other than a position.                                  *)
+(* by another actor, changed an item of its footprint through any path      *)
+(* other than a position. Its footprint holds the item of each path of the  *)
+(* patch it reverts but a position: f1, unless that patch moved f1 only.    *)
+(* Requests carry no `base` here: each actor has seen every entry when it   *)
+(* sends, so the decision an undo puts back never conflicts.                *)
 Conflicts(actor, w) ==
     /\ Break # "no-undo-conflict"
+    /\ \E c \in Range(log[w].patch) : Meaningful(c.path)
     /\ \E i \in (w + 1)..Len(log) :
         /\ log[i].actor # actor
         /\ \E c \in Range(log[i].patch) : Meaningful(c.path)
@@ -240,11 +244,12 @@ UndoKeepsOthersPaths ==
         log[i].kind \in {"undo", "redo"} =>
             \A path \in PathsOf(log[i].patch) : LastWriter(path, i) = log[i].actor
 
-(* An undo or a redo lands only if no other actor changed its item, f1,    *)
-(* through any path but a position, since the entry it reverts.             *)
+(* An undo or a redo that takes back more than a move lands only if no     *)
+(* other actor changed its item, f1, through any path but a position, since *)
+(* the entry it reverts.                                                    *)
 UndoLandsOnlyOnUntouchedItems ==
     \A i \in DOMAIN log :
-        log[i].kind \in {"undo", "redo"} =>
+        (log[i].kind \in {"undo", "redo"} /\ \E c \in Range(log[log[i].target].patch) : Meaningful(c.path)) =>
             \A j \in (log[i].target + 1)..(i - 1) :
                 log[j].actor # log[i].actor => \A path \in PathsOf(log[j].patch) : ~Meaningful(path)
 

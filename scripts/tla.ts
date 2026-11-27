@@ -38,6 +38,9 @@ const MODULES: Record<string, Record<string, string>> = {
     'footprint-now-only': 'DecisionsLandOnTheDangersTheUserSaw',
     'agent-changes-decided-danger': 'DecidedContextFrozenForAgents',
     'footprint-at-base': 'DecisionsLandOnTheDangersTheUserSaw',
+    'undo-footprint-of-entry': 'AnnotationsNeverBlockUndo',
+    'undo-always-reopens': 'DecisionsLandOnWhatTheUserSaw',
+    'undo-judged-after-entry': 'DecisionsLandOnTheDangersTheUserSaw',
   },
 }
 
