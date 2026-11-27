@@ -1,6 +1,6 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { useSync } from '../sync/page.ts'
-import { PORTS, branchState, type BoxNode } from './boxes.ts'
+import { PORTS, SAME, branchState, why, type BoxNode } from './boxes.ts'
 import styles from './boxes.module.css'
 import { BranchLabel } from './Branch.tsx'
 import { reopen } from './gestures.ts'
@@ -15,8 +15,16 @@ import { Warnings } from './Warnings.tsx'
 export function Fork({ data, selected }: NodeProps<BoxNode>) {
   const { item: fork, rejected, fresh, warnings } = useBox(data.id)
   const stopped = useSync((sync) => sync.link === 'stopped')
+  const rank = useSync((sync) => sync.ranking.findIndex((one) => one.fork === data.id) + 1)
+  const first = useSync((sync) => (sync.ranking[0]?.fork === data.id ? sync.ranking[0] : null))
+  const same = useSync((sync) => sync.changesNothing.has(data.id))
   if (fork?.kind !== 'fork') return null
   const world = fork.decidedBy === 'world'
+  const changesNothing = same && (
+    <span className={styles.same} title={SAME}>
+      Changes nothing
+    </span>
+  )
   const state = rejected ? styles.rejected : world ? '' : fork.chosen === null ? styles.open : styles.decided
   return (
     <div
@@ -33,6 +41,8 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
       <span className={styles.text}>{fork.text}</span>
       {fresh && <span className={styles.new}>New</span>}
       {fork.irreversible && <span className={styles.flag}>Irreversible</span>}
+      {rank > 0 && <span className={styles.rank}>{rank}</span>}
+      {!fork.irreversible && changesNothing}
       {fork.branches.map((branch, index) => {
         const b = index === 0 ? 0 : 1
         return (
@@ -57,18 +67,27 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
           </div>
         )
       })}
-      {fork.chosen !== null && (
-        <button
-          type="button"
-          className={`${styles.reopen} nodrag`}
-          aria-label={`Reopen “${fork.text}”`}
-          disabled={stopped}
-          onClick={() => reopen(data.id)}
-        >
-          Reopen
-        </button>
-      )}
-      <Warnings item={fork} warnings={warnings} />
+      <div className={styles.rim}>
+        <Warnings item={fork} warnings={warnings} />
+        {first && (
+          <span className={styles.next} title={`Next: ${why(first)}`}>
+            <span className={styles.lead}>Next: </span>
+            {why(first, true)}
+          </span>
+        )}
+        {fork.irreversible && changesNothing}
+        {fork.chosen !== null && (
+          <button
+            type="button"
+            className={`${styles.reopen} nodrag`}
+            aria-label={`Reopen “${fork.text}”`}
+            disabled={stopped}
+            onClick={() => reopen(data.id)}
+          >
+            Reopen
+          </button>
+        )}
+      </div>
     </div>
   )
 }

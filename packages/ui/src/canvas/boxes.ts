@@ -8,6 +8,7 @@ import {
   type Id,
   type Item,
   type Point,
+  type Ranked,
   type Subject,
   type Warning,
 } from '@aplat/engine'
@@ -113,18 +114,34 @@ export function layout(
 export const boxName = (item: Item) =>
   `${item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]}: ${item.text}`
 
+/** Why the first fork of the ranking comes first. `short` fits the box's border: "2+", since either branch rejects 2. */
+export function why({ irreversible, rejects }: Ranked, short = false): string {
+  if (irreversible) return 'irreversible'
+  if (rejects === 0) return 'first from the left'
+  const outcomes = `outcome${rejects === 1 ? '' : 's'}`
+  return short ? `rejects ${rejects}+ ${outcomes}` : `rejects ${rejects} ${outcomes} whichever branch`
+}
+
+export const SAME = 'Both branches lead to the same thing'
+
+type Order = { rank: number; first: Ranked | undefined; same: boolean }
+
 // The warnings' words are the marker's description, so a screen reader hears them once; the name counts them.
 function ariaLabel(
   item: Item,
   rejected: boolean,
   fresh: boolean,
   creator: Actor | undefined,
-  warnings: readonly Warning[] = [],
+  warnings: readonly Warning[],
+  { rank, first, same }: Order,
 ): string {
   const parts = [boxName(item)]
   if (creator && (item.kind === 'note' || item.kind === 'danger')) parts.push(`by ${who(creator)}`)
   if (item.kind === 'fork' && item.chosen !== null) parts.push(`decided: ${item.branches[item.chosen].label}`)
   if (item.kind === 'fork' && item.irreversible) parts.push('irreversible')
+  if (rank > 0) parts.push(`rank ${rank}`)
+  if (first) parts.push(`next: ${why(first)}`)
+  if (same) parts.push(`changes nothing: ${SAME.toLowerCase()}`)
   if (rejected) parts.push('rejected')
   if (fresh) parts.push('new since your last Done')
   if (warnings.length > 0) parts.push(counted(warnings))
@@ -137,15 +154,18 @@ type Drawn = {
   createdBy: ReadonlyMap<Id, Actor>
   warnings: ReadonlyMap<Id, readonly Warning[]>
   at: ReadonlyMap<Id, Point>
+  ranking: readonly Ranked[]
+  changesNothing: ReadonlySet<Id>
 }
 
 /** The nodes, keeping from the previous ones what React Flow owns: selection, measures, a drag in progress. */
 export function toNodes(
   subject: Subject,
-  { rejected, fresh, createdBy, warnings, at }: Drawn,
+  { rejected, fresh, createdBy, warnings, at, ranking, changesNothing }: Drawn,
   previous: readonly BoxNode[],
 ): BoxNode[] {
   const before = new Map(previous.map((node) => [node.id, node]))
+  const rank = new Map(ranking.map((ranked, index) => [ranked.fork, index + 1]))
   return itemsOf(subject).map(([id, item]): BoxNode => {
     const old = before.get(id)
     const { width, height } =
@@ -158,7 +178,11 @@ export function toNodes(
       width,
       height,
       zIndex: item.kind === 'frame' ? -1 : 0,
-      ariaLabel: ariaLabel(item, rejected.has(id), fresh.has(id), createdBy.get(id), warnings.get(id)),
+      ariaLabel: ariaLabel(item, rejected.has(id), fresh.has(id), createdBy.get(id), warnings.get(id) ?? [], {
+        rank: rank.get(id) ?? 0,
+        first: ranking[0]?.fork === id ? ranking[0] : undefined,
+        same: changesNothing.has(id),
+      }),
       selected: old?.selected,
       dragging: old?.dragging,
       measured: old?.measured,

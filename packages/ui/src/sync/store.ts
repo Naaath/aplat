@@ -4,10 +4,12 @@ import {
   agentChanges,
   applyOps,
   createdBy,
+  changesNothing,
   empty,
   live,
   newSinceDone,
   onlyOutcome,
+  ranking,
   rejected,
   replay,
   warnings,
@@ -17,6 +19,7 @@ import {
   type Id,
   type Json,
   type Op,
+  type Ranked,
   type Subject,
   type Warning,
 } from '@aplat/engine'
@@ -87,6 +90,10 @@ export type SyncState = {
   createdBy: Map<Id, Actor>
   /** The engine's warnings on what is drawn, by the item they flag. */
   warnings: Map<Id, Warning[]>
+  /** The open live forks the user decides, in the order to decide them. */
+  ranking: Ranked[]
+  /** The live forks whose two branches lead to the same thing. */
+  changesNothing: Set<Id>
 }
 
 /** The waits between attempts to reach the owner; once they run out, the page stops. */
@@ -124,6 +131,8 @@ export function createSync(transport: Transport) {
     fresh: new Set(),
     createdBy: new Map(),
     warnings: new Map(),
+    ranking: [],
+    changesNothing: new Set(),
   }))
 
   // Every change goes through here, so what is drawn never lags what is known.
@@ -145,6 +154,8 @@ export function createSync(transport: Transport) {
       fresh: change.log ? newSinceDone(change.log) : next.fresh,
       createdBy: change.log ? createdBy(change.log) : next.createdBy,
       warnings: Map.groupBy(warnings(display), (warning) => warning.item),
+      ranking: ranking(display),
+      changesNothing: changesNothing(display),
     })
   }
 
