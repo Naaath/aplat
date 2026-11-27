@@ -2,7 +2,7 @@
 // answers and entries in either order, lost answers, refusals, a stream that drops, an owner that is gone. The
 // owner is faked at the transport, so each test sets the order things arrive in.
 import { expect, test } from 'bun:test'
-import { parseId, replay, type Change, type Fork, type Id, type Op, type Subject } from '@aplat/engine'
+import { parseId, replay, type Change, type Fork, type Id, type Op, type Ops, type Subject } from '@aplat/engine'
 import { createSync, type Answer, type Refused, type Request, type Stored, type Transport } from './store.ts'
 
 function id(raw: string): Id {
@@ -28,7 +28,7 @@ const FORK: Fork = {
   at: null,
 }
 
-const entry = (v: number, actor: Stored['actor'], ops: Op[], patch: Change[], key = `k${v}`): Stored => ({
+const entry = (v: number, actor: Stored['actor'], ops: Ops, patch: Change[], key = `k${v}`): Stored => ({
   formatVersion: 1,
   v,
   at: '2026-11-25T18:04:11.402Z',
@@ -307,6 +307,33 @@ test('a conflict drops the gesture, says why with the hint, and reloads the subj
   await server.reply(0, { ok: false, refused })
   expect(fork()).toMatchObject({ chosen: null, text: 'Does the filing leave on its own?' })
   expect(sync.store.getState().refusal).toEqual({ ...refused, ops: decide })
+})
+
+test('an undo is drawn once the owner holds it, and its refusal goes to the caller, not to the notice', async () => {
+  const { server, sync, fork } = await started([created, decided(2, 'k2')])
+  const undone = sync.revert('undo', 2)
+  expect(fork().chosen).toBe(0)
+  await server.reply(0, {
+    ok: true,
+    value: entry(
+      3,
+      'user',
+      [{ type: 'undo', v: 2 }],
+      [{ path: 'f1.chosen', from: 0, to: null }],
+      server.posted[0]?.key,
+    ),
+  })
+  expect(await undone).toBe('saved')
+  server.push(
+    entry(3, 'user', [{ type: 'undo', v: 2 }], [{ path: 'f1.chosen', from: 0, to: null }], server.posted[0]?.key),
+  )
+  expect(fork().chosen).toBeNull()
+
+  const refused = { error: 'conflict', detail: { item: 'f1', v: 4, actor: 'agent:a' }, hint: 'agent:a changed f1.' }
+  const redone = sync.revert('redo', 3)
+  await server.reply(1, { ok: false, refused })
+  expect(await redone).toEqual(refused)
+  expect(sync.store.getState().refusal).toBeNull()
 })
 
 test('a reload that never answers after a conflict holds back no later gesture', async () => {

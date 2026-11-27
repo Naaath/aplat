@@ -1,15 +1,10 @@
 // What went wrong, in plain words, with the CLI's hint underneath; the connection when it drops; and the page
 // stopped for good, with what it could not save, above the canvas so it hides no box.
-import { parseId, type Id, type Op, type Subject } from '@aplat/engine'
+import type { Subject } from '@aplat/engine'
+import { gesture, nameOf } from '../canvas/gestures.ts'
 import { dismiss, useSync } from '../sync/page.ts'
 import { field, type Refused } from '../sync/store.ts'
 import styles from './app.module.css'
-
-const nameOf = (subject: Subject, raw: string, otherwise: string) => {
-  const id = parseId(raw)
-  const text = id ? subject.items[id]?.text : undefined
-  return text ? `“${text}”` : raw || otherwise
-}
 
 /** A refusal as the user reads it: what happened to their change, naming the box by its text. */
 function plain({ error, detail }: Refused, subject: Subject): string {
@@ -30,22 +25,6 @@ function plain({ error, detail }: Refused, subject: Subject): string {
     default:
       return `aplat refused this change (${error}).`
   }
-}
-
-/** A gesture the owner never confirmed, as the user made it. */
-function gesture(ops: Op[], subject: Subject): string {
-  const [op] = ops
-  const name = (id: Id) => nameOf(subject, id, id)
-  if (op?.type === 'decide') {
-    const fork = subject.items[op.fork]
-    const label = fork?.kind === 'fork' ? `“${fork.branches[op.branch].label}”` : `branch ${op.branch + 1}`
-    return `Decide ${label} on ${name(op.fork)}`
-  }
-  if (op?.type === 'reopen') return `Reopen ${name(op.fork)}`
-  if (op?.type === 'done') return 'Done: send this round to the agent'
-  if (op?.type === 'set' && op.path.endsWith('.at'))
-    return `Move ${nameOf(subject, op.path.split('.')[0] ?? '', 'a box')}`
-  return 'A change to the subject'
 }
 
 /**

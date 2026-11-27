@@ -6,6 +6,7 @@ import {
   createdBy,
   changesNothing,
   empty,
+  isRevert,
   live,
   newSinceDone,
   onlyOutcome,
@@ -19,7 +20,9 @@ import {
   type Id,
   type Json,
   type Op,
+  type Ops,
   type Ranked,
+  type Revert,
   type Subject,
   type Warning,
 } from '@aplat/engine'
@@ -33,7 +36,7 @@ export type Refused = { error: string; detail: Json; hint: string }
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; refused: Refused }
 
-export type Request = { key: string; base: number; head: number; ops: Op[] }
+export type Request = { key: string; base: number; head: number; ops: Ops }
 
 /** The owner, as the page reaches it. Each call throws when the connection fails. */
 export type Transport = {
@@ -48,11 +51,15 @@ export type Transport = {
   sleep: (ms: number) => Promise<void>
 }
 
+/** What became of a gesture: the owner saved it, refused it, or the page stopped before it could. */
+export type Outcome = 'saved' | 'unsaved' | Refused
+
 /**
  * A gesture waiting for the owner: it leaves once the confirmed subject holds its entry `v`. Its request is fixed
- * when the user makes it, with the version they saw as `base`, so a change they never saw conflicts with it.
+ * when the user makes it, with the version they saw as `base`, so a change they never saw conflicts with it. A quiet
+ * gesture's refusal goes to its caller alone, not to the page's notice.
  */
-type Gesture = { request: Request; v: number | null; settle: (saved: boolean) => void }
+type Gesture = { request: Request; v: number | null; quiet: boolean; settle: (outcome: Outcome) => void }
 
 /**
  * `stopped` is for good: the owner stopped, restarted or no longer knows this page's token, and only the URL a new
@@ -69,13 +76,13 @@ export type SyncState = {
   /** The user's gestures the confirmed subject does not hold yet, oldest first, sent one at a time. */
   pending: Gesture[]
   /** Once stopped: each gesture the owner never confirmed. */
-  unsaved: { key: string; ops: Op[] }[]
+  unsaved: { key: string; ops: Ops }[]
   /** A gesture's request went unanswered and is being sent again: the owner may be hung while the stream lives. */
   retrying: boolean
   /** The `v` of the user's latest entry: a request's `head`. */
   head: number
   /** The last refusal, until the user dismisses it or another refusal replaces it. */
-  refusal: (Refused & { ops: Op[] }) | null
+  refusal: (Refused & { ops: Ops }) | null
   /** What the page draws: the pending gestures applied to the confirmed subject. */
   display: Subject
   live: Set<Id>
@@ -112,6 +119,9 @@ export function field(detail: Json, key: string): string {
 const fatal = ({ error, detail }: Refused) =>
   error === 'no-owner' || (error === 'forbidden' && field(detail, 'reason') === 'token')
 
+/** Every gesture of the user is confirmed and its entry is in the log. */
+const isCaughtUp = ({ pending, log, head }: SyncState) => pending.length === 0 && (log.at(-1)?.v ?? 0) >= head
+
 export function createSync(transport: Transport) {
   const store = createStore<SyncState>(() => ({
     link: 'connecting',
@@ -139,8 +149,10 @@ export function createSync(transport: Transport) {
   const update = (change: Partial<SyncState>) => {
     const next = { ...store.getState(), ...change }
     const pending = next.pending.filter((gesture) => gesture.v === null || gesture.v > next.confirmed.version)
-    const display = pending.reduce((subject, gesture) => {
-      const applied = applyOps(subject, gesture.request.ops)
+    // An undo or a redo is drawn once the owner answers it: what it takes back depends on the log.
+    const display = pending.reduce((subject, { request: { ops } }) => {
+      if (isRevert(ops)) return subject
+      const applied = applyOps(subject, ops)
       return 'reason' in applied ? subject : applied.subject
     }, next.confirmed)
     store.setState({
@@ -164,7 +176,7 @@ export function createSync(transport: Transport) {
     const { pending, link } = store.getState()
     if (link === 'stopped') return
     const unsent = pending.filter((gesture) => gesture.v === null)
-    unsent.forEach((gesture) => gesture.settle(false))
+    unsent.forEach((gesture) => gesture.settle('unsaved'))
     update({
       link: 'stopped',
       pending: pending.filter((gesture) => gesture.v !== null),
@@ -178,7 +190,7 @@ export function createSync(transport: Transport) {
     const gesture = pending.find((one) => one.request.key === key)
     if (gesture && gesture.v === null) {
       gesture.v = v
-      gesture.settle(true)
+      gesture.settle('saved')
     }
     return Math.max(head, v)
   }
@@ -216,11 +228,9 @@ export function createSync(transport: Transport) {
     if (!answer) return stop()
     if (answer.ok) return update({ head: committed(request.key, answer.value.v) })
     if (fatal(answer.refused)) return stop()
-    update({
-      pending: store.getState().pending.filter((one) => one !== gesture),
-      refusal: { ...answer.refused, ops: request.ops },
-    })
-    gesture.settle(false)
+    const pending = store.getState().pending.filter((one) => one !== gesture)
+    update(gesture.quiet ? { pending } : { pending, refusal: { ...answer.refused, ops: request.ops } })
+    gesture.settle(answer.refused)
     // Not awaited: the next gesture's request is already fixed, so a reload that never answers holds nothing back.
     if (answer.refused.error === 'conflict') void reload()
   }
@@ -237,16 +247,32 @@ export function createSync(transport: Transport) {
     return pump()
   }
 
-  /** Draws a gesture at once and queues it; settles `true` once the owner saved it, `false` if it never will. */
-  const send = (ops: Op[]): Promise<boolean> => {
-    if (store.getState().link === 'stopped') return Promise.resolve(false)
+  const queue = (ops: Ops, quiet: boolean): Promise<Outcome> => {
+    if (store.getState().link === 'stopped') return Promise.resolve('unsaved')
     return new Promise((settle) => {
       const { pending, confirmed, head } = store.getState()
       const request = { key: crypto.randomUUID(), base: confirmed.version, head, ops }
-      update({ pending: [...pending, { request, v: null, settle }] })
+      update({ pending: [...pending, { request, v: null, quiet, settle }] })
       void pump()
     })
   }
+
+  /** Draws a gesture at once and queues it; settles `true` once the owner saved it, `false` if it never will. */
+  const send = (ops: Op[]): Promise<boolean> => queue(ops, false).then((outcome) => outcome === 'saved')
+
+  /** Queues an undo or a redo of entry `v`; its refusal comes back to the caller, which decides what to say. */
+  const revert = (type: Revert['type'], v: number): Promise<Outcome> => queue([{ type, v }], true)
+
+  /** Resolves once every gesture of the user is confirmed and its entry is in the log, so the stacks are complete. */
+  const caughtUp = (): Promise<void> =>
+    new Promise((done) => {
+      if (isCaughtUp(store.getState())) return done()
+      const off = store.subscribe((state) => {
+        if (!isCaughtUp(state)) return
+        off()
+        done()
+      })
+    })
 
   // Follows the log, reconnecting where it left off; when the owner stays out of reach, the page stops.
   const follow = async (failures = 0): Promise<void> => {
@@ -281,5 +307,5 @@ export function createSync(transport: Transport) {
 
   const dismiss = () => update({ refusal: null })
 
-  return { store, start, send, dismiss }
+  return { store, start, send, revert, caughtUp, dismiss }
 }

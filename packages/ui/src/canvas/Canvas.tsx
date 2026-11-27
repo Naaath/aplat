@@ -13,7 +13,7 @@ import { send, syncState, useSync } from '../sync/page.ts'
 import { itemsOf, layout, toEdges, toNodes, type AttachmentEdge, type BoxNode, type BranchEdge } from './boxes.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
-import { cancel, decide, projected, useGestures } from './gestures.ts'
+import { cancel, decide, projected, takeBack, useGestures } from './gestures.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
 import { Projection } from './Projection.tsx'
@@ -164,6 +164,17 @@ function Board() {
   }
 
   const keys = (event: KeyboardEvent) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      event.preventDefault()
+      // The box the entry changed shows once it is drawn; a box the undo removed shows nothing.
+      void takeBack(event.shiftKey ? 'redo' : 'undo').then((ids) =>
+        requestAnimationFrame(() => {
+          const id = ids.find((one) => element(one))
+          if (id) focusBox(id)
+        }),
+      )
+      return
+    }
     if (event.shiftKey && (event.code === 'Digit1' || event.code === 'Digit2')) {
       event.preventDefault()
       const chosen = flow.getNodes().filter((node) => node.selected)
