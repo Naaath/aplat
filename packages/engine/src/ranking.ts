@@ -1,4 +1,4 @@
-import { forksOf, live, projection } from './graph.ts'
+import { forksOf, itemsOf, live, targets } from './graph.ts'
 import type { BranchIndex, Fork, Id, Subject } from './model.ts'
 import { changesNothing } from './reduce.ts'
 
@@ -11,20 +11,66 @@ function leftToRight(a: Fork, b: Fork): number {
 }
 
 /**
+ * How many outcomes deciding an open live fork for a branch would reject: the outcomes of `projection`, counted by
+ * one walk of the live graph that leaves the other branch out. The graph is indexed once, because the ranking asks
+ * for every open fork and each `projection` call walks the whole subject twice.
+ */
+function outcomesRejected(subject: Subject, now: Set<Id>): (id: Id, fork: Fork, branch: BranchIndex) => number {
+  const ids = [...now]
+  const index = new Map(ids.map((id, i) => [id, i]))
+  const at = (to: Id | null) => (to === null ? undefined : index.get(to))
+  // The branches `live` follows from each live box, as indexes into `ids`.
+  const next = ids.map((id) => {
+    const item = subject.items[id]
+    if (item?.kind !== 'fork') return []
+    const open = item.decidedBy === 'world' || item.chosen === null
+    return item.branches.flatMap((branch, b) => {
+      const to = open || item.chosen === b ? at(branch.to) : undefined
+      return to === undefined ? [] : [to]
+    })
+  })
+  const led = new Set(itemsOf(subject).flatMap(([, item]) => targets(item)))
+  const tops = ids.flatMap((id, i) => (led.has(id) ? [] : [i]))
+  const isOutcome = ids.map((id) => subject.items[id]?.kind === 'outcome')
+  const outcomes = isOutcome.filter(Boolean).length
+
+  return (id, fork, branch) => {
+    const cut = index.get(id)
+    const kept = at(fork.branches[branch].to)
+    const seen = new Uint8Array(ids.length)
+    for (const i of tops) seen[i] = 1
+    const stack = [...tops]
+    let reached = 0
+    for (let i = stack.pop(); i !== undefined; i = stack.pop()) {
+      if (isOutcome[i]) reached += 1
+      for (const to of i === cut ? (kept === undefined ? [] : [kept]) : (next[i] ?? [])) {
+        if (seen[to]) continue
+        seen[to] = 1
+        stack.push(to)
+      }
+    }
+    return outcomes - reached
+  }
+}
+
+/**
  * The open live forks the user decides, those that change nothing aside: irreversible first, then the fork that
  * rejects the most outcomes whichever branch is picked, then left to right on the canvas.
  */
 export function ranking(subject: Subject): Ranked[] {
   const now = live(subject)
   const flagged = changesNothing(subject)
-  const outcomes = (fork: Id, branch: BranchIndex) =>
-    [...projection(subject, fork, branch)].filter((id) => subject.items[id]?.kind === 'outcome').length
+  const rejects = outcomesRejected(subject, now)
   // `toSorted` is stable: forks tied on every criterion keep the order of `items`.
   return forksOf(subject)
     .filter(([id, fork]) => now.has(id) && fork.decidedBy === 'user' && fork.chosen === null && !flagged.has(id))
     .map(([id, fork]) => ({
       fork,
-      ranked: { fork: id, irreversible: fork.irreversible, rejects: Math.min(outcomes(id, 0), outcomes(id, 1)) },
+      ranked: {
+        fork: id,
+        irreversible: fork.irreversible,
+        rejects: Math.min(rejects(id, fork, 0), rejects(id, fork, 1)),
+      },
     }))
     .toSorted(
       (a, b) =>
