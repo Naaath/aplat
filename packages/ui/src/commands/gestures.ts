@@ -26,6 +26,8 @@ type Gestures = {
   confirming: { fork: Id; branch: BranchIndex; confirm?: () => void } | null
   /** The last announcement, read out by the canvas's live region. */
   said: string
+  /** The box whose text the user is writing on the canvas. */
+  editing: Id | null
   /** The branch label under the pointer, and the one with the focus: the canvas shows the first one's projection. */
   pointer: Projecting | null
   focus: Projecting | null
@@ -33,7 +35,13 @@ type Gestures = {
 
 type Projecting = { fork: Id; branch: BranchIndex }
 
-export const useGestures = create<Gestures>(() => ({ confirming: null, said: '', pointer: null, focus: null }))
+export const useGestures = create<Gestures>(() => ({
+  confirming: null,
+  said: '',
+  editing: null,
+  pointer: null,
+  focus: null,
+}))
 
 /** The branch whose projection shows: the one under the pointer, else the one with the focus. */
 export const projected = ({ pointer, focus }: Gestures) => pointer ?? focus
@@ -143,6 +151,27 @@ export function gesture(ops: Ops, subject: Subject): string {
 }
 
 export const cancel = () => useGestures.setState({ confirming: null })
+
+/** Opens a box's text for writing on the canvas. */
+export function startEdit(id: Id): void {
+  const { display, link } = syncState()
+  if (link !== 'stopped' && display.items[id]) useGestures.setState({ editing: id })
+}
+
+/**
+ * Closes the text being written: `text` is what to keep, `null` to drop the writing. A text left blank or unchanged
+ * changes nothing; another is one `set`, said once the owner holds it.
+ */
+export function finishEdit(id: Id, text: string | null): void {
+  useGestures.setState({ editing: null })
+  const item = syncState().display.items[id]
+  const kept = text?.trim() ?? ''
+  if (!item || !kept || kept === item.text) return
+  const saved = send([{ type: 'set', path: `${id}.text`, value: kept }])
+  void saved.then((accepted) =>
+    useGestures.setState({ said: accepted ? SAID.written(kept) : SAID.notWritten(item.text) }),
+  )
+}
 
 /** Entries the owner refused to take back with `conflict`: the next undo or redo skips them ("Undo and redo"). */
 const blocked = new Set<number>()

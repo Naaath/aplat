@@ -1,18 +1,21 @@
 // The user's commands, one table: the keyboard and the context menu read it, and the toolbar will (tldraw's actions,
 // docs/sources.md). The arrow keys stay with the canvas: they walk its branches, they command nothing.
 import type { BranchIndex, Id, Item, Subject } from '@aplat/engine'
-import { cancel, decide, reopen, swapKind, takeBack, useGestures } from './gestures.ts'
+import { cancel, decide, reopen, startEdit, swapKind, takeBack, useGestures } from './gestures.ts'
 import { view } from './view.ts'
 import { MENU } from './words.ts'
 
-/** What a command acts on: the box with the focus, or the one the menu opened on, if any. */
-export type Target = { box: Id | null }
+/**
+ * What a command acts on: the box with the focus, or the one the menu opened on, if any; `self` when the focus is on
+ * the box itself, not on a button inside it.
+ */
+export type Target = { box: Id | null; self: boolean }
 
 export type Command = {
   /** The keys that run it, as `chord` writes a key press: `Mod+Shift+Z`, `Shift+1`, `1`, `Escape`. */
   keys: readonly string[]
-  /** `box`: only on a box. */
-  on: 'box' | 'page'
+  /** `box`: only on a box; `self`: only with the focus on the box itself, so Enter on a button still presses it. */
+  on: 'box' | 'self' | 'page'
   /** It changes the subject, so a stopped page offers it disabled. */
   writes?: true
   /** How the context menu offers it on its target, if it offers it there. */
@@ -59,6 +62,15 @@ const COMMANDS: readonly Command[] = [
     },
   },
   {
+    keys: ['Enter'],
+    on: 'self',
+    writes: true,
+    label: (item) => (item ? MENU.edit : null),
+    run: (target) => {
+      if (target.box) startEdit(target.box)
+    },
+  },
+  {
     keys: ['Shift+2'],
     on: 'page',
     label: (item) => (item ? MENU.zoomBox : null),
@@ -100,14 +112,18 @@ export function chord(event: { key: string; code: string; ctrlKey: boolean; meta
 
 /** The command a key press runs on its target, if any. */
 export function commandFor(pressed: string, target: Target): Command | undefined {
-  return COMMANDS.find((command) => command.keys.includes(pressed) && (command.on === 'page' || target.box !== null))
+  return COMMANDS.find(
+    (command) =>
+      command.keys.includes(pressed) &&
+      (command.on === 'page' || (target.box !== null && (command.on === 'box' || target.self))),
+  )
 }
 
 /** What the context menu offers on a target of the subject, in the table's order, each with its label. */
 export function menuFor({ box }: Target, subject: Subject): { command: Command; label: string }[] {
   const item = box ? subject.items[box] : undefined
   return COMMANDS.flatMap((command) => {
-    if (command.on === 'box' && !item) return []
+    if (command.on !== 'page' && !item) return []
     const label = command.label?.(item) ?? null
     return label === null ? [] : [{ command, label }]
   })

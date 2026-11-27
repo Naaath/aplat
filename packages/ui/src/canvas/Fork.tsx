@@ -5,6 +5,7 @@ import styles from './boxes.module.css'
 import { BranchLabel } from './Branch.tsx'
 import { reopen } from '../commands/gestures.ts'
 import { measured } from './measure.ts'
+import { Text } from './Text.tsx'
 import { useBox } from './useBox.ts'
 import { Counts } from './Counts.tsx'
 import { Warnings } from './Warnings.tsx'
@@ -41,13 +42,13 @@ export function Fork({ data, selected, height }: NodeProps<BoxNode>) {
       ].join(' ')}
     >
       <Handle type="target" position={Position.Left} isConnectable={false} />
-      <span
+      <Text
+        id={data.id}
+        text={fork.text}
         className={styles.text}
         title={fork.text}
         style={{ '--lines': fitting(height ?? 64, 12 * grow + 2, 17 * grow) }}
-      >
-        {fork.text}
-      </span>
+      />
       {fresh && <span className={styles.new}>{WORDS.fork.new}</span>}
       {fork.irreversible && <span className={styles.flag}>{WORDS.fork.irreversible}</span>}
       {rank > 0 && <span className={styles.rank}>{rank}</span>}

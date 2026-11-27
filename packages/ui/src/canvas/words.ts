@@ -53,6 +53,7 @@ const SIDE = { left: 'to the left', right: 'to the right', top: 'above', bottom:
 const SAME = 'Both branches lead to the same thing'
 
 export const WORDS = {
+  edit: (text: string) => `Text of “${text}”`,
   offscreen: {
     arrow: { left: '←', right: '→', top: '↑', bottom: '↓' },
     fresh: (n: number) => `${n} new`,
