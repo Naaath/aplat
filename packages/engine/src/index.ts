@@ -26,6 +26,7 @@ export {
   type Path,
   type Point,
   type Request,
+  type Revert,
   type Size,
   type Subject,
 } from './model.ts'

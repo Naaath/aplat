@@ -114,7 +114,7 @@ One JSON object per line, appended, each line ending with a newline, never rewri
 - `key` is the request's idempotency key and `hash` the SHA-256 of the canonical JSON (RFC 8785: sorted keys, no whitespace) of `{ base, head, ops }`, `head` being the `v` of the actor's own latest entry when it sent the request.
 - `patch` lists every path the entry changed, in the order it changed them. A created item is `{ path: "<id>.$item", from: null, to: <item> }`, a deleted one the reverse.
 - `kept` lists the paths an undo or a redo left alone. The stored entry is the whole answer a retry gets back.
-- An undo entry carries `undoes: <v>`, a redo entry `redoes: <v>`. An entry whose only operation is `done` closes a round.
+- An undo entry's only operation is its `undo`, a redo entry's its `redo`. An entry whose only operation is `done` closes a round.
 
 ## Requests and operations
 
@@ -132,7 +132,7 @@ A request is `{ key, base, head, ops }`, applied entirely or not at all. `base` 
 | `redo`    | `v`                    | re-applies what undo entry `v` reverted; the undo entry `v` must be on the actor's redo stack                                                                   |
 | `done`    | none                   | closes the user's round. Only the user sends it                                                                                                                 |
 
-The engine implements every operation but `undo` and `redo` (#15), in `packages/engine/src/operations.ts`; this table lists the fields of each [guard: scripts/guards/operations.ts].
+The engine implements every operation, `undo` and `redo` in `packages/engine/src/undo.ts` and the others in `packages/engine/src/operations.ts`, but the CLI does not read `undo` and `redo` yet (#15); this table lists the fields of each [guard: scripts/guards/operations.ts].
 
 The operations of a request apply in order, each on the subject the previous ones left, so a request may create an item and then set its text. The invariants are judged once, after the last one. A request is refused with `invalid` and a `reason`: `malformed` when its shape is wrong, with the `issues` found (`at`, where in the request, and `problem`); `base-ahead` or `head-ahead`; `unchanged` when its operations leave the subject as it was, even if each one changes something (a request that is only one `done` aside); one of `no-such-item`, `id-taken`, `created-decided`, `not-a-fork`, `not-settable`, `wrong-value`, with the index `op` of the operation; or an invariant's name.
 
@@ -175,6 +175,8 @@ Before applying a request, the owner looks at the entries written after `base` b
 - A refused request stores nothing, so the same key can be retried once the cause is fixed.
 
 ## Undo and redo
+
+The engine implements this section in `packages/engine/src/undo.ts` and `evaluate.ts`; the paths of the broken variants of `formal/UndoRedo.tla` are replayed in its tests.
 
 Each actor has an undo stack of entries and a redo stack of undo entries, derived by replaying its own entries in order: a new entry (other than `done`) goes on the undo stack and empties the redo stack; an undo entry takes its target off the undo stack and goes on the redo stack; a redo entry takes its undo entry off the redo stack and puts the original entry back on the undo stack.
 
@@ -274,9 +276,9 @@ A command that succeeds exits 0. Every other answer is `{ error, detail, hint }`
 | `key-reused`      | 2    | the key committed other operations, or another actor's ("Idempotency")                                         |
 | `invalid`         | 2    | the request's shape, a version, an operation or an invariant ("Requests and operations")                       |
 | `forbidden`       | 2    | an operation of the user's, or a change to a decided fork's context                                            |
-| `not-on-stack`    | 2    | an `undo` or a `redo` of an entry off the actor's stack (#15)                                                  |
-| `nothing-to-undo` | 2    | an undo or a redo that would change nothing (#15)                                                              |
-| `cannot-undo`     | 2    | an undo or a redo that would break an invariant (#15)                                                          |
+| `not-on-stack`    | 2    | an `undo` or a `redo` of an entry off the actor's stack                                                        |
+| `nothing-to-undo` | 2    | an undo or a redo that would change nothing                                                                    |
+| `cannot-undo`     | 2    | an undo or a redo that would break an invariant                                                                |
 | `not-a-round`     | 2    | `report --round` names no `done`                                                                               |
 | `exists`          | 2    | `new` on a slug that already has a subject                                                                     |
 | `locked`          | 2    | another command held the subject past the wait                                                                 |
