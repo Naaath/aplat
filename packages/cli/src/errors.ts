@@ -89,7 +89,7 @@ function invalidHint(detail: Invalid | Malformed, ops: readonly Op[], slug: stri
     case 'not-a-fork':
       return `${opName(ops, detail.op)} needs a fork: point it at a fork's id.`
     case 'not-settable':
-      return `${opName(ops, detail.op)} sets a field set cannot change: use create or delete for an item, connect for a branch's to, and leave kind and chosen alone.`
+      return `${opName(ops, detail.op)} sets a field set cannot change: use create or delete for an item, connect for a branch's to; leave chosen to the user, and change kind only between note and danger.`
     case 'wrong-value':
       return `${opName(ops, detail.op)} gives a value of the wrong type for its path: see the field's type in aplat schema.`
     case 'no-dangling':

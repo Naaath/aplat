@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { Op } from './model.ts'
-import { create, FILING, id, note, path, session } from './testing.ts'
+import { create, danger, FILING, id, note, path, session } from './testing.ts'
 import { warnings } from './warnings.ts'
 
 const after = (...ops: Op[]) => warnings(session(FILING, ops).subject)
@@ -52,8 +52,36 @@ test('labels equal but for their spaces are duplicates', () => {
 })
 
 test('warns of a recommended branch without a note on its fork', () => {
-  expect(after(set('f1.recommended', 0), set('f2.recommended', 1))).toEqual<unknown>([
-    { warning: 'recommended-without-note', item: 'f2', branch: 1 },
+  expect(
+    after(
+      set('f2.recommended', 1),
+      create('d4', danger('o4', 'Each funder has its own API')),
+      create('d5', danger('o5', 'A batch waits a day')),
+    ),
+  ).toEqual<unknown>([{ warning: 'recommended-without-note', item: 'f2', branch: 1 }])
+})
+
+test('warns of each branch of a recommended fork whose box carries no danger, the recommended one included', () => {
+  expect(after(set('f1.recommended', 0))).toEqual<unknown>([
+    { warning: 'recommended-without-danger', item: 'f1', branch: 0 },
+    { warning: 'recommended-without-danger', item: 'f1', branch: 1 },
+  ])
+  expect(after(set('f1.recommended', 0), create('d3', danger('o3', 'Someone keeps filing by hand')))).toEqual<unknown>([
+    { warning: 'recommended-without-danger', item: 'f1', branch: 0 },
+  ])
+})
+
+test('an empty port of a recommended fork is only an empty port', () => {
+  expect(
+    after(set('f1.recommended', 0), create('d2', danger('f2', 'An API changes without notice')), {
+      type: 'connect',
+      fork: id('f1'),
+      branch: 1,
+      to: null,
+    }),
+  ).toEqual<unknown>([
+    { warning: 'empty-port', item: 'f1', branch: 1 },
+    { warning: 'unreachable-outcome', item: 'o3', branch: null },
   ])
 })
 

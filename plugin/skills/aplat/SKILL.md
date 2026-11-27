@@ -33,7 +33,7 @@ Draft the whole graph before you apply anything, in this order:
 3. **Outcomes.** Branches that end in the same place point at the same outcome.
 4. **Notes and dangers.** A note is a fact with its source. A danger is a consequence nobody sees by reading the question. Attach each to the box that carries it.
 5. **One-way doors.** A fork that is hard to undo gets `irreversible: true`, a `premortem` written as if it already failed ("Six months on, …, because …"), and a danger.
-6. **Recommendations last.** Set `recommended` only once both branches are drawn, and attach a note to the fork that supports it.
+6. **Recommendations last.** Set `recommended` only once both branches are drawn, and only when the facts separate them, not when the user leans one way. Attach a note to the fork that supports it, and a danger to the box each branch leads to: what goes wrong down that branch, the recommended one included. When nothing separates them, leave `recommended` at `null`.
 
 Write each box as a diagram label: a few words, the detail in a note. Ids are a kind's letters then digits: `f1` forks, `o1` outcomes, `n1` notes, `d1` dangers. Leave `at` out: the canvas places the boxes. Decide yourself what the user would not want to be asked, and list it when you hand over.
 
@@ -41,12 +41,12 @@ Write each box as a diagram label: a few words, the detail in a note. Ids are a 
 
 A request is a JSON array of operations, applied in order, all or none:
 
-| `type`    | Fields                 | Effect                                                                                                                                                                                                    |
-| --------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create`  | `id`, `item`           | adds a box; a fork is created with `chosen: null`                                                                                                                                                         |
-| `set`     | `path`, `value`        | changes one field: `title`, `framing.destination`, `framing.given`, `framing.excluded`, `framing.later`, `<id>.text`, `<id>.irreversible`, `<id>.premortem`, `<id>.recommended`, `<id>.branches.0.label`… |
-| `connect` | `fork`, `branch`, `to` | points branch 0 or 1 at a box, or empties it with `to: null`                                                                                                                                              |
-| `delete`  | `id`                   | removes a box, with the notes and dangers attached to it                                                                                                                                                  |
+| `type`    | Fields                 | Effect                                                                                                                                                                                                                                             |
+| --------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create`  | `id`, `item`           | adds a box; a fork is created with `chosen: null`                                                                                                                                                                                                  |
+| `set`     | `path`, `value`        | changes one field: `title`, `framing.destination`, `framing.given`, `framing.excluded`, `framing.later`, `<id>.text`, `<id>.irreversible`, `<id>.premortem`, `<id>.recommended`, `<id>.branches.0.label`, `<id>.kind` between `note` and `danger`… |
+| `connect` | `fork`, `branch`, `to` | points branch 0 or 1 at a box, or empties it with `to: null`                                                                                                                                                                                       |
+| `delete`  | `id`                   | removes a box, with the notes and dangers attached to it                                                                                                                                                                                           |
 
 Every field of a fork is required: `kind`, `text`, `decidedBy` (`user` or `world`), `irreversible`, `premortem` (text or `null`), `recommended` (0, 1 or `null`; always `null` on a world fork), `chosen` (`null`), `branches` (exactly two `{ label, to }`, `to` an id or `null`). An outcome is `{ kind, text }`; a note or a danger is `{ kind, text, on }`. `framing.given` and `framing.excluded` are arrays of text; `framing.later` is an array of `{ text, revisitWhen }`. The invariants are checked after the last operation, so the order of the creates does not matter. `aplat schema` prints the exhaustive JSON Schema.
 
@@ -110,7 +110,17 @@ Never put the operations in the Bash command itself (a heredoc, `echo`): Claude 
     "id": "n1",
     "item": { "kind": "note", "text": "3 schools out of 4 ask for it (survey, May)", "on": "f1" }
   },
-  { "type": "create", "id": "d1", "item": { "kind": "danger", "text": "A filed file cannot be recalled", "on": "f1" } }
+  { "type": "create", "id": "d1", "item": { "kind": "danger", "text": "A filed file cannot be recalled", "on": "f1" } },
+  {
+    "type": "create",
+    "id": "d2",
+    "item": { "kind": "danger", "text": "A funder changes its portal without notice", "on": "f2" }
+  },
+  {
+    "type": "create",
+    "id": "d3",
+    "item": { "kind": "danger", "text": "Files filed late lose the funding", "on": "o3" }
+  }
 ]
 ```
 
@@ -135,7 +145,7 @@ A refusal is `{ error, detail, hint }`: do what the `hint` says. The ones you wi
 ## 4. Hand over
 
 1. `aplat open <slug>` starts the canvas, opens the browser and answers `{ url }`.
-2. In one message, give the user the URL, the decisions you made yourself, and how to read the canvas: squares are theirs to decide, circles are the world's; hovering a branch greys out what would fall; an irreversible fork asks for a confirmation; click **Done** to hand the round back.
+2. In one message, give the user the URL, the decisions you made yourself, each open fork of theirs you left without a recommendation ("no recommendation", and why), and how to read the canvas: squares are theirs to decide, circles are the world's; hovering a branch greys out what would fall; an irreversible fork asks for a confirmation; click **Done** to hand the round back.
 3. Start `aplat wait <slug> --after <cursor>` as a Bash command with `run_in_background: true`, then end your turn. The cursor is `lastDone` (0 for a new subject). A foreground call stops after ten minutes; a background command waits as long as the user takes and wakes you when it exits.
 
 ## 5. Read back
