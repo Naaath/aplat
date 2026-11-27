@@ -1,6 +1,7 @@
 // The page's one source of truth: the subject its owner confirmed, plus the user's gestures still in flight,
 // drawn on top of it with the engine (tldraw's sync client, cut down to docs/format.md "The server").
 import {
+  agentChanges,
   applyOps,
   empty,
   live,
@@ -9,6 +10,7 @@ import {
   rejected,
   replay,
   warnings,
+  type AgentChange,
   type Entry,
   type Id,
   type Json,
@@ -18,8 +20,8 @@ import {
 } from '@aplat/engine'
 import { createStore } from 'zustand/vanilla'
 
-/** A log entry as the owner sends it over `/events`. */
-export type Stored = Entry & { key: string }
+/** A log entry as the owner sends it over `/events`, with the time the owner wrote it. */
+export type Stored = Entry & { key: string; at: string }
 
 /** A refusal as the owner answers it: a stable code, a detail and the CLI's hint. */
 export type Refused = { error: string; detail: Json; hint: string }
@@ -75,6 +77,8 @@ export type SyncState = {
   rejected: Set<Id>
   /** The one live outcome, once every other is rejected. */
   reached: Id | null
+  /** What agents created, changed or deleted since the user's last Done, one row per item or framing field. */
+  changes: AgentChange[]
   /** What is new: what an agent created or changed since the user's last Done. */
   fresh: Set<Id>
   /** The engine's warnings on what is drawn, by the item they flag. */
@@ -112,6 +116,7 @@ export function createSync(transport: Transport) {
     live: new Set(),
     rejected: new Set(),
     reached: null,
+    changes: [],
     fresh: new Set(),
     warnings: new Map(),
   }))
@@ -131,6 +136,7 @@ export function createSync(transport: Transport) {
       live: live(display),
       rejected: rejected(display),
       reached: onlyOutcome(display),
+      changes: change.log ? agentChanges(change.log) : next.changes,
       fresh: change.log ? newSinceDone(change.log) : next.fresh,
       warnings: Map.groupBy(warnings(display), (warning) => warning.item),
     })

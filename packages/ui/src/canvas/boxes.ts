@@ -104,9 +104,12 @@ export function layout(
   return { at: new Map(items.map(([id, item]) => [id, item.at ?? kept.get(id) ?? { x: 0, y: 0 }])), drawn: kept }
 }
 
+/** A box as the page names it: its kind, then its text. */
+export const boxName = (item: Item) =>
+  `${item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]}: ${item.text}`
+
 function ariaLabel(item: Item, rejected: boolean, fresh: boolean, warnings: readonly Warning[] = []): string {
-  const kind = item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]
-  const parts = [`${kind}: ${item.text}`]
+  const parts = [boxName(item)]
   if (item.kind === 'fork' && item.chosen !== null) parts.push(`decided: ${item.branches[item.chosen].label}`)
   if (item.kind === 'fork' && item.irreversible) parts.push('irreversible')
   if (rejected) parts.push('rejected')

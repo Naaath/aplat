@@ -29,6 +29,10 @@ const set = (id: Id, { x, y }: Point): Op => ({
   value: { x: Math.round(x), y: Math.round(y) },
 })
 
+/** Moves the canvas to a box and selects it, from outside the canvas; the mounted board answers it. */
+let reach: (id: Id) => void = () => {}
+export const goTo = (id: Id) => reach(id)
+
 const motion = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
 
 function Board() {
@@ -125,6 +129,10 @@ function Board() {
       }
     }
   }
+
+  useEffect(() => {
+    reach = focusBox
+  })
 
   // A box reached with Tab is selected, as a click selects it: the keys act on it and its Reopen shows.
   const focused = (event: FocusEvent) => {
