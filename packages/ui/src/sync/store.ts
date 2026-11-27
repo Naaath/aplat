@@ -8,11 +8,13 @@ import {
   onlyOutcome,
   rejected,
   replay,
+  warnings,
   type Entry,
   type Id,
   type Json,
   type Op,
   type Subject,
+  type Warning,
 } from '@aplat/engine'
 import { createStore } from 'zustand/vanilla'
 
@@ -75,6 +77,8 @@ export type SyncState = {
   reached: Id | null
   /** What is new: what an agent created or changed since the user's last Done. */
   fresh: Set<Id>
+  /** The engine's warnings on what is drawn, by the item they flag. */
+  warnings: Map<Id, Warning[]>
 }
 
 /** The waits between attempts to reach the owner; once they run out, the page stops. */
@@ -109,6 +113,7 @@ export function createSync(transport: Transport) {
     rejected: new Set(),
     reached: null,
     fresh: new Set(),
+    warnings: new Map(),
   }))
 
   // Every change goes through here, so what is drawn never lags what is known.
@@ -127,6 +132,7 @@ export function createSync(transport: Transport) {
       rejected: rejected(display),
       reached: onlyOutcome(display),
       fresh: change.log ? newSinceDone(change.log) : next.fresh,
+      warnings: Map.groupBy(warnings(display), (warning) => warning.item),
     })
   }
 
