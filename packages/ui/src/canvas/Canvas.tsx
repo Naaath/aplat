@@ -145,6 +145,18 @@ function Board() {
     })
   }, [display, rejected, fresh, createdBy, warnings, ranking, changesNothing, log, fonts, wide])
 
+  // A box opened for writing is read at the detail level: below it a note or a danger folds into a count on its box,
+  // and its text could not take the focus. The view first comes close to the box; declared after the layout, so a box
+  // just created is already placed.
+  const editing = useGestures((state) => state.editing)
+  useEffect(() => {
+    const at = editing ? where.current.get(editing) : undefined
+    const item = editing ? syncState().display.items[editing] : undefined
+    if (!at || !item || detailAt(flow.getViewport().zoom) === 'detail') return
+    const { w, h } = room(item, measured)
+    void flow.setCenter(at.x + w / 2, at.y + h / 2, { zoom: 1, duration: 0 })
+  }, [editing, flow])
+
   // The whole subject when it fits at a legible zoom, else as much as the floor shows from its left; from its top
   // either way, so no empty band sits above it, unless that would hide the first box from the left, where the
   // reading starts.
