@@ -50,6 +50,8 @@ const orNull =
 
 const COMMON = { text: isText, at: orNull(isShape({ x: isNumber, y: isNumber })) }
 const isOn = orNull((value) => typeof value === 'string' && isId(value))
+// People rarely agree on categories, so a note and a danger may swap kinds.
+const isNoteOrDanger: Check = (value) => value === 'note' || value === 'danger'
 
 /** What `set` may change, and the values each field takes. `chosen` has `decide`, a branch's `to` has `connect`. */
 const SETTABLE: { [K in Item['kind'] | 'subject']: Record<string, Check> } = {
@@ -70,8 +72,8 @@ const SETTABLE: { [K in Item['kind'] | 'subject']: Record<string, Check> } = {
     'branches.1.label': isText,
   },
   outcome: COMMON,
-  note: { ...COMMON, on: isOn },
-  danger: { ...COMMON, on: isOn },
+  note: { ...COMMON, on: isOn, kind: isNoteOrDanger },
+  danger: { ...COMMON, on: isOn, kind: isNoteOrDanger },
   frame: { ...COMMON, size: orNull(isShape({ w: isNumber, h: isNumber })) },
 }
 
