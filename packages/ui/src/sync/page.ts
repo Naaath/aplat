@@ -5,7 +5,7 @@ import { createSync, type SyncState } from './store.ts'
 
 const sync = createSync(http(pageToken()))
 
-export const { start, send, dismiss } = sync
+export const { start, send, revert, caughtUp, dismiss } = sync
 
 /** Reads the sync's state; a component re-renders only when what `select` returns changes. */
 export function useSync<T>(select: (state: SyncState) => T): T {
