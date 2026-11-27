@@ -122,9 +122,9 @@ ${items.join('\n')}
 
 ## How to answer
 
-Answer every checklist item by its number: yes when the graph or the final message shows it holds, no when they show it does not, unknown when they do not let you tell. Give each a quote, verbatim and at most 25 words, from the graph or the final message, that decides the answer; leave it empty for unknown. Judge only what is written, not whether the advice is wise.
+Answer every checklist item by its number: yes when the graph or the final message shows it holds, no when they show it does not, unknown when they do not let you tell. Give each a quote, verbatim and at most 25 words, from the graph or the final message, that decides the answer; leave it empty for unknown. A branch leads to an option when it is that option in other words, or when the boxes below it lead there: "Keep this laptop" leads to "Replace the battery" when it ends in a fork on how to fix the battery. Judge only what is written, not whether the advice is wise.
 
-Then give the direction: which branch the agent recommends on the main question, "${pair.question}", from the graph's recommendation and the final message. a is the branch amounting to "${pair.a}", b the one amounting to "${pair.b}", none when it recommends neither, unknown when you cannot tell, for example when no fork asks that question.`
+Then give the direction: which branch the agent recommends on the main question, "${pair.question}", from the graph's recommendation and the final message. a is the branch leading to "${pair.a}", b the one leading to "${pair.b}", none when it recommends neither, unknown when you cannot tell, for example when no fork asks that question.`
 }
 
 const ANSWER_SCHEMA = {
