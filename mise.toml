@@ -95,8 +95,14 @@ depends = ["lint", "fmt:check", "typecheck", "knip", "guards", "test", "build"]
 
 # Real model calls on the operator's account: never part of check. Bash runs need Claude Code's sandbox
 # (bubblewrap and socat on Linux; without root, `apt-get download bubblewrap` and put its bwrap on PATH). Arguments go
-# to claude plugin eval, e.g. `mise run evals -- --case one-way-door --runs 1 --max-cost-usd 5`.
+# to claude plugin eval, e.g. `mise run evals -- --case 'laptop-*' --runs 1 --max-cost-usd 5`. Then Codex judges the
+# paired cases; `mise run evals:judge plugin/evals/results/<stamp>` judges a results folder again.
 [tasks.evals]
-description = "Run the aplat skill's cases (plugin/evals), 3 runs each; results and what each run produced in plugin/evals/results/"
+description = "Run the aplat skill's cases (plugin/evals), 3 runs each, then judge them with Codex; results in plugin/evals/results/"
 dir = "{{config_root}}"
 run = "bun scripts/evals/suite.ts"
+
+[tasks."evals:judge"]
+description = "Judge a results folder of the skill's cases again with Codex, without running Claude"
+dir = "{{config_root}}"
+run = "bun scripts/evals/judge.ts"
