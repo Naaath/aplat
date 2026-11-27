@@ -12,6 +12,7 @@ import {
   type Item,
   type Note,
   type Op,
+  type Ops,
   type Outcome,
   type Path,
 } from './model.ts'
@@ -69,7 +70,7 @@ export const FILING: Op[] = [
 /** A subject and its log: each accepted request is stamped and appended, as the owner does. */
 export function session(...requests: Op[][]) {
   const log: Entry[] = []
-  const send = (actor: Actor, ops: Op[], base = log.length): Evaluation => {
+  const send = (actor: Actor, ops: Ops, base = log.length): Evaluation => {
     const answer = evaluate(replay(log), log, actor, { base, ops })
     if (answer.ok) log.push({ formatVersion: FORMAT_VERSION, v: log.length + 1, actor, base, ops, patch: answer.patch })
     return answer

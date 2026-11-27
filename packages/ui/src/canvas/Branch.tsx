@@ -5,27 +5,20 @@ import { BaseEdge, getBezierPath, type EdgeProps } from '@xyflow/react'
 import { useSync } from '../sync/page.ts'
 import type { BranchEdge, BranchState } from './boxes.ts'
 import styles from './branch.module.css'
-import { decide, project, unproject } from './gestures.ts'
+import { decide, project, unproject } from '../commands/gestures.ts'
+import { ADVICE, WORDS } from './words.ts'
 
 type Pill = { fork: Id; branch: BranchIndex; label: string; question: string; state: BranchState; dim: boolean }
-
-const ADVICE: Record<BranchState, string> = {
-  chosen: 'decided',
-  rejected: 'rejected by the decision',
-  recommended: 'recommended by the agent',
-  open: '',
-  world: 'the world decides: both branches stay in play',
-}
 
 /** A branch's label: a button that decides the branch, or a plain label where the world decides. */
 export function BranchLabel({ fork, branch, label, question, state, dim }: Pill) {
   const stopped = useSync((sync) => sync.link === 'stopped')
   const className = [styles.pill, styles[state], dim ? styles.dim : ''].join(' ')
-  const text = state === 'chosen' ? `✓ ${label}` : label
+  const text = state === 'chosen' ? WORDS.branch.chosen(label) : label
   const advice = ADVICE[state]
   if (state === 'world') {
     return (
-      <span className={className} title={`“${label}”: ${advice}`}>
+      <span className={className} title={WORDS.branch.world(label)}>
         {text}
       </span>
     )
@@ -36,17 +29,15 @@ export function BranchLabel({ fork, branch, label, question, state, dim }: Pill)
       className={`${className} nodrag nopan`}
       aria-pressed={state === 'chosen'}
       aria-label={
-        state === 'chosen'
-          ? `“${label}”, decided, on “${question}”`
-          : `Decide “${label}” on “${question}”${advice ? `, ${advice}` : ''}`
+        state === 'chosen' ? WORDS.branch.decided(label, question) : WORDS.branch.decide(label, question, advice)
       }
       title={label}
       disabled={stopped}
       onClick={() => decide(fork, branch)}
-      onPointerEnter={() => project(fork, branch)}
-      onPointerLeave={() => unproject(fork, branch)}
-      onFocus={() => project(fork, branch)}
-      onBlur={() => unproject(fork, branch)}
+      onPointerEnter={() => project('pointer', fork, branch)}
+      onPointerLeave={() => unproject('pointer')}
+      onFocus={() => project('focus', fork, branch)}
+      onBlur={() => unproject('focus')}
     >
       {text}
     </button>

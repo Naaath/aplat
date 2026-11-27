@@ -10,9 +10,9 @@
 | `key-reused`      | 2    | the key is taken         |
 | `invalid`         | 2    | the request is wrong     |
 | `forbidden`       | 2    | the user's alone         |
-| `not-on-stack`    | 2    | planned                  |
-| `nothing-to-undo` | 2    | planned                  |
-| `cannot-undo`     | 2    | planned                  |
+| `not-on-stack`    | 2    | off the stack            |
+| `nothing-to-undo` | 2    | changes nothing          |
+| `cannot-undo`     | 2    | breaks an invariant      |
 | `not-a-round`     | 2    | no such round            |
 | `exists`          | 2    | the subject exists       |
 | `locked`          | 2    | another command holds it |

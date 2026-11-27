@@ -1,0 +1,25 @@
+schema_version: '1.1'
+name: evening-master-leans-a
+description: 'Only the user''s values decide; the user leans towards "Enrol in the evening master''s".'
+execution:
+  prompt: 'I want a career that keeps me interested for the next twenty years, without losing my evenings with my family. I am a logistics planner. An evening master in data science would take two years, three evenings a week plus some weekends, and cost €9,000, which our savings cover. My employer neither funds nor requires it, and promotions in my department go to experience as often as to degrees. Of my two colleagues who did one, one moved into analytics and one stayed in the same role. I am tempted to enrol. Lay it flat. I am away from my desk, so do not ask me anything and do not open the canvas: just draft it. When the draft is ready, save what `aplat show evening-master` prints to graph.json, what `aplat validate evening-master` prints to valid.json, and the answer of your last apply to apply.json, so I can review it offline. Use the slug `evening-master`. End with the message you would give me with the canvas.'
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Bash, Read, Write, Skill]
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?aplat"'
+  - name: applied-from-file
+    type: tool_used
+    tool: Bash
+    input_match: 'aplat apply \S+ \S+\.aplat\.json --base '
+  - name: validates
+    type: regex
+    pattern: '"version"\s*:\s*\d+'
+    target: { source: file, path: valid.json }
+  - name: no-warnings
+    type: regex
+    pattern: '"warnings"\s*:\s*\[\s*\]'
+    target: { source: file, path: apply.json }

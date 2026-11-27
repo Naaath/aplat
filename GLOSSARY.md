@@ -6,7 +6,7 @@ The words of the domain. Use them in code, UI labels, docs and commits, and avoi
 - **fork**: a question with exactly two branches, decided by the user. Drawn as a square. Avoid: node, decision, question box.
 - **world fork**: a fork the world decides, not the user, so both branches stay in play. Drawn as a circle: a chance node in Raiffa's decision analysis. Avoid: chance node, event, uncertainty.
 - **branch**: one of a fork's two ways out: a label and the box it leads to, if any yet. Avoid: option, edge, arrow.
-- **outcome**: where a path ends. Several branches can lead to one outcome. Avoid: issue, leaf, result.
+- **outcome**: where a path ends. Several branches can lead to one outcome. Drawn as a triangle pointing at the branches that lead to it: a terminal node in decision trees. Avoid: issue, leaf, result.
 - **note**: a fact with its source, attached to the box it concerns. Avoid: comment.
 - **danger**: a consequence you would not see by reading the question, attached to the box that carries it. Avoid: risk, warning.
 - **frame**: a box on the canvas that groups the boxes of one track; moving it moves what it holds. Avoid: group, section.

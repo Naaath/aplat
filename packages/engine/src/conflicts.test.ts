@@ -64,6 +64,30 @@ describe('the paths of the broken variants of formal/Conflicts.tla', () => {
     s.send('agent:a', [{ type: 'set', path: path('f2.text'), value: 'Does any funder have an API?' }], 1)
     expect(s.send('agent:a', [{ type: 'set', path: path('o4.text'), value: 'API filing, paid' }], 1).ok).toBe(true)
   })
+
+  test('undo-footprint-of-entry: a danger an agent attached to a decided context since never blocks undoing the decision (#7)', () => {
+    const s = session(FILING)
+    s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])
+    s.send('agent:a', [create('d2', danger('f2', 'Some funders reject batch files'))])
+    expect(s.send('user', [{ type: 'undo', v: 2 }]).ok).toBe(true)
+    expect(s.subject.items[id('f1')]).toMatchObject({ chosen: null })
+  })
+
+  test('undo-always-reopens: undoing a reopening puts the decision back only on the context the user saw', () => {
+    const s = session(FILING)
+    s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }], 1)
+    s.send('user', [{ type: 'reopen', fork: id('f1') }], 1)
+    s.send('agent:a', [{ type: 'set', path: path('o4.text'), value: 'API filing, paid' }])
+    expect(s.send('user', [{ type: 'undo', v: 3 }], 1)).toEqual<unknown>(conflict('o4', 4, 'agent:a'))
+  })
+
+  test('undo-judged-after-entry: a decision an undo puts back is judged from the undo’s base, not the reverted entry', () => {
+    const s = session(FILING)
+    s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }], 1)
+    s.send('agent:a', [create('d2', danger('f2', 'Some funders reject batch files'))])
+    s.send('user', [{ type: 'reopen', fork: id('f1') }], 1)
+    expect(s.send('user', [{ type: 'undo', v: 4 }], 1)).toEqual<unknown>(conflict('d2', 3, 'agent:a'))
+  })
 })
 
 describe('conflicts', () => {
@@ -210,11 +234,18 @@ describe('footprints', () => {
     )
   })
 
-  test('reopen: a danger an agent attached to the decided context since', () => {
+  test('reopen: the fork alone, so a danger an agent attached to the decided context since does not count', () => {
     const s = session(FILING)
     s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }], 1)
     s.send('agent:a', [create('d9', danger('f2', 'Some funders reject batch files'))], 2)
-    expect(s.send('user', [{ type: 'reopen', fork: id('f1') }], 2)).toEqual<unknown>(conflict('d9', 3, 'agent:a'))
+    expect(s.send('user', [{ type: 'reopen', fork: id('f1') }], 2).ok).toBe(true)
+  })
+
+  test('decide: an item the user’s own entries took out of reach since does not count', () => {
+    const s = session(FILING)
+    s.send('user', [{ type: 'connect', fork: id('f1'), branch: 0, to: id('o3') }], 1)
+    s.send('agent:a', [{ type: 'set', path: path('o4.text'), value: 'API filing, paid' }], 2)
+    expect(s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }], 1).ok).toBe(true)
   })
 })
 

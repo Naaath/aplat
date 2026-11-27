@@ -1,5 +1,5 @@
 // Every refusal the CLI prints: a stable code, its exit code, a detail and a hint that names the fix.
-import type { Evaluation, Invalid, Json, Op } from '@aplat/engine'
+import type { Evaluation, Invalid, Json, Ops } from '@aplat/engine'
 
 /** Each error code and the exit it gives, as the error table of docs/format.md lists them [guard: scripts/guards/errors.ts]. */
 export const ERRORS = {
@@ -9,6 +9,9 @@ export const ERRORS = {
   'key-reused': 2,
   invalid: 2,
   forbidden: 2,
+  'not-on-stack': 2,
+  'nothing-to-undo': 2,
+  'cannot-undo': 2,
   'not-a-round': 2,
   exists: 2,
   locked: 2,
@@ -31,7 +34,20 @@ export const ANSWERS: Record<string, readonly ErrorCode[]> = {
   new: ['exists', 'locked', 'edited', 'io', 'sandboxed'],
   show: ['no-such-subject', 'edited'],
   validate: ['no-such-subject', 'edited', 'invalid'],
-  apply: ['no-such-subject', 'edited', 'locked', 'io', 'invalid', 'conflict', 'forbidden', 'key-reused', 'sandboxed'],
+  apply: [
+    'no-such-subject',
+    'edited',
+    'locked',
+    'io',
+    'invalid',
+    'conflict',
+    'forbidden',
+    'key-reused',
+    'sandboxed',
+    'not-on-stack',
+    'nothing-to-undo',
+    'cannot-undo',
+  ],
   report: ['no-such-subject', 'edited', 'not-a-round'],
   schema: [],
   '--version': [],
@@ -67,9 +83,9 @@ export type Malformed =
 
 type EngineRefusal = Extract<Evaluation, { ok: false }>
 
-const opName = (ops: readonly Op[], index: number) => `operation ${index} (${ops[index]?.type ?? 'missing'})`
+const opName = (ops: Ops, index: number) => `operation ${index} (${ops[index]?.type ?? 'missing'})`
 
-function invalidHint(detail: Invalid | Malformed, ops: readonly Op[], slug: string, version: number): string {
+function invalidHint(detail: Invalid | Malformed, ops: Ops, slug: string, version: number): string {
   switch (detail.reason) {
     case 'malformed':
       return `Fix the request where each issue points, then send it again; aplat schema prints the operations' JSON Schema.`
@@ -106,7 +122,7 @@ function invalidHint(detail: Invalid | Malformed, ops: readonly Op[], slug: stri
 }
 
 /** The engine's refusal as the CLI prints it, with the hint an agent needs to recover. */
-export function refusedBy(refusal: EngineRefusal, ops: readonly Op[], slug: string, version: number): Refused {
+export function refusedBy(refusal: EngineRefusal, ops: Ops, slug: string, version: number): Refused {
   switch (refusal.error) {
     case 'conflict': {
       const { item, v, actor } = refusal.detail
@@ -127,6 +143,24 @@ export function refusedBy(refusal: EngineRefusal, ops: readonly Op[], slug: stri
             : `${detail.fork} is decided: leave its decision context as it is. You may attach a new note or danger there, or ask the user to reopen ${detail.fork}.`,
       }
     }
+    case 'not-on-stack':
+      return {
+        error: 'not-on-stack',
+        detail: refusal.detail,
+        hint: `Entry ${refusal.detail.v} is not on your stack: undo one of your own entries you have not undone, or redo one of your undo entries before you write anything else.`,
+      }
+    case 'nothing-to-undo':
+      return {
+        error: 'nothing-to-undo',
+        detail: refusal.detail,
+        hint: `Entry ${refusal.detail.v} has nothing left to take back, since every path it changed was written after it: try the next entry down your stack.`,
+      }
+    case 'cannot-undo':
+      return {
+        error: 'cannot-undo',
+        detail: refusal.detail,
+        hint: `Taking this entry back would break ${refusal.detail.reason} on ${refusal.detail.item}: fix ${refusal.detail.item} first, or try the next entry down your stack.`,
+      }
     case 'invalid':
       break
   }

@@ -30,7 +30,7 @@
 .projection {
   position: absolute;
   left: 50%;
-  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(100px + env(safe-area-inset-bottom, 0px));
   z-index: 5;
   max-width: calc(100% - 32px);
   margin: 0;
@@ -46,16 +46,15 @@
   visibility: hidden;
 }
 
-/* The verdict, at the canvas's top right, above the boxes and out of the way of the bottom lines. */
+/* The verdict, at the bottom of the canvas's right side (app/): clear of the subject's top, where the view opens, of
+   the bottom lines, centred, and of the inspector above it. */
 .verdict {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 6;
   display: grid;
   gap: 6px;
-  width: min(340px, calc(100% - 32px));
-  max-height: calc(100% - 32px);
+  flex: none;
+  width: 100%;
+  max-height: 100%;
+  margin-top: auto;
   overflow-y: auto;
   padding: 14px 16px;
   border: 2px solid var(--chosen);
@@ -77,8 +76,12 @@
 .verdict ul {
   padding-left: 18px;
 }
+.verdictActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .verdict button {
-  justify-self: end;
   min-height: 24px;
   padding: 3px 12px;
   border: 1px solid var(--line);
@@ -115,9 +118,16 @@
   font-weight: 700;
 }
 
+/* Behind the confirmation, the page is out of reach, and says so lightly. */
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  background: rgba(10, 15, 20, 0.18);
+}
 /* The irreversible confirmation, in the prototype's bottom banner, in the danger colour. */
 .confirm {
-  position: absolute;
+  position: fixed;
   left: 50%;
   bottom: calc(24px + env(safe-area-inset-bottom, 0px));
   z-index: 10;
@@ -162,4 +172,153 @@
   margin-left: 4px;
   font-family: var(--f-mono);
   font-size: 11px;
+}
+
+/* The context menu, the prototype's: a raised panel of rows, each command's keys at its right. */
+.menu {
+  z-index: 30;
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--pop);
+  color: var(--ink);
+  font-size: 13px;
+}
+.item {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 28px;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 4px;
+  outline: none;
+  cursor: default;
+}
+.item[data-highlighted] {
+  background: var(--accent);
+  color: var(--surface);
+}
+.item[data-disabled] {
+  color: var(--muted);
+}
+.item kbd {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+/* Below the detail level, notes and dangers fold into a count on their box (zoom.ts), their lines with them. React
+   Flow writes each node's visibility inline, which only !important overrides. */
+.canvas:not([data-detail='detail']) :global(.react-flow__node-note),
+.canvas:not([data-detail='detail']) :global(.react-flow__node-danger),
+.canvas:not([data-detail='detail']) :global(.react-flow__edge-attachment) {
+  visibility: hidden !important;
+}
+
+/* The destination anchored before the first fork, as the prototype drew it: ink on the canvas colour, its kind
+   above its text, a thick wire to the fork. Its words grow at a distance like a box's (zoom.ts). */
+.anchored {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  align-content: center;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: var(--ink);
+  box-shadow: var(--shadow);
+  color: var(--canvas);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 17px;
+  pointer-events: none;
+}
+.anchored small {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.anchored span {
+  overflow-wrap: anywhere;
+}
+.canvas:not([data-detail='detail']) .anchored {
+  font-size: calc(14px * var(--grow));
+  line-height: calc(17px * var(--grow));
+}
+.canvas:not([data-detail='detail']) .anchored small {
+  font-size: calc(12px * var(--grow));
+}
+.canvas:not([data-detail='detail']) .anchored span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  overflow: hidden;
+}
+.anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  width: 1px;
+  height: 1px;
+}
+.anchor path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  opacity: 0.75;
+}
+
+/* A cue on an edge past which boxes lie: an arrow and a count, the new ones in the accent colour. */
+.cue {
+  position: absolute;
+  z-index: 5;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 28px;
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-family: var(--f-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+.cue:hover {
+  border-color: var(--accent);
+}
+.cue.news {
+  border-color: var(--accent);
+}
+.cue span {
+  color: var(--accent);
+}
+.cue.left {
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.cue.right {
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.cue.top {
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.cue.bottom {
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
 }

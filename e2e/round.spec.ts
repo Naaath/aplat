@@ -29,12 +29,19 @@ const luminance = (rgb: string) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
-/** How a box looks: its fill, its border, and its text's contrast on the canvas behind it. */
+/**
+ * How a box looks: its fill, its border, and its text's contrast on the canvas behind it. An outcome's outline is
+ * its triangle, drawn as a shape: its fill and its outline are the shape's.
+ */
 async function look(page: Page, target: Locator) {
   const canvas = await page.getByRole('main', { name: 'Canvas' }).evaluate((el) => getComputedStyle(el).backgroundColor)
   const style = await target.locator(':scope > div').evaluate((el) => {
     const s = getComputedStyle(el)
-    return { fill: s.backgroundColor, border: s.borderTopStyle, ink: s.color }
+    const shape = el.querySelector('svg polygon')
+    if (!shape) return { fill: s.backgroundColor, border: s.borderTopStyle, ink: s.color }
+    const outline = getComputedStyle(shape)
+    const fill = outline.fill === 'transparent' || outline.fill === 'none' ? 'rgba(0, 0, 0, 0)' : outline.fill
+    return { fill, border: outline.strokeDasharray === 'none' ? 'solid' : 'dashed', ink: s.color }
   })
   const [hi, lo] = [luminance(style.ink), luminance(canvas)].toSorted((a, b) => b - a)
   return { fill: style.fill, border: style.border, contrast: ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05) }
@@ -56,12 +63,14 @@ test('the user decides, sees what falls grey, reopens, decides again and hands t
     await confirm.getByRole('button', { name: 'Decide “No”' }).click()
     await expect(confirm).toBeHidden()
     await expect(page.getByRole('status').filter({ hasText: 'Decided' })).toHaveText(
-      `Decided “${F1}”: No. 2 outcomes rejected.`,
+      `Decided “${F1}”: No. 2 outcomes rejected. Everything is decided: Manual filing on the portal.`,
     )
 
     // What falls recedes by shape and fill, and its text stays readable. Polled: the fill eases over 120 ms.
     const api = box(page, 'Outcome: API filing')
     await expect(api).toHaveAccessibleName(/rejected/)
+    // An outcome is the decision tree's triangle, not a box.
+    await expect(api.locator('svg polygon')).toHaveCount(1)
     await expect.poll(() => look(page, api)).toMatchObject({ fill: 'rgba(0, 0, 0, 0)', border: 'dashed' })
     expect((await look(page, api)).contrast).toBeGreaterThanOrEqual(4.5)
     await expect.poll(() => look(page, box(page, 'Outcome: Manual filing'))).toMatchObject({ border: 'solid' })
@@ -115,7 +124,7 @@ test('a refused decision says why in plain words with the hint, and the canvas k
     const alert = page.getByRole('alert')
     await expect(alert).toContainText(`The agent changed “${renamed}”`)
     await expect(alert).toContainText('while your change was on its way, so yours was not applied')
-    await expect(alert).toContainText('changed f2 in entry')
+    await expect(alert).toContainText(`changed “${renamed}” in entry`)
     // The canvas reloaded the agent's version and never claimed the decision.
     await expect(box(page, `Fork: ${renamed}`)).not.toHaveAccessibleName(/decided/)
     await expect(page.getByRole('status').filter({ hasText: 'decided' })).toHaveText(

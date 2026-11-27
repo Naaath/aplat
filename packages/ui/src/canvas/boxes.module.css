@@ -1,5 +1,5 @@
 /* The boxes, as the validated prototype draws them. Shape and a glyph carry the kind, never colour alone:
-   a square for a fork, a circle for a world fork, a triangle for an outcome. */
+   a square for a fork, a circle for a world fork, the decision tree's triangle for an outcome. */
 .box {
   position: relative;
   display: flex;
@@ -14,16 +14,15 @@
     background-color var(--t);
 }
 
+/* Text is never cut: each box is laid out as tall as its text (boxes.ts). */
 .text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  overflow: hidden;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
+/* Its corner tags sit on its borders, in 12 px rows of their own above and below the text. */
 .fork {
-  padding: 6px 10px 6px 32px;
+  padding: 12px 10px 12px 32px;
+  line-height: 17px;
   border: 2px solid var(--line);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -74,43 +73,59 @@
 }
 
 .outcome {
-  padding: 4px 10px 4px 28px;
-  border: 1.5px solid var(--line);
-  background: var(--surface);
+  padding: 10px 10px 10px 28px;
+  border: 0;
   font-size: 13px;
+  line-height: 16px;
 }
 .outcome .text {
-  -webkit-line-clamp: 2;
+  position: relative;
 }
-.outcome::before {
-  content: '';
+.shape {
   position: absolute;
-  left: 11px;
-  top: 50%;
-  width: 10px;
-  height: 12px;
-  margin-top: -6px;
-  background: var(--muted);
-  clip-path: polygon(0 0, 100% 50%, 0 100%);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.shape polygon {
+  fill: var(--surface);
+  stroke: var(--line);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  transition:
+    fill var(--t),
+    stroke var(--t);
 }
 .outcome.reached {
-  border-color: var(--chosen);
-  background: var(--chosen-soft);
   font-weight: 700;
 }
-.outcome.reached::before {
-  background: var(--chosen);
+.outcome.reached polygon {
+  fill: var(--chosen-soft);
+  stroke: var(--chosen);
+}
+.outcome.selected {
+  outline: none;
+}
+.outcome.selected polygon {
+  stroke: var(--accent);
+  stroke-width: 2.5;
 }
 
+/* The kind, then the text, then, in flow, who created it and the swap button, so neither covers text. The box is as
+   tall as boxes.ts sizes it for its text. */
 .note,
 .danger {
-  gap: 6px;
-  align-items: flex-start;
-  padding: 5px 8px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 2px;
+  align-items: start;
+  padding: 5px 8px 4px;
   border: 1px solid transparent;
   border-radius: 3px;
   box-shadow: var(--shadow);
   font-size: 13px;
+  line-height: 16px;
 }
 .note {
   background: var(--note-soft);
@@ -118,12 +133,16 @@
 .danger {
   background: var(--danger-soft);
 }
-.note .text,
-.danger .text {
-  -webkit-line-clamp: 2;
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 .kind {
   flex: none;
+  justify-self: start;
   font-family: var(--f-mono);
   font-size: 12px;
   font-weight: 700;
@@ -154,8 +173,10 @@
   color: var(--muted);
   background: transparent;
 }
-.outcome.rejected::before {
-  background: var(--muted);
+.outcome.rejected polygon {
+  fill: transparent;
+  stroke: var(--muted);
+  stroke-dasharray: 4 3;
 }
 .note.rejected .kind,
 .danger.rejected .kind {
@@ -205,8 +226,13 @@
   left: -8px;
   background: var(--accent);
 }
+/* A note's kind is written at its top left: its New mark goes to the right. */
+:is(.note, .danger) .new {
+  left: auto;
+  right: -8px;
+}
 .flag {
-  right: 10px;
+  right: 4px;
   background: var(--danger);
 }
 
@@ -273,14 +299,90 @@
   color: var(--muted);
 }
 
+/* A fork's bottom border is one row, left to right: its warnings, then the ranking's short word on it or "Changes
+   nothing", never both, so the row always fits the fork's 220 px. Laid out in a row, none can cover another. */
+.rim {
+  position: absolute;
+  left: 8px;
+  right: 0;
+  top: calc(100% - 12px);
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  pointer-events: none;
+}
+.rim > * {
+  flex: none;
+  pointer-events: auto;
+}
+/* Beside the warnings, the reason drops "Next:", which the disc on the top border already says. */
+.rim:has(.warned) .lead {
+  display: none;
+}
+.rim > .warned {
+  position: relative;
+  left: 0;
+  top: 0;
+  margin-right: auto;
+}
+
+/* The fork's place in the deciding sits on its top border, clear of New: its rank while open, Reopen once decided.
+   The first fork's reason and a dashed "Changes nothing" sit on its bottom border. */
+.rank,
+.next {
+  font-family: var(--f-mono);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 18px;
+  color: var(--surface);
+  background: var(--open);
+}
+.rank {
+  position: absolute;
+  top: -10px;
+  left: 36px;
+  min-width: 20px;
+  height: 20px;
+  border: 1px solid var(--surface);
+  border-radius: 99px;
+  text-align: center;
+}
+.next {
+  padding: 0 6px;
+  border-radius: 4px;
+}
+.rim > :is(.next, .same) {
+  white-space: nowrap;
+}
+.same {
+  padding: 0 6px;
+  border: 1px dashed var(--muted);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--f-mono);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 16px;
+}
+
 /* A branch label at its port, where its wire leaves; an empty branch's on a dashed stub. */
 .port {
   position: absolute;
   left: 100%;
   display: flex;
   align-items: center;
-  padding-left: 3px;
+  padding-left: 8px;
   transform: translateY(-50%);
+  pointer-events: none;
+}
+/* Only the label takes the pointer: the gap before it leaves the branch's handle within reach. */
+.port > * {
+  pointer-events: auto;
 }
 .port.stub {
   padding-left: 0;
@@ -297,12 +399,17 @@
 }
 
 /* Reopen is named, never a second click on the chosen branch; it shows where the user looks at the fork. Swap turns
-   a note into a danger and back the same way. */
+   a note into a danger and back the same way, at the end of the note's last row. */
+.swap {
+  margin-left: auto;
+}
+.reopen {
+  position: absolute;
+  top: -12px;
+  left: 36px;
+}
 .reopen,
 .swap {
-  position: absolute;
-  right: 8px;
-  top: calc(100% - 12px);
   min-height: 24px;
   padding: 1px 8px;
   border: 1px solid var(--line);
@@ -332,9 +439,115 @@
   color: var(--muted);
 }
 
-/* Handles anchor the wires; nothing is connected by hand yet. */
+/* Handles anchor the wires. Where a wire can be drawn from, a fork's branch or a note's top, the handle shows as a
+   ring on hover or selection, to drag to a box: a branch then leads there, a note hangs there. */
 .box :global(.react-flow__handle),
 .frame :global(.react-flow__handle) {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  background: var(--surface);
   opacity: 0;
+  transition: opacity var(--t);
+}
+.box :global(.react-flow__handle-left),
+.frame :global(.react-flow__handle) {
   pointer-events: none;
+}
+.box :global(.react-flow__handle-right) {
+  z-index: 2;
+}
+.box:hover :global(.react-flow__handle-right),
+.box:hover :global(.react-flow__handle-top),
+.selected :global(.react-flow__handle-right),
+.selected :global(.react-flow__handle-top) {
+  opacity: 1;
+}
+
+/* Semantic zoom (zoom.ts): below the detail level, the words a box keeps grow by --grow to stay 12 px on screen, as
+   many lines as the box holds, the full text in its title; notes and dangers fold into a count on their box. */
+.counts {
+  display: none;
+  gap: 4px;
+}
+.counts > span {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 99px;
+  font-family: var(--f-mono);
+  font-size: calc(12px * var(--grow, 1));
+  font-weight: 700;
+  line-height: 1.4;
+}
+.notes {
+  background: var(--note-soft);
+  color: var(--note);
+}
+.dangers {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+:global([data-detail='outline']) .counts,
+:global([data-detail='overview']) .counts {
+  display: inline-flex;
+}
+.outcome .counts {
+  position: absolute;
+  right: 8px;
+  top: calc(100% - 10px * var(--grow, 1));
+}
+:global([data-detail='outline']) :is(.fork, .outcome) .text,
+:global([data-detail='overview']) :is(.fork, .outcome) .text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  overflow: hidden;
+}
+:global([data-detail='outline']) .fork,
+:global([data-detail='overview']) .fork {
+  padding-block: calc(12px * var(--grow));
+  font-size: calc(14px * var(--grow));
+  line-height: calc(17px * var(--grow));
+}
+:global([data-detail='outline']) .outcome,
+:global([data-detail='overview']) .outcome {
+  padding-block: calc(10px * var(--grow));
+  font-size: calc(13px * var(--grow));
+  line-height: calc(16px * var(--grow));
+}
+:global([data-detail='outline']) :is(.rank, .flag, .new, .next, .same, .marker > span),
+:global([data-detail='overview']) :is(.rank, .flag, .new, .next, .same, .marker > span) {
+  font-size: calc(12px * var(--grow));
+}
+/* The rank says the order; the reason and the New mark are words for up close. */
+:global([data-detail='outline']) :is(.next, .new),
+:global([data-detail='overview']) :is(.next, .new) {
+  display: none;
+}
+/* At the outline each branch label keeps one line, the whole label in its title; at the overview, none shows. */
+:global([data-detail='overview']) .port {
+  display: none;
+}
+:global([data-detail='outline']) .port > * {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  font-size: calc(13px * var(--grow));
+  line-height: calc(16px * var(--grow));
+}
+
+/* A box's text being written: the same type in place, on the surface, the box's outline in the accent colour. */
+.writing {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
 }

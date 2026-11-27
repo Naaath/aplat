@@ -1,0 +1,71 @@
+/* The prototype's floating toolbar, at the bottom of the canvas: a tool per kind of box, its glyph its shape. */
+.toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 6;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--pop);
+  transform: translateX(-50%);
+}
+.tool {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  min-width: 56px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink);
+  font-size: 12px;
+}
+.tool:hover:not(:disabled) {
+  background: var(--bg);
+}
+.tool:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.tool small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.tool kbd {
+  font-family: var(--f-mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.glyph {
+  display: block;
+  width: 16px;
+  height: 14px;
+}
+.fork {
+  border: 2px solid var(--open);
+  border-radius: 2px;
+  background: var(--open-soft);
+}
+.outcome {
+  background: var(--muted);
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+.note {
+  border: 1px solid var(--note);
+  border-radius: 2px;
+  background: var(--note-soft);
+}
+.danger {
+  border: 1px solid var(--danger);
+  border-radius: 2px;
+  background: var(--danger-soft);
+}
+.frame {
+  border: 1.5px dashed var(--frame);
+  border-radius: 3px;
+}

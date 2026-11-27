@@ -1,51 +1,33 @@
 // What went wrong, in plain words, with the CLI's hint underneath; the connection when it drops; and the page
 // stopped for good, with what it could not save, above the canvas so it hides no box.
-import { parseId, type Id, type Op, type Subject } from '@aplat/engine'
+import type { Subject } from '@aplat/engine'
+import { gesture, nameOf } from '../commands/gestures.ts'
 import { dismiss, useSync } from '../sync/page.ts'
 import { field, type Refused } from '../sync/store.ts'
 import styles from './app.module.css'
+import { WORDS } from './words.ts'
 
-const nameOf = (subject: Subject, raw: string, otherwise: string) => {
-  const id = parseId(raw)
-  const text = id ? subject.items[id]?.text : undefined
-  return text ? `“${text}”` : raw || otherwise
-}
+/** The CLI's hint speaks in ids, for the agent: the page names each box by its text. */
+const named = (hint: string, subject: Subject) => hint.replaceAll(/\b[a-z]+\d+\b/g, (id) => nameOf(subject, id, id))
 
 /** A refusal as the user reads it: what happened to their change, naming the box by its text. */
 function plain({ error, detail }: Refused, subject: Subject): string {
-  const name = nameOf(subject, field(detail, 'item'), 'the subject')
+  const name = nameOf(subject, field(detail, 'item'), WORDS.notice.subject)
   switch (error) {
-    case 'conflict': {
-      const who = field(detail, 'actor') === 'user' ? 'Another page' : 'The agent'
-      return `${who} changed ${name} (entry ${field(detail, 'v')}) while your change was on its way, so yours was not applied. The canvas now shows the latest version.`
-    }
+    case 'conflict':
+      return WORDS.notice.conflict(field(detail, 'actor') === 'user', name, field(detail, 'v'))
     case 'forbidden':
-      return 'aplat does not allow this change.'
+      return WORDS.notice.forbidden
     case 'invalid': {
       const reason = field(detail, 'reason')
-      if (reason === 'unchanged') return 'Nothing changed: the subject already holds this.'
-      if (reason === 'premortem') return `${name} is irreversible: it needs a pre-mortem before it can be decided.`
-      return 'aplat refused this change: the subject would not hold together.'
+      if (reason === 'unchanged') return WORDS.notice.unchanged
+      if (reason === 'premortem') return WORDS.notice.premortem(name)
+      if (reason === 'no-cycle') return WORDS.notice.loop(name)
+      return WORDS.notice.broken
     }
     default:
-      return `aplat refused this change (${error}).`
+      return WORDS.notice.refused(error)
   }
-}
-
-/** A gesture the owner never confirmed, as the user made it. */
-function gesture(ops: Op[], subject: Subject): string {
-  const [op] = ops
-  const name = (id: Id) => nameOf(subject, id, id)
-  if (op?.type === 'decide') {
-    const fork = subject.items[op.fork]
-    const label = fork?.kind === 'fork' ? `“${fork.branches[op.branch].label}”` : `branch ${op.branch + 1}`
-    return `Decide ${label} on ${name(op.fork)}`
-  }
-  if (op?.type === 'reopen') return `Reopen ${name(op.fork)}`
-  if (op?.type === 'done') return 'Done: send this round to the agent'
-  if (op?.type === 'set' && op.path.endsWith('.at'))
-    return `Move ${nameOf(subject, op.path.split('.')[0] ?? '', 'a box')}`
-  return 'A change to the subject'
 }
 
 /**
@@ -59,13 +41,15 @@ export function Stopped() {
   return (
     <div className={styles.stopped} role="alert">
       <p>
-        <strong>aplat stopped or restarted.</strong> Run <code>{slug ? `aplat open ${slug}` : 'aplat open'}</code>
-        {slug ? '' : ' with the name of this subject'} again and open the new URL it prints. This page can no longer
-        change the subject.
+        <strong>{WORDS.stopped.title}</strong>
+        {WORDS.stopped.run}
+        <code>{WORDS.stopped.command(slug)}</code>
+        {slug ? '' : WORDS.stopped.unnamed}
+        {WORDS.stopped.after}
       </p>
       {unsaved.length > 0 ? (
         <>
-          <p>Not saved:</p>
+          <p>{WORDS.stopped.unsaved}</p>
           <ul>
             {unsaved.map(({ key, ops }) => (
               <li key={key}>{gesture(ops, subject)}</li>
@@ -73,7 +57,7 @@ export function Stopped() {
           </ul>
         </>
       ) : (
-        <p>Everything you did on this page was saved.</p>
+        <p>{WORDS.stopped.saved}</p>
       )}
     </div>
   )
@@ -89,16 +73,17 @@ export function Notice() {
     <div className={styles.notices}>
       {(link === 'lost' || (retrying && link !== 'stopped')) && (
         <p className={styles.notice} role="status">
-          {link === 'lost' ? 'The connection to aplat dropped.' : 'aplat is not answering.'} Trying again…
-          {waiting > 0 && ` ${waiting === 1 ? 'One change waits' : `${waiting} changes wait`} to be sent.`}
+          {link === 'lost' ? WORDS.notice.lost : WORDS.notice.silent}
+          {WORDS.notice.retrying}
+          {waiting > 0 && WORDS.notice.waiting(waiting)}
         </p>
       )}
       {refusal && link !== 'stopped' && (
         <div className={`${styles.notice} ${styles.refused}`} role="alert">
           <p>{plain(refusal, subject)}</p>
-          <p className={styles.hint}>{refusal.hint}</p>
+          <p className={styles.hint}>{named(refusal.hint, subject)}</p>
           <button type="button" onClick={dismiss}>
-            Dismiss
+            {WORDS.notice.dismiss}
           </button>
         </div>
       )}

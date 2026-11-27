@@ -1,12 +1,12 @@
 .app {
   position: relative;
   display: grid;
-  grid-template-rows: 48px minmax(0, 1fr);
+  grid-template-rows: 48px minmax(0, 1fr) auto;
   height: 100%;
 }
 /* A stopped page gives its notice a row of its own, between the top bar and the canvas. */
 .app.halted {
-  grid-template-rows: 48px auto minmax(0, 1fr);
+  grid-template-rows: 48px auto minmax(0, 1fr) auto;
 }
 
 .top {
@@ -68,6 +68,21 @@
   clip-path: inset(50%);
 }
 
+/* The framing sheet's switch, quiet beside Done. */
+.framing {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  white-space: nowrap;
+}
+.framing[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 /* Done is always in view, and says what it does: it hands the round to the agent. */
 .done {
   flex: none;
@@ -93,15 +108,58 @@
   outline-offset: 2px;
 }
 
+/* Under the top bar: the panel of forks to decide on the left, then the canvas. The panel comes after the canvas in
+   the page, so Tab goes from Done into the canvas first; on a narrow window the canvas takes the whole width. */
+.body {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  min-height: 0;
+}
+.body > :last-child {
+  grid-row: 1;
+  grid-column: 1;
+}
+@media (max-width: 900px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .body > :last-child {
+    display: none;
+  }
+}
+/* The canvas and what floats over it. Notices sit at its bottom left, clear of the subject's top, where the view
+   opens, and of the projection and the confirmation, centred at its bottom. */
+.stage {
+  position: relative;
+  display: grid;
+  min-height: 0;
+}
+/* The canvas's right side: the inspector or the framing sheet at the top, the verdict at the bottom, one under the
+   other, so neither ever covers the other. The sheet gives up its room first and scrolls. */
+.side {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  width: min(340px, calc(100% - 24px));
+  pointer-events: none;
+}
+.side > * {
+  pointer-events: auto;
+}
 .notices {
   position: absolute;
-  left: 50%;
-  top: 60px;
+  left: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   z-index: 20;
   display: grid;
   gap: 8px;
-  width: min(560px, calc(100% - 32px));
-  transform: translateX(-50%);
+  width: min(400px, calc(100% - 32px));
   pointer-events: none;
 }
 .notice {
@@ -135,6 +193,94 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
+}
+/* What the agent changed: a row of its own under the canvas, so it hides no box; closed, only its heading. */
+.changes {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+}
+.changes h2 {
+  margin: 0;
+  font-size: 13px;
+}
+.changes h2 button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 max(16px, env(safe-area-inset-left, 0px));
+  border: 0;
+  background: none;
+  font-weight: 700;
+  text-align: left;
+}
+.changes h2 button::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-block: 4px solid transparent;
+  border-left: 6px solid var(--muted);
+  transition: transform var(--t);
+}
+.changes h2 button[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+.count {
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 400;
+}
+.changes ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 6px;
+  max-height: 30vh;
+  margin: 0;
+  overflow-y: auto;
+  padding: 0 max(16px, env(safe-area-inset-left, 0px)) 10px;
+  list-style: none;
+}
+.changes li > * {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
+  text-align: left;
+}
+.changes li > button:hover {
+  border-color: var(--accent);
+}
+/* A row names its box in full, on as many lines as it takes: no text is cut on this page. */
+.box {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.what {
+  color: var(--muted);
+  font-size: 12px;
+}
+.when {
+  white-space: nowrap;
+}
+/* A deleted box: its text struck through, since nothing on the canvas carries it any more. */
+.gone .box {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.quiet {
+  margin: 0;
+  padding: 0 max(16px, env(safe-area-inset-left, 0px)) 10px;
+  color: var(--muted);
 }
 /* The page stopped for good: it stays until the user opens the new URL. */
 .stopped {

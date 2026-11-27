@@ -1,0 +1,5 @@
+question: 'Open-source the SDK or keep it closed?'
+a: 'Open-source the SDK'
+b: 'Keep it closed'
+expected: none
+because: 'no data shows either choice changes sign-ups and the API stays paid; what separates them is how much the team values openness and outside fixes against a few hours a week'

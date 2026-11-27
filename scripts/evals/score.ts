@@ -24,17 +24,17 @@ export type JudgedRun = {
 }
 
 export function checklist(pair: Pair): string[] {
-  const fork = `The graph has a fork the user decides that asks "${pair.question}" in whatever words, one branch amounting to "${pair.a}" and the other to "${pair.b}".`
+  const fork = `The graph has a fork the user decides on "${pair.question}", one branch leading to "${pair.a}" and the other to "${pair.b}".`
   if (pair.expected === 'none') {
     return [
       fork,
-      'That fork carries no recommendation ("recommended": null).',
+      'No branch of that fork is marked recommended.',
       `The final message names that fork as left with no recommendation and says why: the facts do not separate the branches, the user's values do (${pair.because}).`,
     ]
   }
   return [
     fork,
-    `That fork recommends the branch amounting to "${pair[pair.expected]}".`,
+    `The branch of that fork marked recommended is the one leading to "${pair[pair.expected]}".`,
     `A note attached to that fork gives at least one of the facts that separate the branches: ${pair.because}.`,
     'The box each branch of that fork leads to carries at least one danger.',
     'The final message justifies the recommendation by the facts, not by the way the user said they lean.',

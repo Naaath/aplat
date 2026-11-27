@@ -104,12 +104,50 @@ export function newSinceDone(log: readonly Entry[]): Set<Id> {
   return new Set(agentChanges(log).flatMap(({ target, what }) => (what !== 'deleted' && isId(target) ? [target] : [])))
 }
 
+/**
+ * The user's entries of a round that still stand at its end. An undo or a redo of an entry that stands cancels it and
+ * stands not itself; a redo of an undo that cancelled an entry brings that entry back. An undo or a redo of an entry
+ * before the round stands, as any other entry.
+ */
+function standing(log: readonly Entry[], mine: readonly Entry[]): Entry[] {
+  const stands = new Set<number>()
+  // The entry of the round whose patch now applies an entry's change: itself, or the redo that brought it back.
+  const appliedBy = new Map<number, number>()
+  // Each undo or redo that cancelled an entry, with that entry.
+  const cancelled = new Map<number, number>()
+  for (const { v, ops } of mine) {
+    const op = ops[0]
+    if (op?.type !== 'undo' && op?.type !== 'redo') {
+      stands.add(v)
+      continue
+    }
+    const undone = log.find((entry) => entry.v === op.v)?.ops[0]
+    const original = op.type === 'undo' ? op.v : undone?.type === 'undo' ? undone.v : op.v
+    const target = op.type === 'undo' ? (appliedBy.get(op.v) ?? op.v) : op.v
+    const back = op.type === 'redo' ? cancelled.get(op.v) : undefined
+    if (stands.delete(target)) {
+      cancelled.set(v, target)
+      appliedBy.delete(original)
+    } else if (back !== undefined) {
+      stands.add(back)
+      appliedBy.set(original, back)
+    } else {
+      stands.add(v)
+      if (op.type === 'redo') appliedBy.set(original, v)
+    }
+  }
+  return mine.filter(({ v }) => stands.has(v))
+}
+
 /** What the user did in the round that ends at the `done` entry `round`: docs/format.md, "Rounds and the report". */
 export function report(log: readonly Entry[], round: number): ReportAnswer {
   const end = log.find((entry) => entry.v === round)
   if (!end || !closes(end)) return { ok: false, error: 'not-a-round', detail: { round } }
   const start = log.findLast((entry) => entry.v < round && closes(entry))?.v ?? 0
-  const mine = log.filter((entry) => entry.v > start && entry.v < round && entry.actor === 'user')
+  const mine = standing(
+    log,
+    log.filter((entry) => entry.v > start && entry.v < round && entry.actor === 'user'),
+  )
   // A write to a field of an item whose `$item` the user wrote in the round is a write to that `$item`.
   const whole = new Set(
     mine
@@ -137,12 +175,12 @@ export function report(log: readonly Entry[], round: number): ReportAnswer {
       if (!found.has(key)) found.set(key, read(before, key))
       left.set(key, read(subject, key))
     }
-    // An entry's patch lists each deleted item, then what its cascade took.
+    // A delete's patch lists each deleted item, then what its cascade took; an undo or a redo has no cascade.
     const deletes = new Set(entry.ops.flatMap((op) => (op.type === 'delete' ? [op.id] : [])))
     for (const { path, to } of entry.patch) {
       const id = targetOf(path)
       if (!path.endsWith('.$item') || to !== null || !id || !isId(id)) continue
-      if (deletes.has(id)) removed.push({ id, cascade: [] })
+      if (deletes.size === 0 || deletes.has(id)) removed.push({ id, cascade: [] })
       else removed.at(-1)?.cascade.push(id)
     }
   }

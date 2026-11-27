@@ -22,16 +22,21 @@ export {
   type Later,
   type Note,
   type Op,
+  type Ops,
   type Outcome,
   type Path,
   type Point,
   type Request,
+  type Revert,
   type Size,
   type Subject,
 } from './model.ts'
 export { applyOps, OPERATIONS, type OpProblem } from './operations.ts'
 export { replay } from './patch.ts'
-export { place } from './place.ts'
+export { isRevert, stacks } from './undo.ts'
+export { clearSpot, place } from './place.ts'
+export { ranking, type Ranked } from './ranking.ts'
+export { changesNothing } from './reduce.ts'
 export {
   agentChanges,
   canClose,
@@ -46,5 +51,5 @@ export {
   type ReportAnswer,
   type Written,
 } from './report.ts'
-export { verdict } from './verdict.ts'
+export { verdict, type Verdict } from './verdict.ts'
 export { warnings, type Warning } from './warnings.ts'

@@ -13,18 +13,14 @@ test('flags every row of the error table that differs from the CLI, with its fix
   expect(found(/^(?!aplat |the statuses|packages\/)/)).toEqual([
     '9 conflict exits 3 in docs/format.md, 2 in the CLI',
     '16 stale is in docs/format.md, not in the CLI',
+    ' not-on-stack is in the CLI, not in docs/format.md',
+    ' nothing-to-undo is in the CLI, not in docs/format.md',
+    ' cannot-undo is in the CLI, not in docs/format.md',
     ' edited is in the CLI, not in docs/format.md',
     ' sandboxed is in the CLI, not in docs/format.md',
     ' no-owner is in the CLI, not in docs/format.md',
     ' timeout is in the CLI, not in docs/format.md',
   ])
-})
-
-test('allows the undo refusals only as planned codes, which name their issue', () => {
-  const planned = check(fixture('bad')).find(({ message }) => message.startsWith('stale'))
-  expect(planned?.fix).toBe(
-    'add stale to ERRORS in packages/cli/src/errors.ts, or delete its row; only not-on-stack (#15), nothing-to-undo (#15), cannot-undo (#15) may be planned',
-  )
 })
 
 test('flags every command whose Exit column differs from the exits of its ANSWERS, with its fix', () => {
@@ -37,7 +33,7 @@ test('flags every command whose Exit column differs from the exits of its ANSWER
   expect(apply?.fix).toBe('write 0, 2, 3 in its Exit column, or change its ANSWERS in packages/cli/src/errors.ts')
 })
 
-test('accepts tables and statuses equal to the CLI, planned codes aside', () => {
+test('accepts tables and statuses equal to the CLI', () => {
   expect(check(fixture('good'))).toEqual([])
 })
 

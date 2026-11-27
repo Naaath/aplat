@@ -43,22 +43,34 @@ function declared(root: string, pkg: string): Declared {
   }
 }
 
-// The page's folders: a feature imports only itself and sync/, the one module that talks to the server; app/
-// composes the features. So a feature can be read, changed or deleted without opening another.
+// The page's folders: sync/, the one module that talks to the server, then commands/, the gestures and the command
+// table every feature reads, are shared, each importing only the layers below it; a feature imports only itself
+// and the shared layers; app/ composes the features. So a feature can be read, changed or deleted without opening
+// another.
 const FOLDER = /^packages\/ui\/src\/([^/]+)\//
-const SHARED = 'sync'
+const SHARED = ['sync', 'commands']
 const COMPOSER = 'app'
 
 function crossesFeatures(file: string, target: string): { message: string; fix: string } | undefined {
   const from = FOLDER.exec(file)?.[1]
   const to = FOLDER.exec(target)?.[1]
-  if (!from || !to || from === to || from === COMPOSER || to === SHARED) return undefined
+  if (!from || !to || from === to || from === COMPOSER) return undefined
+  const [layer, below] = [SHARED.indexOf(from), SHARED.indexOf(to)]
+  if (below >= 0 && (layer < 0 || below < layer)) return undefined
+  const message = `packages/ui/src/${from}/ imports ${to}/`
+  if (layer >= 0) {
+    const allowed = SHARED.slice(0, layer).map((one) => `${one}/`)
+    return {
+      message,
+      fix: `${from}/ is shared by every feature: it imports ${allowed.length > 0 ? `only ${allowed.join(' and ')}` : 'no other folder of the page'}`,
+    }
+  }
   return {
-    message: `packages/ui/src/${from}/ imports ${to}/`,
+    message,
     fix:
       to === COMPOSER
         ? `app/ composes the features and nothing imports it: pass the value down from app/ as a prop`
-        : `features never import each other: move what both need to sync/, or compose them in app/`,
+        : `features never import each other: move what both need to commands/ or sync/, or compose them in app/`,
   }
 }
 
