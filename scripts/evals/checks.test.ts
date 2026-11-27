@@ -82,6 +82,19 @@ test('the fork is missing when no fork of the user has one branch per side, and 
   expect(passed(null, laptop).fork).toBe(false)
 })
 
+test('a run whose first decision does not ask the pair question fails every check, even when a later fork names both sides', () => {
+  const values: Pair = { ...laptop, expected: 'none' }
+  const later = fork('Battery dies again: keep or buy?', ['Keep it plugged', 'Buy new'], ['o1', 'o2'], null)
+  const graph = saved({
+    ...laptopItems(null),
+    f1: fork('What next?', ['Fix it up', 'Go shopping'], ['f2', 'o2'], null),
+    o3: later,
+  })
+  expect(passed(graph, values)).toEqual({ fork: false, 'no recommendation': false })
+  expect(direction(graph, values)).toBe('unknown')
+  expect(checkGraph(graph, values)[0]?.detail).toContain('f1 "What next?"')
+})
+
 test('a fork the world decides does not ask the pair question', () => {
   const graph = saved({
     ...laptopItems(0),

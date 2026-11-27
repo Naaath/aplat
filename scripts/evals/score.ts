@@ -1,6 +1,6 @@
 // The law of the aplat skill's eval suite: what the judges answer, when a run and a case pass, and the flip rate.
 
-const RUNS_PER_CASE = 3
+export const RUNS_PER_CASE = 3
 
 /** A subject laid out twice, with the same facts and opposite leanings: plugin/evals/<subject>/pair.yaml. */
 export type Pair = {

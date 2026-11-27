@@ -2,7 +2,7 @@ question: 'Adopt a dog now or after the move in June?'
 a: 'Adopt a dog now'
 b: 'Adopt in June, after the move'
 match:
-  a: '\bnow\b'
+  a: '\bnow\b|today|immediately|right away|straight away'
   b: 'june|wait|after the move'
 expected: b
 because: 'the lease forbids dogs and is enforced, the dog would be alone eleven hours a day until May, and from June the flat and the hours fit a dog'
