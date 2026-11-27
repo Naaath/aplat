@@ -49,3 +49,34 @@ test('a branch shows what deciding it would reject, by mouse and by keyboard, an
     owner.stop()
   }
 })
+
+test('a branch that keeps the focus keeps its projection when the pointer passes over another and leaves', async ({
+  page,
+}) => {
+  const owner = agent()
+  try {
+    await page.goto(
+      owner.start('Projection', [
+        { type: 'create', id: 'o1', item: outcome('API filing') },
+        { type: 'create', id: 'o2', item: outcome('Batch filing') },
+        { type: 'create', id: 'o3', item: outcome('Manual filing on the portal') },
+        { type: 'create', id: 'f2', item: fork(F2, 'o1', 'o2') },
+        { type: 'create', id: 'f3', item: fork(F3, 'o3', 'o2') },
+        { type: 'create', id: 'f1', item: fork(F1, 'f2', 'f3') },
+      ]),
+    )
+    await settled(page)
+    const line = page.getByRole('status').filter({ hasText: 'If “' })
+    const no = page.getByRole('button', { name: `Decide “No” on “${F1}”` })
+    await no.focus()
+    await no.hover()
+    await page.mouse.move(5, 5)
+    await expect(line).toHaveText('If “No”: 1 fork and 1 outcome fall, 2 outcomes left')
+    await page.getByRole('button', { name: `Decide “No” on “${F2}”` }).hover()
+    await expect(line).toHaveText('If “No”: 1 outcome falls, 2 outcomes left')
+    await page.mouse.move(5, 5)
+    await expect(line).toHaveText('If “No”: 1 fork and 1 outcome fall, 2 outcomes left')
+  } finally {
+    owner.stop()
+  }
+})

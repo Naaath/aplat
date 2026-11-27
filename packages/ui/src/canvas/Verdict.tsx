@@ -1,6 +1,6 @@
 // The verdict, once every live fork the user decides is decided: what it leaves, what the world will decide, the
 // irreversible decisions and their pre-mortems, the dangers still in play, what waits.
-import { hasPremortem, verdict, type Id } from '@aplat/engine'
+import { hasPremortem, verdict, type Id, type Subject, type Verdict as Found } from '@aplat/engine'
 import { useMemo, useState } from 'react'
 import { useSync } from '../sync/page.ts'
 import styles from './canvas.module.css'
@@ -14,8 +14,13 @@ export function Verdict() {
   const [closed, setClosed] = useState<string | null>(null)
   if (said === null && closed !== null) setClosed(null)
   if (!found || said === closed) return null
+  return <Panel found={found} display={display} close={() => setClosed(said)} />
+}
 
-  const text = (id: Id) => display.items[id]?.text ?? ''
+const textOf = (subject: Subject, id: Id) => subject.items[id]?.text ?? ''
+
+function Panel({ found, display, close }: { found: Found; display: Subject; close: () => void }) {
+  const text = (id: Id) => textOf(display, id)
   const quoted = (ids: Id[]) => ids.map((id) => `“${text(id)}”`).join(', ')
   const irreversible = found.decided.flatMap((id) => {
     const fork = display.items[id]
@@ -58,7 +63,23 @@ export function Verdict() {
           </ul>
         </>
       )}
-      {found.dangers.length > 0 && <p>{plural(found.dangers.length, 'danger')} still in play.</p>}
+      {found.dangers.length > 0 && (
+        <>
+          <p>{plural(found.dangers.length, 'danger')} still in play:</p>
+          <ul>
+            {found.dangers.map((id) => {
+              const danger = display.items[id]
+              const on = danger?.kind === 'danger' && danger.on !== null ? display.items[danger.on] : undefined
+              return (
+                <li key={id}>
+                  {text(id)}
+                  {on && `, on “${on.text}”`}
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
       {later.length > 0 && (
         <>
           <p>What waits:</p>
@@ -71,7 +92,7 @@ export function Verdict() {
           </ul>
         </>
       )}
-      <button type="button" aria-label="Close the verdict" onClick={() => setClosed(said)}>
+      <button type="button" aria-label="Close the verdict" onClick={close}>
         Close
       </button>
     </section>

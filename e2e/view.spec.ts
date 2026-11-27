@@ -154,7 +154,7 @@ test('the arrow keys follow the branches without moving a box, 2 decides, and sh
     await expect(first).toHaveAccessibleName(/decided: No/)
     await expect(box(page, 'Fork: Go on past step 2')).toHaveAccessibleName(/rejected/)
     await expect(page.getByRole('status').filter({ hasText: 'Decided' })).toHaveText(
-      'Decided “Go on past step 1?”: No. 8 outcomes rejected.',
+      'Decided “Go on past step 1?”: No. 8 outcomes rejected. Everything is decided: Stop at step 1.',
     )
 
     await page.keyboard.press('Shift+Digit2')

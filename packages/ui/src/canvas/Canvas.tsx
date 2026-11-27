@@ -13,7 +13,7 @@ import { send, syncState, useSync } from '../sync/page.ts'
 import { itemsOf, layout, toEdges, toNodes, type AttachmentEdge, type BoxNode, type BranchEdge } from './boxes.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
-import { cancel, decide, useGestures } from './gestures.ts'
+import { cancel, decide, projected, useGestures } from './gestures.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
 import { Projection } from './Projection.tsx'
@@ -44,7 +44,7 @@ function Board() {
   const link = useSync((state) => state.link)
   const log = useSync((state) => state.log)
   const said = useGestures((state) => state.said)
-  const projecting = useGestures((state) => state.projecting)
+  const projecting = useGestures(projected)
   const flow = useReactFlow<BoxNode, BranchEdge | AttachmentEdge>()
   const [nodes, setNodes] = useState<BoxNode[]>([])
   const drawn = useRef(new Map<Id, Point>())

@@ -2,10 +2,10 @@
 import type { Id } from '@aplat/engine'
 import { useSync } from '../sync/page.ts'
 import styles from './canvas.module.css'
-import { plural, useGestures } from './gestures.ts'
+import { plural, projected, useGestures } from './gestures.ts'
 
 export function Projection({ falls }: { falls: ReadonlySet<Id> }) {
-  const projecting = useGestures((state) => state.projecting)
+  const projecting = useGestures(projected)
   const display = useSync((state) => state.display)
   const live = useSync((state) => state.live)
   const fork = projecting ? display.items[projecting.fork] : undefined

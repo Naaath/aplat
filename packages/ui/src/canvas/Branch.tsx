@@ -43,10 +43,10 @@ export function BranchLabel({ fork, branch, label, question, state, dim }: Pill)
       title={label}
       disabled={stopped}
       onClick={() => decide(fork, branch)}
-      onPointerEnter={() => project(fork, branch)}
-      onPointerLeave={() => unproject(fork, branch)}
-      onFocus={() => project(fork, branch)}
-      onBlur={() => unproject(fork, branch)}
+      onPointerEnter={() => project('pointer', fork, branch)}
+      onPointerLeave={() => unproject('pointer')}
+      onFocus={() => project('focus', fork, branch)}
+      onBlur={() => unproject('focus')}
     >
       {text}
     </button>

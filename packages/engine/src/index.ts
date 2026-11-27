@@ -46,5 +46,5 @@ export {
   type ReportAnswer,
   type Written,
 } from './report.ts'
-export { verdict } from './verdict.ts'
+export { verdict, type Verdict } from './verdict.ts'
 export { warnings, type Warning } from './warnings.ts'
