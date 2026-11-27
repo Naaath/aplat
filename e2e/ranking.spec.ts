@@ -32,7 +32,11 @@ test('each open fork shows its rank, the first why it is next, and a fork that c
     )
     await settled(page)
     await expect(box(page, `Fork: ${F3}`)).toHaveAccessibleName(/, rank 1, next: irreversible/)
-    await expect(box(page, `Fork: ${F3}`).getByText('Next: irreversible')).toBeVisible()
+    // Its Irreversible flag already says why: the reason on its border is only "Next".
+    await expect(box(page, `Fork: ${F3}`).getByText('Next', { exact: true })).toHaveAttribute(
+      'title',
+      'Next: irreversible',
+    )
     await expect(box(page, `Fork: ${F1}`)).toHaveAccessibleName(/, rank 2\b/)
     await expect(box(page, `Fork: ${F1}`).getByText('2', { exact: true })).toBeVisible()
     await expect(box(page, `Fork: ${F2}`)).toHaveAccessibleName(/, rank 3\b/)
@@ -48,6 +52,33 @@ test('each open fork shows its rank, the first why it is next, and a fork that c
       'Next: rejects 1 outcome whichever branch',
     )
     await expect(box(page, `Fork: ${F3}`)).not.toHaveAccessibleName(/rank/)
+  } finally {
+    owner.stop()
+  }
+})
+
+test('a decided irreversible fork that changes nothing says so in full, beside its Reopen', async ({ page }) => {
+  const owner = agent()
+  try {
+    await page.goto(
+      owner.start('Ranking', [
+        { type: 'create', id: 'o1', item: outcome('Batch filing') },
+        {
+          type: 'create',
+          id: 'f1',
+          item: fork(F3, 'o1', 'o1', { irreversible: true, premortem: 'The vendor raised its prices a year on' }),
+        },
+      ]),
+    )
+    await settled(page)
+    await page.getByRole('button', { name: `Decide “Yes” on “${F3}”` }).click()
+    await page.getByRole('button', { name: 'Decide “Yes”', exact: true }).click()
+    const decided = box(page, `Fork: ${F3}`)
+    await decided.click()
+    await expect(decided.getByRole('button', { name: `Reopen “${F3}”` })).toBeVisible()
+    const same = decided.getByText('Changes nothing', { exact: true })
+    await expect(same).toBeVisible()
+    expect(await same.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   } finally {
     owner.stop()
   }

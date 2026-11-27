@@ -114,9 +114,12 @@ export function layout(
 export const boxName = (item: Item) =>
   `${item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]}: ${item.text}`
 
-/** Why the first fork of the ranking comes first. `short` fits the box's border: "2+", since either branch rejects 2. */
+/**
+ * Why the first fork of the ranking comes first. `short` fits the box's border: "2+", since either branch rejects 2;
+ * and nothing for an irreversible fork, whose Irreversible flag already says it.
+ */
 export function why({ irreversible, rejects }: Ranked, short = false): string {
-  if (irreversible) return 'irreversible'
+  if (irreversible) return short ? '' : 'irreversible'
   if (rejects === 0) return 'first from the left'
   const outcomes = `outcome${rejects === 1 ? '' : 's'}`
   return short ? `rejects ${rejects}+ ${outcomes}` : `rejects ${rejects} ${outcomes} whichever branch`

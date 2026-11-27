@@ -168,6 +168,8 @@ test('Tab reaches a fork, selects it, shows its Reopen, then its branches', asyn
       await page.keyboard.press('Tab')
       return page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
     }
+    // Reopen sits on the top border, so the focus meets it before the branches.
+    expect(await tab()).toBe(`Reopen “${F2}”`)
     expect(await tab()).toBe(`Decide “Yes” on “${F2}”, rejected by the decision`)
     expect(await tab()).toBe(`“No”, decided, on “${F2}”`)
   } finally {

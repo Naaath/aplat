@@ -20,11 +20,7 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
   const same = useSync((sync) => sync.changesNothing.has(data.id))
   if (fork?.kind !== 'fork') return null
   const world = fork.decidedBy === 'world'
-  const changesNothing = same && (
-    <span className={styles.same} title={SAME}>
-      Changes nothing
-    </span>
-  )
+  const short = first ? why(first, true) : ''
   const state = rejected ? styles.rejected : world ? '' : fork.chosen === null ? styles.open : styles.decided
   return (
     <div
@@ -42,7 +38,17 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
       {fresh && <span className={styles.new}>New</span>}
       {fork.irreversible && <span className={styles.flag}>Irreversible</span>}
       {rank > 0 && <span className={styles.rank}>{rank}</span>}
-      {!fork.irreversible && changesNothing}
+      {fork.chosen !== null && (
+        <button
+          type="button"
+          className={`${styles.reopen} nodrag`}
+          aria-label={`Reopen “${fork.text}”`}
+          disabled={stopped}
+          onClick={() => reopen(data.id)}
+        >
+          Reopen
+        </button>
+      )}
       {fork.branches.map((branch, index) => {
         const b = index === 0 ? 0 : 1
         return (
@@ -71,21 +77,20 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
         <Warnings item={fork} warnings={warnings} />
         {first && (
           <span className={styles.next} title={`Next: ${why(first)}`}>
-            <span className={styles.lead}>Next: </span>
-            {why(first, true)}
+            {short ? (
+              <>
+                <span className={styles.lead}>Next: </span>
+                {short}
+              </>
+            ) : (
+              'Next'
+            )}
           </span>
         )}
-        {fork.irreversible && changesNothing}
-        {fork.chosen !== null && (
-          <button
-            type="button"
-            className={`${styles.reopen} nodrag`}
-            aria-label={`Reopen “${fork.text}”`}
-            disabled={stopped}
-            onClick={() => reopen(data.id)}
-          >
-            Reopen
-          </button>
+        {same && (
+          <span className={styles.same} title={SAME}>
+            Changes nothing
+          </span>
         )}
       </div>
     </div>

@@ -54,7 +54,9 @@ type Rect = { x: number; y: number; width: number; height: number }
 const apart = (a?: Rect | null, b?: Rect | null) =>
   !!a && !!b && (a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y)
 
-test('the swap button never covers a note’s text, its creator or its New mark', async ({ page }) => {
+test('the swap button never covers a note’s text, its creator or its New mark, and New never touches its kind', async ({
+  page,
+}) => {
   const texts = [
     'One line.',
     'Batch needs a nightly job.',
@@ -72,15 +74,16 @@ test('the swap button never covers a note’s text, its creator or its New mark'
     const clear = await Promise.all(
       texts.map(async (text) => {
         const note = box(page, `Note: ${text}`)
-        const [button, ...others] = await Promise.all(
+        const [button, kind, ...others] = await Promise.all(
           [
             note.getByRole('button', { name: `Make “${text}” a danger` }),
+            note.getByText('Note', { exact: true }),
             note.getByText(text),
             note.getByText('by the agent'),
             note.getByText('New'),
           ].map((one) => one.boundingBox()),
         )
-        return [text, others.every((other) => apart(button, other))]
+        return [text, others.every((other) => apart(button, other)) && apart(kind, others.at(-1) ?? null)]
       }),
     )
     expect(clear).toEqual(texts.map((text) => [text, true]))
