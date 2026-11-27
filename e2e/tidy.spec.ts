@@ -15,11 +15,13 @@ test('tidy lays a tangled subject out left to right with nothing overlapping, in
     const at = { x: 100, y: 100 }
     await page.goto(
       owner.start('Tidy', [
+        { type: 'set', path: 'framing.destination', value: 'Every filing leaves on time without a hand' },
         { type: 'create', id: 'o1', item: { ...outcome('API filing'), at } },
         { type: 'create', id: 'o2', item: { ...outcome('Batch filing'), at } },
         { type: 'create', id: 'o3', item: { ...outcome('Manual filing'), at } },
         { type: 'create', id: 'f2', item: fork('Does every funder have an API?', 'o1', 'o2', { at }) },
         { type: 'create', id: 'f1', item: fork('Do we file automatically?', 'f2', 'o3', { at }) },
+        { type: 'create', id: 'f3', item: fork('Do we file this year?', 'f1', 'o3', { at }) },
         {
           type: 'create',
           id: 'n1',
@@ -32,7 +34,7 @@ test('tidy lays a tangled subject out left to right with nothing overlapping, in
     await page.getByRole('main', { name: 'Canvas' }).focus()
     await page.keyboard.press('Shift+T')
     await expect.poll(() => Number(subject().version)).toBe(before + 1)
-    await expect(page.getByRole('status').filter({ hasText: 'Tidied' })).toHaveText(/^Tidied: 6 boxes moved/)
+    await expect(page.getByRole('status').filter({ hasText: 'Tidied' })).toHaveText(/^Tidied: 7 boxes moved/)
 
     const rects = await page.locator('.react-flow__node').evaluateAll((nodes) =>
       nodes.map((node) => {
@@ -51,6 +53,15 @@ test('tidy lays a tangled subject out left to right with nothing overlapping, in
         .map((b) => `${a.id}/${b.id}`),
     )
     expect(overlaps).toEqual([])
+
+    // The view frames the tidied subject in the same gesture, the destination before it included: as Shift+1 frames it.
+    const view = async () => {
+      await settled(page)
+      return page.locator('.react-flow__viewport').getAttribute('style')
+    }
+    const tidied = await view()
+    await page.keyboard.press('Shift+1')
+    expect(await view()).toBe(tidied)
   } finally {
     owner.stop()
   }
