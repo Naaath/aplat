@@ -92,22 +92,21 @@ function Board() {
     })
   }, [display, rejected, fresh, createdBy, warnings, ranking, changesNothing, log])
 
-  // The whole subject when it fits at a legible zoom; else its top, from the left, at the floor.
+  // The whole subject when it fits at a legible zoom, else as much as the floor shows from its left; from its top
+  // either way, so no empty band sits above it, unless that would hide the first box from the left, where the
+  // reading starts.
   const fit = (duration = motion()) => {
     const shown = flow.getNodes()
     const box = wrapper.current
     if (!box || shown.length === 0) return
     const bounds = flow.getNodesBounds(shown)
     const [w, h] = [box.clientWidth, box.clientHeight]
-    const zoom = Math.min(1, (w - 2 * PAD) / bounds.width, (h - 2 * PAD) / bounds.height)
-    if (zoom >= FLOOR) {
-      const x = (w - bounds.width * zoom) / 2 - bounds.x * zoom
-      void flow.setViewport({ x, y: (h - bounds.height * zoom) / 2 - bounds.y * zoom, zoom }, { duration })
-      return
-    }
-    const top = shown.toSorted((a, b) => a.position.x - b.position.x || a.position.y - b.position.y)[0]
-    const middle = top ? top.position.y + (top.height ?? 0) / 2 : bounds.y
-    void flow.setViewport({ x: PAD - bounds.x * FLOOR, y: h / 2 - middle * FLOOR, zoom: FLOOR }, { duration })
+    const zoom = Math.max(FLOOR, Math.min(1, (w - 2 * PAD) / bounds.width, (h - 2 * PAD) / bounds.height))
+    const x = bounds.width * zoom <= w - 2 * PAD ? (w - bounds.width * zoom) / 2 : PAD
+    const first = shown.toSorted((a, b) => a.position.x - b.position.x || a.position.y - b.position.y)[0]
+    const middle = (first ? first.position.y + (first.height ?? 0) / 2 : bounds.y) - bounds.y
+    const y = middle * zoom + PAD > h - PAD ? h / 2 - middle * zoom : PAD
+    void flow.setViewport({ x: x - bounds.x * zoom, y: y - bounds.y * zoom, zoom }, { duration })
   }
 
   // The first boxes show already framed, so none moves under a pointer on its way to it. After that only the user

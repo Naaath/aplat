@@ -259,3 +259,24 @@ test('a box the agent deletes and creates again in one request is placed next to
     owner.stop()
   }
 })
+
+for (const [title, ops, first] of [
+  ['fits', LONG, 'Fork: Where do the cases run'],
+  ['is too wide', SUBJECT, 'Fork: Go on past step 1'],
+] as const) {
+  test(`the canvas opens on the subject’s top, with no empty band above it, when it ${title}`, async ({ page }) => {
+    const owner = agent()
+    try {
+      await page.goto(owner.start(title, ops))
+      await expect(box(page, first)).toBeInViewport()
+      await settled(page)
+      const canvas = await page.getByRole('main', { name: 'Canvas' }).boundingBox()
+      const tops = await page
+        .locator('.react-flow__node')
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().top))
+      expect(Math.min(...tops) - (canvas?.y ?? 0)).toBeLessThanOrEqual(48)
+    } finally {
+      owner.stop()
+    }
+  })
+}

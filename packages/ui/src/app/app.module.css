@@ -93,15 +93,21 @@
   outline-offset: 2px;
 }
 
+/* The canvas and what floats over it. Notices sit at its bottom left, clear of the subject's top, where the view
+   opens, and of the projection and the confirmation, centred at its bottom. */
+.stage {
+  position: relative;
+  display: grid;
+  min-height: 0;
+}
 .notices {
   position: absolute;
-  left: 50%;
-  top: 60px;
+  left: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
   z-index: 20;
   display: grid;
   gap: 8px;
-  width: min(560px, calc(100% - 32px));
-  transform: translateX(-50%);
+  width: min(400px, calc(100% - 32px));
   pointer-events: none;
 }
 .notice {

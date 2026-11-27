@@ -36,9 +36,11 @@ export function App() {
     <div className={`${styles.app} ${link === 'stopped' ? styles.halted : ''}`}>
       <TopBar />
       {link === 'stopped' && <Stopped />}
-      <Canvas />
+      <div className={styles.stage}>
+        <Canvas />
+        <Notice />
+      </div>
       <Changes />
-      <Notice />
     </div>
   )
 }
