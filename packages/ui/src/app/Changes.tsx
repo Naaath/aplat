@@ -3,7 +3,7 @@
 import { closes, type AgentChange, type Id, type Subject, type Target } from '@aplat/engine'
 import { useState } from 'react'
 import { boxName } from '../canvas/words.ts'
-import { reach } from '../commands/view.ts'
+import { view } from '../commands/view.ts'
 import { useSync } from '../sync/page.ts'
 import styles from './app.module.css'
 import { quote, TOP, what, WORDS } from './words.ts'
@@ -75,7 +75,7 @@ export function Changes() {
               return (
                 <li key={id}>
                   {change.what !== 'deleted' && !isTop(id) && subject.items[id] ? (
-                    <button type="button" onClick={() => reach(id)}>
+                    <button type="button" onClick={() => view.reach(id)}>
                       {body}
                     </button>
                   ) : (
