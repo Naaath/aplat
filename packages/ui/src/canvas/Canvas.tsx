@@ -33,6 +33,7 @@ function Board() {
   const display = useSync((state) => state.display)
   const rejected = useSync((state) => state.rejected)
   const fresh = useSync((state) => state.fresh)
+  const warnings = useSync((state) => state.warnings)
   const link = useSync((state) => state.link)
   const log = useSync((state) => state.log)
   const said = useGestures((state) => state.said)
@@ -56,8 +57,8 @@ function Board() {
     const { at, drawn: remembered } = layout(display, drawn.current)
     drawn.current = remembered
     where.current = at
-    setNodes((previous) => toNodes(display, { rejected, fresh, at }, previous))
-  }, [display, rejected, fresh, log])
+    setNodes((previous) => toNodes(display, { rejected, fresh, warnings, at }, previous))
+  }, [display, rejected, fresh, warnings, log])
 
   // The whole subject when it fits at a legible zoom; else its top, from the left, at the floor.
   const fit = (duration = motion()) => {

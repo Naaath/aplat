@@ -8,6 +8,7 @@ import {
   type Item,
   type Point,
   type Subject,
+  type Warning,
 } from '@aplat/engine'
 import { MarkerType, type Edge, type Node } from '@xyflow/react'
 
@@ -43,6 +44,26 @@ const KIND: Record<Item['kind'], string> = {
   danger: 'Danger',
   frame: 'Frame',
 }
+
+/** Each warning in plain words; `branch` names the branch it flags, if any. */
+const SAY: Record<Warning['warning'], (branch: string) => string> = {
+  'same-target': () => 'Both branches lead to the same box: deciding changes nothing',
+  'empty-port': (branch) => `${branch} leads nowhere yet`,
+  'empty-label': (branch) => `No label on ${branch}`,
+  'duplicate-labels': () => 'Both branches carry the same label',
+  'unreachable-outcome': () => 'No branch leads here',
+  'recommended-without-note': (branch) => `The agent recommends ${branch} with no note to back it`,
+  'recommended-without-danger': (branch) => `${branch} leads to a box with no danger`,
+  'irreversible-without-danger': () => 'Irreversible, with no danger attached',
+}
+
+/** A warning in plain words, naming its branch by its label. */
+export function say({ warning, branch }: Warning, item: Item): string {
+  const label = item.kind === 'fork' && branch !== null ? item.branches[branch].label.trim() : ''
+  return SAY[warning](label ? `“${label}”` : `Branch ${branch === 1 ? 2 : 1}`)
+}
+
+export const counted = (warnings: readonly Warning[]) => `${warnings.length} warning${warnings.length === 1 ? '' : 's'}`
 
 export function branchState(fork: Fork, branch: BranchIndex): BranchState {
   if (fork.decidedBy === 'world') return 'world'
@@ -83,20 +104,30 @@ export function layout(
   return { at: new Map(items.map(([id, item]) => [id, item.at ?? kept.get(id) ?? { x: 0, y: 0 }])), drawn: kept }
 }
 
-function ariaLabel(item: Item, rejected: boolean, fresh: boolean): string {
+function ariaLabel(item: Item, rejected: boolean, fresh: boolean, warnings: readonly Warning[] = []): string {
   const kind = item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]
   const parts = [`${kind}: ${item.text}`]
   if (item.kind === 'fork' && item.chosen !== null) parts.push(`decided: ${item.branches[item.chosen].label}`)
   if (item.kind === 'fork' && item.irreversible) parts.push('irreversible')
   if (rejected) parts.push('rejected')
   if (fresh) parts.push('new since your last Done')
+  if (warnings.length > 0) parts.push(`${counted(warnings)}: ${warnings.map((one) => say(one, item)).join('; ')}`)
   return parts.join(', ')
 }
 
-type Drawn = { rejected: ReadonlySet<Id>; fresh: ReadonlySet<Id>; at: ReadonlyMap<Id, Point> }
+type Drawn = {
+  rejected: ReadonlySet<Id>
+  fresh: ReadonlySet<Id>
+  warnings: ReadonlyMap<Id, readonly Warning[]>
+  at: ReadonlyMap<Id, Point>
+}
 
 /** The nodes, keeping from the previous ones what React Flow owns: selection, measures, a drag in progress. */
-export function toNodes(subject: Subject, { rejected, fresh, at }: Drawn, previous: readonly BoxNode[]): BoxNode[] {
+export function toNodes(
+  subject: Subject,
+  { rejected, fresh, warnings, at }: Drawn,
+  previous: readonly BoxNode[],
+): BoxNode[] {
   const before = new Map(previous.map((node) => [node.id, node]))
   return itemsOf(subject).map(([id, item]): BoxNode => {
     const old = before.get(id)
@@ -110,7 +141,7 @@ export function toNodes(subject: Subject, { rejected, fresh, at }: Drawn, previo
       width,
       height,
       zIndex: item.kind === 'frame' ? -1 : 0,
-      ariaLabel: ariaLabel(item, rejected.has(id), fresh.has(id)),
+      ariaLabel: ariaLabel(item, rejected.has(id), fresh.has(id), warnings.get(id)),
       selected: old?.selected,
       dragging: old?.dragging,
       measured: old?.measured,

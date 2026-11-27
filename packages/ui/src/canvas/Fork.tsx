@@ -5,6 +5,7 @@ import styles from './boxes.module.css'
 import { BranchLabel } from './Branch.tsx'
 import { reopen } from './gestures.ts'
 import { useBox } from './useBox.ts'
+import { Warnings } from './Warnings.tsx'
 
 /**
  * A fork: a square the user decides, or a circle the world decides. Each branch label sits at its port, where it
@@ -12,7 +13,7 @@ import { useBox } from './useBox.ts'
  * than a label is wide.
  */
 export function Fork({ data, selected }: NodeProps<BoxNode>) {
-  const { item: fork, rejected, fresh } = useBox(data.id)
+  const { item: fork, rejected, fresh, warnings } = useBox(data.id)
   const stopped = useSync((sync) => sync.link === 'stopped')
   if (fork?.kind !== 'fork') return null
   const world = fork.decidedBy === 'world'
@@ -67,6 +68,7 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
           Reopen
         </button>
       )}
+      <Warnings item={fork} warnings={warnings} />
     </div>
   )
 }
