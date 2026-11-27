@@ -13,12 +13,35 @@ const TIMEOUT_MS = 5 * 60_000
 const SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['answer', 'quote'],
-  properties: { answer: { type: 'string', enum: ['yes', 'no', 'unknown'] }, quote: { type: 'string' } },
+  required: ['answer', 'quote', 'why'],
+  properties: {
+    answer: { type: 'string', enum: ['yes', 'no', 'unknown'] },
+    quote: { type: 'string' },
+    why: { type: 'string' },
+  },
 }
 
-/** One judge's answer; a judge that failed or timed out answers unknown and says why. */
-export type Said = { judge: string; answer: Answer; quote: string; error: string | null }
+type Reply = { answer: Answer; quote: string; why: string }
+
+/** One judge's answer and why; a judge that failed, timed out or answered malformed answers unknown, with the error. */
+export type Said = Reply & { judge: string; error: string | null }
+
+/** A judge's reply as the schema asks it; anything else is malformed, so the judge fails. */
+function parseReply(value: unknown): Reply {
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'answer' in value &&
+    (value.answer === 'yes' || value.answer === 'no' || value.answer === 'unknown') &&
+    'quote' in value &&
+    typeof value.quote === 'string' &&
+    'why' in value &&
+    typeof value.why === 'string' &&
+    value.why.trim() !== ''
+  )
+    return { answer: value.answer, quote: value.quote, why: value.why }
+  throw new Error(`malformed answer, the schema asks for answer, quote and why: ${JSON.stringify(value)}`)
+}
 
 /** What the judges cost: Claude prints dollars, Codex only tokens. */
 export const spent = { claudeUsd: 0, codex: { ...CODEX, input: 0, cachedInput: 0, output: 0, reasoning: 0 } }
@@ -47,7 +70,7 @@ export async function runWithin(command: string[], input: string, cwd: string, t
 
 type CodexEvent = { type: string; usage?: Record<string, number> }
 
-async function askCodex(prompt: string, work: string): Promise<{ answer: Answer; quote: string }> {
+async function askCodex(prompt: string, work: string): Promise<Reply> {
   const schema = join(work, 'schema.json')
   const out = join(work, 'answer.json')
   writeFileSync(schema, JSON.stringify(SCHEMA))
@@ -67,12 +90,12 @@ async function askCodex(prompt: string, work: string): Promise<{ answer: Answer;
     spent.codex.output += usage.output_tokens ?? 0
     spent.codex.reasoning += usage.reasoning_output_tokens ?? 0
   }
-  return JSON.parse(readFileSync(out, 'utf8'))
+  return parseReply(JSON.parse(readFileSync(out, 'utf8')))
 }
 
-type ClaudeResult = { total_cost_usd: number; structured_output?: { answer: Answer; quote: string } }
+type ClaudeResult = { total_cost_usd: number; structured_output?: unknown }
 
-async function askClaude(model: string, prompt: string, work: string): Promise<{ answer: Answer; quote: string }> {
+async function askClaude(model: string, prompt: string, work: string): Promise<Reply> {
   const printed = await runWithin(
     ['claude', '-p', '--model', model, '--setting-sources', '', '--tools', '', '--disable-slash-commands']
       .concat(['--strict-mcp-config', '--no-session-persistence', '--output-format', 'json'])
@@ -83,8 +106,7 @@ async function askClaude(model: string, prompt: string, work: string): Promise<{
   )
   const result: ClaudeResult = JSON.parse(printed)
   spent.claudeUsd += result.total_cost_usd
-  if (!result.structured_output) throw new Error(`claude ${model} gave no structured answer`)
-  return result.structured_output
+  return parseReply(result.structured_output)
 }
 
 const JUDGES = [
@@ -107,7 +129,13 @@ export const askPanel = (prompt: string): Promise<Said[]> =>
       try {
         return { judge, ...(await ask(prompt, work)), error: null }
       } catch (error) {
-        return { judge, answer: 'unknown', quote: '', error: error instanceof Error ? error.message : String(error) }
+        return {
+          judge,
+          answer: 'unknown',
+          quote: '',
+          why: '',
+          error: error instanceof Error ? error.message : String(error),
+        }
       } finally {
         rmSync(work, { recursive: true, force: true })
       }
