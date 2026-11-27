@@ -102,11 +102,15 @@
   background: var(--chosen);
 }
 
+/* The kind and the text on top; under them, in flow, who created it and the swap button, so neither covers text. */
 .note,
 .danger {
-  gap: 6px;
-  align-items: flex-start;
-  padding: 5px 8px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: 1fr auto;
+  gap: 2px 6px;
+  align-items: start;
+  padding: 5px 8px 4px;
   border: 1px solid transparent;
   border-radius: 3px;
   box-shadow: var(--shadow);
@@ -121,6 +125,14 @@
 .note .text,
 .danger .text {
   -webkit-line-clamp: 2;
+}
+.foot {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  white-space: nowrap;
 }
 .kind {
   flex: none;
@@ -297,12 +309,17 @@
 }
 
 /* Reopen is named, never a second click on the chosen branch; it shows where the user looks at the fork. Swap turns
-   a note into a danger and back the same way. */
-.reopen,
-.swap {
+   a note into a danger and back the same way, at the end of the note's last row. */
+.reopen {
   position: absolute;
   right: 8px;
   top: calc(100% - 12px);
+}
+.swap {
+  margin-left: auto;
+}
+.reopen,
+.swap {
   min-height: 24px;
   padding: 1px 8px;
   border: 1px solid var(--line);
