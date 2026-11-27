@@ -253,3 +253,67 @@ test('an item the user created since the last done, then an agent edited, reads 
     { target: 'n9', what: 'changed', fields: ['text'], actor: 'agent:a', v: 4 },
   ])
 })
+
+test('a deletion the user undid in the round is neither removed nor changed', () => {
+  const s = session(FILING)
+  s.send('user', [done])
+  s.send('user', [{ type: 'delete', id: id('f1') }])
+  s.send('user', [{ type: 'undo', v: 3 }])
+  s.send('user', [done])
+  expect(report(s.log, 5)).toEqual<unknown>({ ok: true, report: { round: 5, decisions: [], changes: [], removed: [] } })
+})
+
+test('a deletion undone then redone, or done again, is removed once with its cascade', () => {
+  const redone = session(FILING)
+  redone.send('user', [{ type: 'delete', id: id('f1') }])
+  redone.send('user', [{ type: 'undo', v: 2 }])
+  redone.send('user', [{ type: 'redo', v: 3 }])
+  redone.send('user', [done])
+  const again = session(FILING)
+  again.send('user', [{ type: 'delete', id: id('f1') }])
+  again.send('user', [{ type: 'undo', v: 2 }])
+  again.send('user', [{ type: 'delete', id: id('f1') }])
+  again.send('user', [done])
+  for (const s of [redone, again]) {
+    expect(report(s.log, 5)).toMatchObject({
+      report: {
+        changes: [
+          { path: 'f1.$item', left: null },
+          { path: 'n1.$item', left: null },
+          { path: 'd1.$item', left: null },
+        ],
+        removed: [{ id: 'f1', cascade: ['n1', 'd1'] }],
+      },
+    })
+  }
+})
+
+test('an undo of an earlier round is a change, and an undo or a redo of the same round cancels what it reverts', () => {
+  const s = session(FILING)
+  s.send('user', [{ type: 'delete', id: id('n1') }])
+  s.send('user', [done])
+  s.send('user', [{ type: 'undo', v: 2 }])
+  s.send('user', [done])
+  s.send('user', [{ type: 'redo', v: 4 }])
+  s.send('user', [{ type: 'undo', v: 2 }])
+  s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])
+  s.send('user', [{ type: 'undo', v: 8 }])
+  s.send('user', [done])
+  expect(report(s.log, 5)).toMatchObject({
+    report: {
+      changes: [{ path: 'n1.$item', found: null, left: note('f1', '3 schools out of 4 ask for it') }],
+      removed: [],
+    },
+  })
+  expect(report(s.log, 10)).toEqual<unknown>({
+    ok: true,
+    report: { round: 10, decisions: [], changes: [], removed: [] },
+  })
+  const t = session(FILING)
+  t.send('user', [{ type: 'delete', id: id('n1') }])
+  t.send('user', [done])
+  t.send('user', [{ type: 'undo', v: 2 }])
+  t.send('user', [{ type: 'redo', v: 4 }])
+  t.send('user', [done])
+  expect(report(t.log, 6)).toEqual<unknown>({ ok: true, report: { round: 6, decisions: [], changes: [], removed: [] } })
+})
