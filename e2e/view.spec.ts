@@ -280,3 +280,74 @@ for (const [title, ops, first] of [
     }
   })
 }
+
+/**
+ * What would keep a box from reading whole: an element whose text is cut or clamped, or two visible parts of a box
+ * (its text, its tags, its labels) that meet. Runs in the page.
+ */
+function crowding(viewport: Element): string[] {
+  const found: string[] = []
+  // Every element that writes text of its own, or a button.
+  const written = [...viewport.querySelectorAll('.react-flow__node *')].filter(
+    (el) =>
+      el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+      (el.tagName === 'BUTTON' || [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim())),
+  )
+  for (const el of written) {
+    const style = getComputedStyle(el)
+    if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1)
+      found.push(`cut ${el.textContent?.slice(0, 30)}`)
+    if (style.textOverflow === 'ellipsis' || style.webkitLineClamp !== 'none')
+      found.push(`clamped ${el.textContent?.slice(0, 30)}`)
+  }
+  const parts = written.filter((el) => !written.some((other) => other !== el && other.contains(el)))
+  for (const [i, a] of parts.entries()) {
+    const r = a.getBoundingClientRect()
+    for (const b of parts.slice(i + 1)) {
+      const q = b.getBoundingClientRect()
+      if (r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1)
+        found.push(`${a.textContent?.slice(0, 30)} covers ${b.textContent?.slice(0, 30)}`)
+    }
+  }
+  return found
+}
+
+test('long French labels, titles, outcomes and notes read whole, and no tag or label covers another', async ({
+  page,
+}) => {
+  const yes = "Oui, nous migrons l'ensemble des dossiers vers l'hébergeur souverain avant la fin de l'exercice"
+  const no = "Non, nous conservons l'infrastructure actuelle et renégocions le contrat avec le prestataire"
+  const title = 'Signons-nous le nouveau contrat de trois ans avec l’hébergeur dès maintenant ?'
+  const end = 'Hébergement hybride : les données sensibles restent en France, le reste part'
+  const note =
+    'Le directeur financier a demandé une étude chiffrée avant toute décision. Le coût de migration est estimé entre 80 et 120 k€ selon le périmètre retenu. La DSI n’a pas de capacité avant septembre et le contrat actuel expire en décembre.'
+  const owner = agent()
+  try {
+    await page.goto(
+      owner.start('Hébergement', [
+        { type: 'create', id: 'o1', item: outcome(end) },
+        { type: 'create', id: 'o2', item: outcome('Maintien du site actuel') },
+        {
+          type: 'create',
+          id: 'f1',
+          item: {
+            ...fork(title, 'o1', 'o2', { irreversible: true, recommended: 0 }),
+            branches: [
+              { label: yes, to: 'o1' },
+              { label: no, to: 'o2' },
+            ],
+          },
+        },
+        { type: 'create', id: 'n1', item: { kind: 'note', text: note, on: 'f1' } },
+      ]),
+    )
+    await settled(page)
+    const problems = await page.locator('.react-flow__viewport').evaluate(crowding)
+    expect(problems).toEqual([])
+    await Promise.all(
+      [yes, no, title, end, note].map((text) => expect(page.getByText(text, { exact: true })).toBeVisible()),
+    )
+  } finally {
+    owner.stop()
+  }
+})

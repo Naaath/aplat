@@ -1,16 +1,17 @@
 import { forksOf, itemsOf } from './graph.ts'
-import type { Id, Point, Subject } from './model.ts'
+import type { Id, Point, Size, Subject } from './model.ts'
 
-const COLUMN = 290
-const ROW = 76
-const WIDTH = 200
-const NOTE = { x: 20, y: ROW }
+const COLUMN = 400
+const ROW = 88
+const GAP = 24
+const NOTE = { x: 16, y: ROW }
 
 /**
  * Where to draw each unplaced item (`at: null`), next to what it hangs from, as docs/format.md "The snapshot"
- * says. Nothing is written: the page draws these positions until a gesture places the box.
+ * says; `size` is each box as the page draws it. Nothing is written: the page draws these positions until a
+ * gesture places the box.
  */
-export function place(subject: Subject): Record<Id, Point> {
+export function place(subject: Subject, size: (id: Id) => Size): Record<Id, Point> {
   const boxes = new Map<Id, Point>()
   for (const [id, item] of itemsOf(subject)) if (item.at && item.kind !== 'frame') boxes.set(id, item.at)
   const placed: Record<Id, Point> = {}
@@ -42,14 +43,39 @@ export function place(subject: Subject): Record<Id, Point> {
   for (let id = next(); id !== undefined; id = next()) {
     const hang = parent(id)
     const origin = hang && at(hang.from)
-    const lowest = Math.max(-ROW, ...[...boxes.values()].map((box) => box.y))
-    const spot = origin ? { x: origin.x + hang.offset.x, y: origin.y + hang.offset.y } : { x: 0, y: lowest + ROW }
-    while ([...boxes.values()].some((box) => Math.abs(box.x - spot.x) < WIDTH && Math.abs(box.y - spot.y) < ROW)) {
-      spot.y += ROW
+    const own = size(id)
+    const bottom = Math.max(-GAP, ...[...boxes].map(([other, box]) => box.y + size(other).h))
+    const spot = origin ? { x: origin.x + hang.offset.x, y: origin.y + hang.offset.y } : { x: 0, y: bottom + GAP }
+    // The first box the spot would come within GAP of pushes it down to GAP below that box, until none does: the tags
+    // on two boxes' borders, 12 out of each, never meet.
+    for (
+      let blocker = blocking(boxes, size, spot, own);
+      blocker !== undefined;
+      blocker = blocking(boxes, size, spot, own)
+    ) {
+      spot.y = blocker.y + blocker.h + GAP
     }
     placed[id] = spot
     if (subject.items[id]?.kind !== 'frame') boxes.set(id, spot)
     pending.delete(id)
   }
   return placed
+}
+
+function blocking(
+  boxes: ReadonlyMap<Id, Point>,
+  size: (id: Id) => Size,
+  spot: Point,
+  own: Size,
+): { y: number; h: number } | undefined {
+  for (const [id, box] of boxes) {
+    const { w, h } = size(id)
+    const apart =
+      box.x + w + GAP <= spot.x ||
+      spot.x + own.w + GAP <= box.x ||
+      box.y + h + GAP <= spot.y ||
+      spot.y + own.h + GAP <= box.y
+    if (!apart) return { y: box.y, h }
+  }
+  return undefined
 }

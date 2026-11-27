@@ -24,18 +24,25 @@ const fork = (yes: string | null, no: string | null, at: Fork['at']): Fork => ({
 })
 const outcome: Item = { kind: 'outcome', text: 'An outcome', at: null }
 const subject = (items: Record<string, Item>): Subject => ({ ...empty(), items })
+/** Text measured as 8 px a character. */
+const lines = (text: string, _font: string, width: number) => Math.max(1, Math.ceil((text.length * 8) / width))
 
 test('an id deleted then created again is drawn next to its new fork, not where the deleted box was', () => {
   const f2 = fork(null, null, { x: 0, y: 600 })
-  const first = layout(subject({ f1: fork('o1', 'o2', { x: 0, y: 0 }), o1: outcome, o2: outcome, f2 }), new Map())
-  expect(first.at.get(id('o2'))).toEqual({ x: 290, y: 76 })
+  const first = layout(
+    subject({ f1: fork('o1', 'o2', { x: 0, y: 0 }), o1: outcome, o2: outcome, f2 }),
+    new Map(),
+    lines,
+  )
+  expect(first.at.get(id('o2'))).toEqual({ x: 400, y: 88 })
 
-  const deleted = layout(subject({ f1: fork('o1', null, { x: 0, y: 0 }), o1: outcome, f2 }), first.drawn)
+  const deleted = layout(subject({ f1: fork('o1', null, { x: 0, y: 0 }), o1: outcome, f2 }), first.drawn, lines)
   const again = layout(
     subject({ f1: fork('o1', null, { x: 0, y: 0 }), o1: outcome, f2: fork('o2', null, { x: 0, y: 600 }), o2: outcome }),
     deleted.drawn,
+    lines,
   )
-  expect(again.at.get(id('o2'))).toEqual({ x: 290, y: 600 })
+  expect(again.at.get(id('o2'))).toEqual({ x: 400, y: 600 })
 })
 
 test('a warning names its branch by position when both branches carry the same label', () => {
@@ -70,5 +77,5 @@ test('the boxes come in the order Tab walks them: the ranked forks in ranked ord
     ranking,
     changesNothing: new Set<Id>(),
   }
-  expect(toNodes(s, drawn, []).map((node) => node.id)).toEqual(['f3', 'f1', 'o1', 'f2', 'o2'])
+  expect(toNodes(s, drawn, [], lines).map((node) => node.id)).toEqual(['f3', 'f1', 'o1', 'f2', 'o2'])
 })

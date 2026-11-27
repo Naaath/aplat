@@ -9,10 +9,12 @@ import {
   type Item,
   type Point,
   type Ranked,
+  type Size,
   type Subject,
   type Warning,
 } from '@aplat/engine'
 import { MarkerType, type Edge, type Node } from '@xyflow/react'
+import type { Lines } from './measure.ts'
 
 export type BoxNode = Node<{ id: Id }, Item['kind']>
 
@@ -27,17 +29,47 @@ type BranchData = {
 export type BranchEdge = Edge<BranchData, 'branch'>
 export type AttachmentEdge = Edge<{ danger: boolean; dim: boolean }, 'attachment'>
 
-// place() lays boxes 290 apart across and 76 down; these sizes keep them from touching.
-const SIZE: Record<Item['kind'], { width: number; height: number }> = {
-  fork: { width: 200, height: 62 },
-  outcome: { width: 180, height: 44 },
-  note: { width: 220, height: 68 },
-  danger: { width: 220, height: 68 },
-  frame: { width: 400, height: 260 },
+const FAMILY = "'Atkinson Hyperlegible', system-ui, sans-serif"
+/** The fonts the boxes write in, which the canvas loads before it measures anything. */
+export const FONTS = [`700 14px ${FAMILY}`, `italic 400 14px ${FAMILY}`, `400 13px ${FAMILY}`, `700 13px ${FAMILY}`]
+
+/** How a fork is drawn: its box, and where each branch leaves it, in px from its top. */
+export type ForkShape = Size & { ports: [number, number] }
+
+/** A branch label's height: as many 16 px lines as its text takes in 146 px, bold as it is once chosen. */
+const labelHeight = (label: string, lines: Lines) => 6 + 16 * lines(`✓ ${label}`, `700 13px ${FAMILY}`, 146)
+
+/**
+ * A fork: 220 wide, as tall as its text between the rows its corner tags sit in, and as tall as its two branch
+ * labels one above the other, centred together on its middle, so neither label is ever cut and the two never meet.
+ */
+export function forkShape(fork: Fork, lines: Lines): ForkShape {
+  const font = fork.decidedBy === 'world' ? `italic 400 14px ${FAMILY}` : `700 14px ${FAMILY}`
+  const text = 28 + 17 * lines(fork.text, font, 174)
+  const [a, b] = [labelHeight(fork.branches[0].label, lines), labelHeight(fork.branches[1].label, lines)]
+  const h = Math.max(64, text, a + b + 8)
+  const top = (h - a - b - 4) / 2
+  return { w: 220, h, ports: [top + a / 2, top + a + 4 + b / 2] }
 }
 
-/** Where each branch leaves its fork, as a share of its height. */
-export const PORTS = ['24%', '76%'] as const
+/**
+ * Each box as the page draws it, as tall as its text (docs/format.md "The snapshot"): an outcome 200 wide, a note or
+ * a danger 240 wide under its kind and above its foot.
+ */
+function sizeOf(item: Item, lines: Lines): Size {
+  if (item.kind === 'fork') return forkShape(item, lines)
+  if (item.kind === 'note' || item.kind === 'danger') {
+    return { w: 240, h: 56 + 16 * lines(item.text, `400 13px ${FAMILY}`, 222) }
+  }
+  if (item.kind === 'frame') return item.size ?? { w: 400, h: 260 }
+  return { w: 200, h: Math.max(48, 20 + 16 * lines(item.text, `400 13px ${FAMILY}`, 162)) }
+}
+
+/** What place() keeps clear around a box: a fork's branch labels too, up to the 24 px gap before the next column. */
+function room(item: Item, lines: Lines): Size {
+  const size = sizeOf(item, lines)
+  return item.kind === 'fork' ? { ...size, w: 376 } : size
+}
 
 const KIND: Record<Item['kind'], string> = {
   fork: 'Fork',
@@ -95,6 +127,7 @@ export function itemsOf(subject: Subject): [Id, Item][] {
 export function layout(
   subject: Subject,
   remembered: ReadonlyMap<Id, Point>,
+  lines: Lines,
 ): { at: Map<Id, Point>; drawn: Map<Id, Point> } {
   const items = itemsOf(subject)
   const drawn = new Map([...remembered].filter(([id]) => id in subject.items))
@@ -102,7 +135,10 @@ export function layout(
     ...subject,
     items: Object.fromEntries(items.map(([id, item]) => [id, { ...item, at: item.at ?? drawn.get(id) ?? null }])),
   }
-  const placed = place(anchored)
+  const placed = place(anchored, (id) => {
+    const item = anchored.items[id]
+    return item ? room(item, lines) : { w: 0, h: 0 }
+  })
   const unplaced = items.flatMap(([id, item]): [Id, Point][] =>
     item.at === null ? [[id, drawn.get(id) ?? placed[id] ?? { x: 0, y: 0 }]] : [],
   )
@@ -169,6 +205,7 @@ export function toNodes(
   subject: Subject,
   { rejected, fresh, createdBy, warnings, at, ranking, changesNothing }: Drawn,
   previous: readonly BoxNode[],
+  lines: Lines,
 ): BoxNode[] {
   const before = new Map(previous.map((node) => [node.id, node]))
   const rank = new Map(ranking.map((ranked, index) => [ranked.fork, index + 1]))
@@ -177,8 +214,7 @@ export function toNodes(
     .toSorted(([a], [b]) => order(a) - order(b))
     .map(([id, item]): BoxNode => {
       const old = before.get(id)
-      const { width, height } =
-        item.kind === 'frame' && item.size ? { width: item.size.w, height: item.size.h } : SIZE[item.kind]
+      const { w: width, h: height } = sizeOf(item, lines)
       return {
         id,
         type: item.kind,
