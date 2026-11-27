@@ -3,9 +3,10 @@
 (* Conflict footprints and the decision-context rule, around a decision.   *)
 (*                                                                         *)
 (* Models docs/format.md, "Conflicts" (footprints, the check against       *)
-(* `base`, own entries exempt, the undo of a decision), "Requests and      *)
-(* operations" (`base`, the operations, the decision-context rule), "Undo  *)
-(* and redo" (the user's undo of a decision), "The log" (`base`, `patch`), *)
+(* `base`, own entries exempt, the undo and redo of a decision),          *)
+(* "Requests and operations" (`base`, the operations, the decision-context *)
+(* rule), "Undo and redo" (the user's undo and redo of a decision), "The   *)
+(* log" (`base`, `patch`),                                                  *)
 (* and docs/adr/0001-one-owner-and-a-log.md, "Decision".                   *)
 (*                                                                         *)
 (* The subject: fork f1 with branches to fork f2 and outcome o3; f2 with   *)
@@ -28,7 +29,8 @@ CONSTANTS
 
 Breaks == {"none", "decide-footprint-fork-only", "agent-changes-decided",
            "context-stops-one-level", "own-entries-conflict", "footprint-without-parents",
-           "footprint-now-only", "agent-changes-decided-danger", "footprint-at-base"}
+           "footprint-now-only", "agent-changes-decided-danger", "footprint-at-base",
+           "undo-footprint-of-entry", "undo-always-reopens", "undo-judged-after-entry"}
 ASSUME Break \in Breaks
 
 Actors == {"user"} \cup Agents
@@ -121,6 +123,7 @@ AgentOps ==
 
 UserOps ==
     { Op("decide", "f1", "chosen", "0"),
+      Op("decide", "f1", "chosen", "1"),     \* changes a decision already taken
       Op("reopen", "f1", "chosen", "null"),
       Op("decide", "f2", "chosen", "0"),
       Op("set", "f2", "b0.label", "L2"),
@@ -155,7 +158,8 @@ Valid(op, s) ==
 
 (* "Conflicts": the footprint of op, computed by the owner on subject s.    *)
 (* Variant footprint-without-parents drops "every fork with a branch to";   *)
-(* variant decide-footprint-fork-only keeps only the fork for `decide`.     *)
+(* variant decide-footprint-fork-only keeps only the fork for `decide`. A    *)
+(* reopening lands no decision, so its footprint is the fork alone.         *)
 Up(xs, s) == IF Break = "footprint-without-parents" THEN {} ELSE UNION {Parents(x, s) : x \in xs}
 
 Footprint(op, s) ==
@@ -166,7 +170,8 @@ Footprint(op, s) ==
            \cup (IF op.field = "on" THEN {op.value} ELSE {}) \cup Up({op.x}, s)
       [] op.type = "connect" ->
            ({op.x, op.value, s[<<op.x, op.field>>]} \ {"null"}) \cup Up({op.x}, s)
-      [] op.type \in {"decide", "reopen"} ->
+      [] op.type = "reopen" -> {op.x}
+      [] op.type = "decide" ->
            IF Break = "decide-footprint-fork-only" THEN {op.x}
            ELSE {op.x} \cup Reach(op.x, s) \cup Attached({op.x} \cup Reach(op.x, s), s)
 
@@ -180,8 +185,8 @@ ConflictSince(a, footprint, since) ==
 
 (* What actor a saw when it sent the request of entry i: the subject at     *)
 (* version `from`, with its own entries since then, which its page applies  *)
-(* without waiting. For a request, `from` is its base; for an undo, the     *)
-(* entry it reverts, since "Conflicts" checks an undo from there.           *)
+(* without waiting. For a request, `from` is its base; for an undo or a     *)
+(* redo, the entry it reverts, since "Conflicts" checks it from there.      *)
 SeenFrom(a, from, i) ==
     LET F[k \in from..(i - 1)] ==
             IF k = from THEN At(from)
@@ -231,28 +236,68 @@ Request(a) ==
         /\ ~Forbidden(a, op, Subject)
         /\ ~Conflict(a, op, base)
         /\ LET patch == Patch(op, Subject) IN
-           /\ log' = Append(log, [actor |-> a, base |-> base, op |-> op, undoes |-> 0, patch |-> patch])
+           /\ log' = Append(log, [actor |-> a, base |-> base, op |-> op, reverts |-> 0, patch |-> patch])
            /\ history' = Append(history, Apply(Subject, patch))
 
-(* `undo v` of one of the user's decisions ("Undo and redo"). v must be on  *)
-(* the user's undo stack: here, not undone yet, since this model has no     *)
-(* redo. The undo puts `chosen` back where it still holds the entry's `to`, *)
-(* else it is refused with `nothing-to-undo`. Its footprint is that of the  *)
-(* entry's operation, computed after v and now, and every item in its       *)
-(* patch, checked against the entries after v ("Conflicts").                *)
-UndoDecision ==
+(* The user's entries an undo or a redo may revert ("Undo and redo"): a    *)
+(* decide or a reopen nothing reverted yet (on the undo stack), or an undo  *)
+(* entry nothing reverted yet, with no new user entry since, an undo or a   *)
+(* redo aside (on the redo stack). Undoing an entry again after its redo is *)
+(* left to UndoRedo.tla.                                                    *)
+Revertible(v) ==
+    /\ log[v].actor = "user"
+    /\ ~\E u \in DOMAIN log : log[u].reverts = v
+    /\ \/ log[v].op.type \in {"decide", "reopen"}
+       \/ /\ log[v].op.type = "undo"
+          /\ ~\E i \in (v + 1)..Len(log) : log[i].actor = "user" /\ log[i].reverts = 0
+
+(* The one change of entry v: each entry reverted here changes one `chosen`. *)
+ChangeOf(v) == CHOOSE c \in log[v].patch : TRUE
+
+(* What an undo or a redo of v writes, as an operation ("Conflicts"): a     *)
+(* `decide` where it puts a branch back in `chosen`, a `reopen` where it    *)
+(* puts back `null`. Variant undo-always-reopens judges every one as a      *)
+(* `reopen`, so the undo of a reopening lands a decision unchecked.         *)
+Writes(v) ==
+    LET c == ChangeOf(v)
+    IN IF c.from = "null" \/ Break = "undo-always-reopens" THEN Op("reopen", c.path[1], "chosen", "null")
+       ELSE Op("decide", c.path[1], "chosen", c.from)
+
+(* The operation of the original entry: v itself, or the entry undo v       *)
+(* reverted.                                                                *)
+Original(v) == IF log[v].op.type = "undo" THEN log[log[v].reverts].op ELSE log[v].op
+
+(* "Conflicts", the two checks of an undo or a redo of v sent from `base`.  *)
+(* What it takes back: every item in the patch it reverts, checked since v  *)
+(* (here that patch changes only `chosen`, so its inverse adds nothing).    *)
+(* The decision it writes: where it puts a branch back in `chosen`, a       *)
+(* `decide` in a request from `base`. Variant undo-footprint-of-entry       *)
+(* judges the original entry's operation since v, the rule before #7;       *)
+(* variant undo-judged-after-entry judges what it writes since v, ignoring  *)
+(* what the user saw at `base`.                                             *)
+RevertConflict(v, base) ==
+    \/ ConflictSince("user", ItemsOf(log[v].patch), v)
+    \/ CASE Break = "undo-footprint-of-entry" ->
+              ConflictSince("user", FootprintBetween("user", Original(v), v), v)
+         [] Break = "undo-judged-after-entry" ->
+              ConflictSince("user", FootprintBetween("user", Writes(v), v), v)
+         [] OTHER -> Writes(v).type = "decide" /\ Conflict("user", Writes(v), base)
+
+(* `undo v` of one of the user's decisions or reopenings, or `redo v` of    *)
+(* its undo, from any `base` the user may send. It puts `chosen` back where *)
+(* it still holds the entry's `to`, else it is refused with                 *)
+(* `nothing-to-undo`.                                                       *)
+RevertDecision ==
     /\ Len(log) < MaxEntries
-    /\ \E v \in DOMAIN log :
-        LET e == log[v]
-            c == CHOOSE c \in e.patch : TRUE
+    /\ \E v \in DOMAIN log, base \in LastBase("user")..Len(log) :
+        LET c == ChangeOf(v)
             patch == {[path |-> c.path, from |-> c.to, to |-> c.from]}
-        IN /\ e.actor = "user"
-           /\ e.op.type \in {"decide", "reopen"}
-           /\ ~\E u \in DOMAIN log : log[u].undoes = v
+            type == IF log[v].op.type = "undo" THEN "redo" ELSE "undo"
+        IN /\ Revertible(v)
            /\ Subject[c.path] = c.to
-           /\ ~ConflictSince("user", FootprintBetween("user", e.op, v) \cup ItemsOf(e.patch), v)
-           /\ log' = Append(log, [actor |-> "user", base |-> LastBase("user"),
-                                  op |-> Op("undo", e.op.x, "chosen", c.from), undoes |-> v, patch |-> patch])
+           /\ ~RevertConflict(v, base)
+           /\ log' = Append(log, [actor |-> "user", base |-> base,
+                                  op |-> Op(type, c.path[1], "chosen", c.from), reverts |-> v, patch |-> patch])
            /\ history' = Append(history, Apply(Subject, patch))
 
 (* The bound is reached: nothing more happens. *)
@@ -262,7 +307,7 @@ Done ==
 
 Next ==
     \/ \E a \in Actors : Request(a)
-    \/ UndoDecision
+    \/ RevertDecision
     \/ Done
 
 Spec == Init /\ [][Next]_vars
@@ -281,11 +326,11 @@ ContextView(f, s) == Restrict(s, {f} \cup Reach(f, s))
 DangerView(f, s) == Restrict(s, Attached({f} \cup Reach(f, s), s))
 
 (* Every entry that leaves a fork decided: a `decide` with a branch, or an  *)
-(* undo that puts a branch back.                                            *)
-UserDecisions == {i \in DOMAIN log : log[i].op.type \in {"decide", "undo"} /\ log[i].op.value # "null"}
+(* undo or a redo that puts a branch back.                                  *)
+UserDecisions ==
+    {i \in DOMAIN log : log[i].op.type \in {"decide", "undo", "redo"} /\ log[i].op.value # "null"}
 
-SeenByDecision(i) ==
-    SeenFrom("user", IF log[i].op.type = "undo" THEN log[i].undoes ELSE log[i].base, i)
+SeenByDecision(i) == Seen("user", i)
 
 (* A decision lands only on the context the user saw: no branch, label,     *)
 (* text or part of the subtree differs from it, whoever changed it.         *)
@@ -325,5 +370,17 @@ EditsKeepTheirQuestion ==
         log[i].op.type \in {"set", "connect", "delete"} =>
             \A f \in Parents(log[i].op.x, At(i - 1)) :
                 Restrict(At(i - 1), {f}) = Restrict(Seen(log[i].actor, i), {f})
+
+(* #7: a note or a danger an agent attached to a decided context never     *)
+(* blocks the user's undo of that decision. When every entry another actor  *)
+(* wrote after the user's decision v attaches a new item, the undo of v is  *)
+(* not refused with `conflict`.                                             *)
+AnnotationsNeverBlockUndo ==
+    \A v \in DOMAIN log, base \in LastBase("user")..Len(log) :
+        (/\ log[v].op.type = "decide"
+         /\ Revertible(v)
+         /\ \A i \in (v + 1)..Len(log) : log[i].actor # "user" => log[i].op.type = "create"
+         /\ ChangeOf(v).from = "null" \/ base = Len(log))
+            => ~RevertConflict(v, base)
 
 =============================================================================
