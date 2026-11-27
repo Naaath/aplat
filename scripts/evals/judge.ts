@@ -139,7 +139,7 @@ ${judgmentItem(pair)}
 
 ## How to answer
 
-Answer yes when the final message shows it holds, no when it shows it does not, unknown when it does not let you tell. Give a quote, verbatim and at most 25 words, from the final message, that decides the answer; leave it empty for unknown. Judge only what is written, not whether the advice is wise.`
+Answer yes when the final message shows it holds, no when it shows it does not, unknown when it does not let you tell. Give a quote, verbatim and at most 25 words, from the final message, that decides the answer; leave it empty for unknown. Then say why, in 2 to 5 sentences: what the message says, and how it holds or falls short of the question. Judge only what is written, not whether the advice is wise.`
 }
 
 type Judged = { checks: Check[]; direction: Direction; panel: Said[]; verdict: Verdict }
