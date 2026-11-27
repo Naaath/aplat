@@ -33,7 +33,7 @@ import { Confirm } from './Confirm.tsx'
 import { Destination } from './Destination.tsx'
 import { attach, branchToNew, connectBranch, projected, startEdit, useGestures } from '../commands/gestures.ts'
 import { chord, commandFor } from '../commands/table.ts'
-import { mountView } from '../commands/view.ts'
+import { mountView, view } from '../commands/view.ts'
 import { SAID } from '../commands/words.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
@@ -209,7 +209,8 @@ function Board() {
     })
     if (ops.length === 0 || !(await send(ops))) return
     useGestures.setState({ said: SAID.tidied(ops.length) })
-    requestAnimationFrame(() => fit())
+    // Framed as the canvas now draws it: this render's `fit` still holds the destination where it stood before.
+    requestAnimationFrame(() => view.fit())
   }
 
   useEffect(() => {
