@@ -5,6 +5,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useViewportStore,
   type NodeChangeset,
   type OnNodeDrag,
 } from '@xyflow/react'
@@ -22,6 +23,7 @@ import {
 } from './boxes.ts'
 import { measured } from './measure.ts'
 import { Menu } from './Menu.tsx'
+import { detailAt, growth, OVERVIEW } from './zoom.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
 import { projected, useGestures } from '../commands/gestures.ts'
@@ -33,8 +35,8 @@ import { Projection } from './Projection.tsx'
 import { Verdict } from './Verdict.tsx'
 import { WORDS } from './words.ts'
 
-/** Fit view stops where the smallest text a box writes, 13 px at zoom 1, is 12 px on screen. */
-const FLOOR = 12 / 13
+/** Fit stops at the outline, where every branch label still shows and decides (zoom.ts). */
+const FLOOR = OVERVIEW
 const PAD = 40
 
 const set = (id: Id, { x, y }: Point): Op => ({
@@ -58,6 +60,10 @@ function Board() {
   const said = useGestures((state) => state.said)
   const projecting = useGestures(projected)
   const flow = useReactFlow<BoxNode, BranchEdge | AttachmentEdge>()
+  // The level of detail follows the zoom; the words a box keeps grow with it (zoom.ts).
+  const zoomed = useViewportStore((state) => state.transform[2])
+  const detail = detailAt(zoomed)
+  const wide = detail === 'overview'
   const [nodes, setNodes] = useState<BoxNode[]>([])
   const drawn = useRef(new Map<Id, Point>())
   const laidOut = useRef(0)
@@ -101,7 +107,7 @@ function Board() {
     setNodes((previous) => {
       const next = toNodes(
         display,
-        { rejected, fresh, createdBy, warnings, at, ranking, changesNothing },
+        { rejected, fresh, createdBy, warnings, at, ranking, changesNothing, wide },
         previous,
         measured,
       )
@@ -112,7 +118,7 @@ function Board() {
       const place = (id: string) => was.get(id) ?? previous.length
       return next.toSorted((a, b) => place(a.id) - place(b.id))
     })
-  }, [display, rejected, fresh, createdBy, warnings, ranking, changesNothing, log, fonts])
+  }, [display, rejected, fresh, createdBy, warnings, ranking, changesNothing, log, fonts, wide])
 
   // The whole subject when it fits at a legible zoom, else as much as the floor shows from its left; from its top
   // either way, so no empty band sits above it, unless that would hide the first box from the left, where the
@@ -123,12 +129,12 @@ function Board() {
     if (!box || shown.length === 0) return
     const bounds = flow.getNodesBounds(shown)
     const [w, h] = [box.clientWidth, box.clientHeight]
-    const zoom = Math.max(FLOOR, Math.min(1, (w - 2 * PAD) / bounds.width, (h - 2 * PAD) / bounds.height))
-    const x = bounds.width * zoom <= w - 2 * PAD ? (w - bounds.width * zoom) / 2 : PAD
+    const scale = Math.max(FLOOR, Math.min(1, (w - 2 * PAD) / bounds.width, (h - 2 * PAD) / bounds.height))
+    const x = bounds.width * scale <= w - 2 * PAD ? (w - bounds.width * scale) / 2 : PAD
     const first = shown.toSorted((a, b) => a.position.x - b.position.x || a.position.y - b.position.y)[0]
     const middle = (first ? first.position.y + (first.height ?? 0) / 2 : bounds.y) - bounds.y
-    const y = middle * zoom + PAD > h - PAD ? h / 2 - middle * zoom : PAD
-    void flow.setViewport({ x: x - bounds.x * zoom, y: y - bounds.y * zoom, zoom }, { duration })
+    const y = middle * scale + PAD > h - PAD ? h / 2 - middle * scale : PAD
+    void flow.setViewport({ x: x - bounds.x * scale, y: y - bounds.y * scale, zoom: scale }, { duration })
   }
 
   // The first boxes show already framed, so none moves under a pointer on its way to it. After that only the user
@@ -196,7 +202,7 @@ function Board() {
     setNodes((all) =>
       toNodes(
         display,
-        { rejected, fresh, createdBy, warnings, at: where.current, ranking, changesNothing },
+        { rejected, fresh, createdBy, warnings, at: where.current, ranking, changesNothing, wide },
         all,
         measured,
       ),
@@ -261,6 +267,8 @@ function Board() {
       <main
         ref={wrapper}
         className={`${styles.canvas} ${framed ? '' : styles.unframed}`}
+        data-detail={detail}
+        style={{ '--grow': growth(zoomed) }}
         aria-label={WORDS.canvas}
         tabIndex={-1}
         onFocus={focused}

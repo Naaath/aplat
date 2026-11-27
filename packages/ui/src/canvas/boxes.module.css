@@ -440,3 +440,76 @@
   opacity: 0;
   pointer-events: none;
 }
+
+/* Semantic zoom (zoom.ts): below the detail level, the words a box keeps grow by --grow to stay 12 px on screen, as
+   many lines as the box holds, the full text in its title; notes and dangers fold into a count on their box. */
+.counts {
+  display: none;
+  gap: 4px;
+}
+.counts > span {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: 99px;
+  font-family: var(--f-mono);
+  font-size: calc(12px * var(--grow, 1));
+  font-weight: 700;
+  line-height: 1.4;
+}
+.notes {
+  background: var(--note-soft);
+  color: var(--note);
+}
+.dangers {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+:global([data-detail='outline']) .counts,
+:global([data-detail='overview']) .counts {
+  display: inline-flex;
+}
+.outcome .counts {
+  position: absolute;
+  right: 8px;
+  top: calc(100% - 10px * var(--grow, 1));
+}
+:global([data-detail='outline']) :is(.fork, .outcome) .text,
+:global([data-detail='overview']) :is(.fork, .outcome) .text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines);
+  overflow: hidden;
+}
+:global([data-detail='outline']) .fork,
+:global([data-detail='overview']) .fork {
+  padding-block: calc(12px * var(--grow));
+  font-size: calc(14px * var(--grow));
+  line-height: calc(17px * var(--grow));
+}
+:global([data-detail='outline']) .outcome,
+:global([data-detail='overview']) .outcome {
+  padding-block: calc(10px * var(--grow));
+  font-size: calc(13px * var(--grow));
+  line-height: calc(16px * var(--grow));
+}
+:global([data-detail='outline']) :is(.rank, .flag, .new, .next, .same, .marker > span),
+:global([data-detail='overview']) :is(.rank, .flag, .new, .next, .same, .marker > span) {
+  font-size: calc(12px * var(--grow));
+}
+/* The rank says the order; the reason and the New mark are words for up close. */
+:global([data-detail='outline']) :is(.next, .new),
+:global([data-detail='overview']) :is(.next, .new) {
+  display: none;
+}
+/* At the outline each branch label keeps one line, the whole label in its title; at the overview, none shows. */
+:global([data-detail='overview']) .port {
+  display: none;
+}
+:global([data-detail='outline']) .port > * {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+  font-size: calc(13px * var(--grow));
+  line-height: calc(16px * var(--grow));
+}

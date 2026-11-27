@@ -66,10 +66,13 @@ function sizeOf(item: Item, lines: Lines): Size {
   return { w: 200, h: Math.max(48, 20 + 16 * lines(item.text, `400 13px ${FAMILY}`, 162)) }
 }
 
-/** What place() keeps clear around a box: a fork's branch labels too, up to the 24 px gap before the next column. */
+/** How wide a fork or an outcome grows at the overview: its column, up to the 24 px gap before the next. */
+const WIDE = 376
+
+/** What place() keeps clear around a box: a fork's or an outcome's whole column, where it widens at the overview. */
 function room(item: Item, lines: Lines): Size {
   const size = sizeOf(item, lines)
-  return item.kind === 'fork' ? { ...size, w: 376 } : size
+  return item.kind === 'fork' || item.kind === 'outcome' ? { ...size, w: WIDE } : size
 }
 
 export function branchState(fork: Fork, branch: BranchIndex): BranchState {
@@ -147,6 +150,8 @@ type Drawn = {
   at: ReadonlyMap<Id, Point>
   ranking: readonly Ranked[]
   changesNothing: ReadonlySet<Id>
+  /** At the overview, forks and outcomes widen into the room their branch labels leave (zoom.ts). */
+  wide: boolean
 }
 
 /**
@@ -155,7 +160,7 @@ type Drawn = {
  */
 export function toNodes(
   subject: Subject,
-  { rejected, fresh, createdBy, warnings, at, ranking, changesNothing }: Drawn,
+  { rejected, fresh, createdBy, warnings, at, ranking, changesNothing, wide }: Drawn,
   previous: readonly BoxNode[],
   lines: Lines,
 ): BoxNode[] {
@@ -166,7 +171,9 @@ export function toNodes(
     .toSorted(([a], [b]) => order(a) - order(b))
     .map(([id, item]): BoxNode => {
       const old = before.get(id)
-      const { w: width, h: height } = sizeOf(item, lines)
+      const size = sizeOf(item, lines)
+      const width = wide && (item.kind === 'fork' || item.kind === 'outcome') ? WIDE : size.w
+      const height = size.h
       return {
         id,
         type: item.kind,

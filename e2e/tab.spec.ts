@@ -43,7 +43,7 @@ test('Tab goes from Done to the first fork to decide and shows it, then to the n
   const owner = agent()
   try {
     // A window short enough that f9, low in its column, starts out of view whatever the opening view frames.
-    await page.setViewportSize({ width: 1440, height: 480 })
+    await page.setViewportSize({ width: 1440, height: 360 })
     await page.goto(owner.start('Tabs', TREE))
     await settled(page)
     await expect(node(page, 'f9')).not.toBeInViewport()

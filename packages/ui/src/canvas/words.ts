@@ -51,6 +51,8 @@ export const boxName = (item: Item) =>
 const SAME = 'Both branches lead to the same thing'
 
 export const WORDS = {
+  counts: (notes: number, dangers: number) =>
+    [notes && plural(notes, 'note'), dangers && plural(dangers, 'danger')].filter(Boolean).join(', '),
   canvas: 'Canvas',
   laying: 'The agent is laying out this subject.',
   box: {
