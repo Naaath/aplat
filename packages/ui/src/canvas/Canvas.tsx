@@ -311,17 +311,48 @@ function Board() {
 
   // A drag commits once, on release, in one request: every box it moved, and every box still unplaced where it is
   // drawn, since the user arranged the canvas they see. Nothing moves on the next load.
-  const dropped: OnNodeDrag<BoxNode> = (_event, _node, moved) => {
+  // A frame carries what it holds: the boxes wholly inside it when its drag starts follow it, and land with it.
+  const carried = useRef(new Map<string, { from: Point; frame: Point }>())
+  const lifted: OnNodeDrag<BoxNode> = (_event, _node, moving) => {
+    carried.current = new Map()
+    for (const frame of moving.filter((node) => node.type === 'frame')) {
+      const [x, y, w, h] = [frame.position.x, frame.position.y, frame.width ?? 0, frame.height ?? 0]
+      for (const node of flow.getNodes()) {
+        const [nw, nh] = [node.width ?? 0, node.height ?? 0]
+        const inside = node.type !== 'frame' && node.position.x >= x && node.position.y >= y
+        if (inside && node.position.x + nw <= x + w && node.position.y + nh <= y + h)
+          carried.current.set(node.id, { from: node.position, frame: frame.position })
+      }
+    }
+  }
+  const carry: OnNodeDrag<BoxNode> = (_event, _node, moving) => {
+    if (carried.current.size === 0) return
+    const frame = moving.find((node) => node.type === 'frame')
+    if (!frame) return
+    setNodes((all) =>
+      all.map((node) => {
+        const held = carried.current.get(node.id)
+        if (!held) return node
+        const [dx, dy] = [frame.position.x - held.frame.x, frame.position.y - held.frame.y]
+        return { ...node, position: { x: held.from.x + dx, y: held.from.y + dy } }
+      }),
+    )
+  }
+
+  const dropped: OnNodeDrag<BoxNode> = (_event, _node, dragged) => {
+    const held = flow.getNodes().filter((node) => carried.current.has(node.id))
+    carried.current = new Map()
+    const moved = [...dragged, ...held.filter((node) => !dragged.some((one) => one.id === node.id))]
     const ops = moved.flatMap((node) => {
       const before = where.current.get(node.data.id)
       const at = { x: Math.round(node.position.x), y: Math.round(node.position.y) }
       return before?.x === at.x && before.y === at.y ? [] : [set(node.data.id, at)]
     })
     if (ops.length === 0) return
-    const dragged = new Set(moved.map((node) => node.data.id))
+    const placed = new Set(moved.map((node) => node.data.id))
     const unplaced = itemsOf(display).flatMap(([id, item]) => {
       const at = where.current.get(id)
-      return item.at === null && !dragged.has(id) && at ? [set(id, at)] : []
+      return item.at === null && !placed.has(id) && at ? [set(id, at)] : []
     })
     void send([...ops, ...unplaced])
   }
@@ -345,6 +376,8 @@ function Board() {
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           onNodesChange={(changes: NodeChangeset<BoxNode>) => setNodes((all) => changes.applyTo(all))}
+          onNodeDragStart={lifted}
+          onNodeDrag={carry}
           onNodeDragStop={dropped}
           onNodeDoubleClick={(_event, node) => startEdit(node.data.id)}
           nodesDraggable={link !== 'stopped'}

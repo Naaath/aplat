@@ -243,6 +243,16 @@ export function attach(id: Id, on: Id): void {
   )
 }
 
+/** A frame resized: where it now starts and its size, one request. */
+export function resizeFrame(id: Id, at: Point, size: { w: number; h: number }): void {
+  const { link } = syncState()
+  if (link === 'stopped') return
+  void send([
+    { type: 'set', path: `${id}.at`, value: { x: Math.round(at.x), y: Math.round(at.y) } },
+    { type: 'set', path: `${id}.size`, value: { w: Math.round(size.w), h: Math.round(size.h) } },
+  ])
+}
+
 /** Opens a box's text for writing on the canvas. */
 export function startEdit(id: Id): void {
   const { display, link } = syncState()
