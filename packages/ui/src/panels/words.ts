@@ -1,6 +1,20 @@
 // Every word the panels write, in one place, in the glossary's words: changing the page's language is this file,
 // with the other folders' words.ts. Pure.
 export const WORDS = {
+  framing: {
+    title: 'Framing',
+    subject: 'Subject',
+    destination: 'Destination: what the subject aims at',
+    given: 'Given, one per line',
+    excluded: 'Excluded, one per line',
+    later: 'What waits',
+    waits: 'Waits',
+    revisit: 'Revisit when',
+    newLater: 'Something to decide later',
+    newRevisit: 'the rest is decided',
+    addLater: 'Add what waits',
+    close: 'Close',
+  },
   inspector: {
     title: 'Selected box',
     kind: { fork: 'Fork', outcome: 'Outcome', note: 'Note', danger: 'Danger', frame: 'Frame' },

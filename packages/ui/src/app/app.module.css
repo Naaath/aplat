@@ -68,6 +68,21 @@
   clip-path: inset(50%);
 }
 
+/* The framing sheet's switch, quiet beside Done. */
+.framing {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  white-space: nowrap;
+}
+.framing[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 /* Done is always in view, and says what it does: it hands the round to the agent. */
 .done {
   flex: none;

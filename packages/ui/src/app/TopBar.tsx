@@ -1,5 +1,6 @@
 import { canClose, closes, progress } from '@aplat/engine'
 import { useShallow } from 'zustand/shallow'
+import { useGestures } from '../commands/gestures.ts'
 import { send, useSync } from '../sync/page.ts'
 import type { SyncState } from '../sync/store.ts'
 import styles from './app.module.css'
@@ -27,6 +28,7 @@ export function TopBar() {
   const { open, decided } = useSync(useShallow((state) => progress(state.display)))
   const turn = useSync(round)
   const stopped = useSync((state) => state.link === 'stopped')
+  const framing = useGestures((state) => state.framing)
   return (
     <header className={styles.top}>
       <h1>{title || WORDS.top.untitled}</h1>
@@ -44,6 +46,14 @@ export function TopBar() {
       >
         {stopped ? WORDS.top.stopped : turn === 'open' ? '' : WHY[turn]}
       </span>
+      <button
+        type="button"
+        className={styles.framing}
+        aria-pressed={framing}
+        onClick={() => useGestures.setState({ framing: !framing })}
+      >
+        {WORDS.top.framing}
+      </button>
       <button
         type="button"
         className={styles.done}

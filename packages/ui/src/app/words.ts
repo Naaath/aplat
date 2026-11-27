@@ -57,6 +57,7 @@ export const WORDS = {
     sent: 'Sent: the agent has this round',
     empty: 'Nothing to send yet',
     stopped: 'This page can no longer change the subject',
+    framing: 'Framing',
     done: 'Done',
     doneWhat: '· send this round to the agent',
   },
