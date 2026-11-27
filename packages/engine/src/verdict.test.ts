@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { changesNothing } from './reduce.ts'
 import { create, danger, fork, id, outcome, session } from './testing.ts'
 import { verdict } from './verdict.ts'
 
@@ -37,5 +38,19 @@ test('once every live user fork is decided, the verdict names what was decided, 
 
 test('a subject with no fork the user decides has no verdict', () => {
   const s = session(SUBJECT.slice(0, 3))
+  expect(verdict(s.subject)).toBeNull()
+})
+
+test('an open fork that changes nothing still holds the verdict back', () => {
+  const s = session([
+    ...SUBJECT,
+    create('f3', fork('Do we print a copy?', 'o3', 'o3')),
+    { type: 'connect', fork: id('f2'), branch: 1, to: id('f3') },
+  ])
+  s.send('user', [
+    { type: 'decide', fork: id('f1'), branch: 0 },
+    { type: 'decide', fork: id('f2'), branch: 1 },
+  ])
+  expect(changesNothing(s.subject)).toEqual(new Set([id('f3')]))
   expect(verdict(s.subject)).toBeNull()
 })

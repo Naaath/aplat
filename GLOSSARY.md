@@ -18,7 +18,7 @@ The words of the domain. Use them in code, UI labels, docs and commits, and avoi
 - **new**: what an agent created or changed since the user's last Done and that still exists; a move alone is not new. Marked "New" on the canvas. Avoid: updated, unread.
 - **projection**: what would stop being live if a fork were decided one way: the forks and outcomes that would fall, and the notes and dangers that fall with them. Shown when hovering a branch. Avoid: preview, simulation.
 - **ranking**: the suggested order of the open live forks: irreversible first, then the fork that rejects the most outcomes whichever branch is picked. Avoid: priority, sort.
-- **changes nothing**: said of a live fork whose two branches lead to the same thing. Flagged, and left out of the ranking. Avoid: useless, redundant.
+- **changes nothing**: said of a live fork whose two branches lead to the same thing: the same forks and outcomes, with the same dangers on them, given what is already decided. Notes do not count. Flagged, and left out of the ranking. Avoid: useless, redundant.
 - **verdict**: the report once every live fork the user decides is decided: what was decided, what the world will decide, the outcomes still possible, the dangers still in play, what waits. In CI, `verdict` is also the job that sums up the others. Avoid: summary, result.
 - **operation**: one change to a subject by one actor: add a fork, decide, attach a note. Avoid: action, event, mutation.
 - **log**: the subject's operations in order, kept as its history. Avoid: journal, history (for the data).

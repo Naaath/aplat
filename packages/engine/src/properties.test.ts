@@ -4,10 +4,21 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import * as fc from 'fast-check'
 import { evaluate, type Evaluation } from './evaluate.ts'
-import { projection, rejected } from './graph.ts'
-import type { Actor, BranchIndex, Entry, Fork, Id, Item, Op, Subject } from './model.ts'
+import { itemsOf, live, projection, rejected } from './graph.ts'
+import {
+  empty,
+  type Actor,
+  type BranchIndex,
+  type Entry,
+  type Fork,
+  type Id,
+  type Item,
+  type Op,
+  type Subject,
+} from './model.ts'
 import { applyOps } from './operations.ts'
 import { applyPatch, replay } from './patch.ts'
+import { changesNothing } from './reduce.ts'
 import { create, danger, fork, id, note, outcome, path, session } from './testing.ts'
 
 // Each property runs hundreds of random sessions: a loaded machine needs more than the default 5 s.
@@ -382,5 +393,87 @@ test('projection: deciding a branch rejects exactly its projection, never the fo
         }
       }
     }),
+  )
+})
+
+// How far back a fork or a twin reaches: mostly the last boxes, so that shapes repeat.
+const aBack = fc.nat({ max: 3 })
+const aBox = fc.oneof(
+  fc.record({ kind: fc.constant('outcome'), text: fc.constantFrom('Manual filing', ' manual  FILING', 'API filing') }),
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      kind: fc.constant('fork'),
+      yes: fc.option(aBack, { nil: null, freq: 8 }),
+      no: fc.option(aBack, { nil: null, freq: 8 }),
+      decidedBy: fc.constantFrom<Fork['decidedBy']>('user', 'user', 'world'),
+      chosen: fc.option(aBranch, { nil: null, freq: 2 }),
+    }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({ kind: fc.constant('twin'), of: aBack, chosen: fc.option(aBranch, { nil: null, freq: 2 }) }),
+  },
+)
+// Acyclic subjects built to repeat themselves, so that forks change nothing often: each box is an outcome from a
+// small pool of texts, a fork over earlier boxes, decided or not, or a twin: a copy of an earlier box, decided its own
+// way, and an open fork over the box and its copy. Dangers from a small pool land on any box.
+const aRepeatingSubject = fc
+  .record({
+    boxes: fc.array(aBox, { minLength: 1, maxLength: 12 }),
+    dangers: fc.array(
+      fc.record({ on: fc.nat(), text: fc.constantFrom('Cannot be recalled', 'CANNOT be recalled ', 'Costly') }),
+      { maxLength: 4 },
+    ),
+  })
+  .map(({ boxes, dangers }): Subject => {
+    const built: Item[] = []
+    const back = (n: number) => built.length - 1 - (n % built.length)
+    const earlier = (n: number | null) => (n === null || built.length === 0 ? null : `b${back(n)}`)
+    for (const box of boxes) {
+      if (box.kind === 'outcome') built.push(outcome(box.text))
+      else if (box.kind === 'fork') {
+        const chosen = box.decidedBy === 'user' ? box.chosen : null
+        built.push(fork('Leave alone?', earlier(box.yes), earlier(box.no), { decidedBy: box.decidedBy, chosen }))
+      } else if (built.length > 0) {
+        const of = back(box.of)
+        const item = built[of] ?? outcome('Manual filing')
+        built.push(item.kind === 'fork' && item.decidedBy === 'user' ? { ...item, chosen: box.chosen } : item)
+        built.push(fork('Leave alone?', `b${of}`, `b${built.length - 1}`))
+      }
+    }
+    const items: Record<Id, Item> = {}
+    built.forEach((item, i) => (items[id(`b${i}`)] = item))
+    dangers.forEach((one, k) => (items[id(`d${k}`)] = danger(`b${one.on % Math.max(built.length, 1)}`, one.text)))
+    return Object.assign(empty(), { items })
+  })
+
+const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ')
+const choose = (subject: Subject, f: Id, chosen: BranchIndex): Subject => {
+  const item = subject.items[f]
+  return item?.kind === 'fork' ? { ...subject, items: { ...subject.items, [f]: { ...item, chosen } } } : subject
+}
+/** What is in play: the texts of the live outcomes and of the dangers not rejected. */
+const inPlay = (subject: Subject) => {
+  const now = live(subject)
+  const off = rejected(subject)
+  const texts = (kind: Item['kind'], keep: (x: Id) => boolean) =>
+    [
+      ...new Set(itemsOf(subject).flatMap(([x, item]) => (item.kind === kind && keep(x) ? [norm(item.text)] : []))),
+    ].toSorted()
+  return { outcomes: texts('outcome', (x) => now.has(x)), dangers: texts('danger', (x) => !off.has(x)) }
+}
+
+test('changes nothing: deciding a flagged open fork either way leaves the same outcomes and dangers in play', () => {
+  fc.assert(
+    fc.property(aRepeatingSubject, (subject) => {
+      const before = inPlay(subject)
+      for (const f of changesNothing(subject)) {
+        const item = subject.items[f]
+        if (item?.kind !== 'fork' || item.decidedBy === 'world' || item.chosen !== null) continue
+        for (const branch of [0, 1] as const) expect(inPlay(choose(subject, f, branch))).toEqual(before)
+      }
+    }),
+    { numRuns: 2000 },
   )
 })
