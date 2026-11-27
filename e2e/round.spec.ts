@@ -124,7 +124,7 @@ test('a refused decision says why in plain words with the hint, and the canvas k
     const alert = page.getByRole('alert')
     await expect(alert).toContainText(`The agent changed “${renamed}”`)
     await expect(alert).toContainText('while your change was on its way, so yours was not applied')
-    await expect(alert).toContainText('changed f2 in entry')
+    await expect(alert).toContainText(`changed “${renamed}” in entry`)
     // The canvas reloaded the agent's version and never claimed the decision.
     await expect(box(page, `Fork: ${renamed}`)).not.toHaveAccessibleName(/decided/)
     await expect(page.getByRole('status').filter({ hasText: 'decided' })).toHaveText(

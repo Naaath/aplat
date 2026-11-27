@@ -7,6 +7,9 @@ import { field, type Refused } from '../sync/store.ts'
 import styles from './app.module.css'
 import { WORDS } from './words.ts'
 
+/** The CLI's hint speaks in ids, for the agent: the page names each box by its text. */
+const named = (hint: string, subject: Subject) => hint.replaceAll(/\b[a-z]+\d+\b/g, (id) => nameOf(subject, id, id))
+
 /** A refusal as the user reads it: what happened to their change, naming the box by its text. */
 function plain({ error, detail }: Refused, subject: Subject): string {
   const name = nameOf(subject, field(detail, 'item'), WORDS.notice.subject)
@@ -19,6 +22,7 @@ function plain({ error, detail }: Refused, subject: Subject): string {
       const reason = field(detail, 'reason')
       if (reason === 'unchanged') return WORDS.notice.unchanged
       if (reason === 'premortem') return WORDS.notice.premortem(name)
+      if (reason === 'no-cycle') return WORDS.notice.loop(name)
       return WORDS.notice.broken
     }
     default:
@@ -77,7 +81,7 @@ export function Notice() {
       {refusal && link !== 'stopped' && (
         <div className={`${styles.notice} ${styles.refused}`} role="alert">
           <p>{plain(refusal, subject)}</p>
-          <p className={styles.hint}>{refusal.hint}</p>
+          <p className={styles.hint}>{named(refusal.hint, subject)}</p>
           <button type="button" onClick={dismiss}>
             {WORDS.notice.dismiss}
           </button>

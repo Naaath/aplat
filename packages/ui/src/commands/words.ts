@@ -16,7 +16,8 @@ export const SAID = {
   written: (text: string) => `Now reads “${text}”.`,
   tidied: (moved: number) => `Tidied: ${moved === 1 ? '1 box' : `${moved} boxes`} moved. Undo puts them back.`,
   connected: (label: string, to: string) => `“${label}” now leads to “${to}”.`,
-  notConnected: (label: string) => `Not connected: “${label}” leads where it led.`,
+  notConnected: (label: string, loop: boolean) =>
+    `Not connected: “${label}” leads where it led${loop ? ', since the new path would loop back' : ''}.`,
   attached: (text: string, on: string) => `“${text}” is now on “${on}”.`,
   notAttached: (text: string) => `Not moved: “${text}” stays where it was.`,
   deleted: (text: string) => `Deleted “${text}”. Undo brings it back.`,

@@ -75,6 +75,7 @@ export const WORDS = {
     unchanged: 'Nothing changed: the subject already holds this.',
     premortem: (name: string) => `${name} is irreversible: it needs a pre-mortem before it can be decided.`,
     broken: 'aplat refused this change: the subject would not hold together.',
+    loop: (name: string) => `Not changed: ${name} would lead back to a box before it, and a path never loops.`,
     refused: (error: string) => `aplat refused this change (${error}).`,
     lost: 'The connection to aplat dropped.',
     silent: 'aplat is not answering.',

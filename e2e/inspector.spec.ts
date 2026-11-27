@@ -24,8 +24,8 @@ test('the inspector renames a branch, recommends one, marks the fork irreversibl
     await settled(page)
     await box(page, `Fork: ${F1}`).click()
     const inspector = page.getByRole('complementary', { name: 'Selected box' })
-    await inspector.getByLabel('Branch 1').fill('Every funder does')
-    await inspector.getByLabel('Branch 1').press('Tab')
+    await inspector.getByLabel('Branch 1', { exact: true }).fill('Every funder does')
+    await inspector.getByLabel('Branch 1', { exact: true }).press('Tab')
     await expect
       .poll(() => f1().branches)
       .toEqual([
@@ -45,6 +45,46 @@ test('the inspector renames a branch, recommends one, marks the fork irreversibl
     await inspector.getByRole('button', { name: 'The world (a circle)' }).click()
     await expect.poll(() => f1()).toMatchObject({ decidedBy: 'world', recommended: null })
     await expect(box(page, `World fork: ${F1}`)).toBeVisible()
+  } finally {
+    owner.stop()
+  }
+})
+
+test('from the keyboard, the inspector points a branch at a box and moves a note; a loop is refused, named by its text', async ({
+  page,
+}) => {
+  const F2 = 'Is the API stable?'
+  const owner = agent()
+  const items = () => fields(fields(owner.aplat(['show', 'filing']).json.subject).items)
+  try {
+    await page.goto(
+      owner.start('Inspector', [
+        { type: 'create', id: 'o1', item: outcome('API filing') },
+        { type: 'create', id: 'o2', item: outcome('Batch filing') },
+        { type: 'create', id: 'f2', item: fork(F2, 'o1', null) },
+        { type: 'create', id: 'f1', item: fork(F1, 'f2', 'o2') },
+        { type: 'create', id: 'n1', item: { kind: 'note', text: 'Checked in March.', on: 'f2' } },
+      ]),
+    )
+    await settled(page)
+    const inspector = page.getByRole('complementary', { name: 'Selected box' })
+    await box(page, `Fork: ${F2}`).focus()
+    await inspector.getByLabel('Branch 2 leads to').selectOption({ label: 'Batch filing' })
+    await expect
+      .poll(() => fields(items().f2).branches)
+      .toEqual([
+        { label: 'Yes', to: 'o1' },
+        { label: 'No', to: 'o2' },
+      ])
+
+    await inspector.getByLabel('Branch 1 leads to').selectOption({ label: F1 })
+    const alert = page.getByRole('alert')
+    await expect(alert).toContainText(`“${F2}” would lead back to a box before it`)
+    await expect(alert).not.toContainText(/\bf\d\b/)
+
+    await box(page, 'Note: Checked in March.').focus()
+    await inspector.getByLabel('Attached to').selectOption({ label: F1 })
+    await expect.poll(() => fields(items().n1).on).toBe('f1')
   } finally {
     owner.stop()
   }

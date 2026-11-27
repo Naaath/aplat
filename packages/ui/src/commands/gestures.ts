@@ -222,7 +222,11 @@ export function connectBranch(fork: Id, branch: BranchIndex, to: Id): void {
   const saved = send([{ type: 'connect', fork, branch, to }])
   const label = from.branches[branch].label
   void saved.then((accepted) =>
-    useGestures.setState({ said: accepted ? SAID.connected(label, target.text) : SAID.notConnected(label) }),
+    useGestures.setState({
+      said: accepted
+        ? SAID.connected(label, target.text)
+        : SAID.notConnected(label, field(syncState().refusal?.detail ?? null, 'reason') === 'no-cycle'),
+    }),
   )
 }
 
