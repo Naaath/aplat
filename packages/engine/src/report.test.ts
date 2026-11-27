@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { canClose, newSinceDone, report } from './report.ts'
+import { agentChanges, canClose, createdBy, newSinceDone, report } from './report.ts'
 import { create, danger, FILING, fork, id, note, outcome, path, session } from './testing.ts'
 
 const done = { type: 'done' } as const
@@ -178,4 +178,68 @@ test('new: what an agent created or changed since the last done and that still s
   expect<string[]>([...newSinceDone(s.log)].toSorted()).toEqual(['f2', 'o6'])
   s.send('user', [done])
   expect(newSinceDone(s.log).size).toBe(0)
+})
+
+test('each item is shown with the actor who created it, whoever edited it since', () => {
+  const s = session(FILING)
+  s.send('user', [create('n9', note('f2', 'Funder X files by phone'))])
+  s.send('agent:b', [{ type: 'set', path: path('n9.text'), value: 'Funder X files by fax' }])
+  s.send('user', [{ type: 'set', path: path('d1.text'), value: 'A filing is final' }])
+  s.send('user', [
+    { type: 'delete', id: id('o3') },
+    { type: 'delete', id: id('n1') },
+  ])
+  s.send('agent:b', [create('o3', outcome('Paper filing'))])
+  const creators = createdBy(s.log)
+  expect(creators.get(id('n9'))).toBe('user')
+  expect(creators.get(id('d1'))).toBe('agent:a')
+  expect(creators.get(id('o3'))).toBe('agent:b')
+  expect(creators.has(id('n1'))).toBe(false)
+  expect(creators.size).toBe(Object.keys(s.subject.items).length)
+})
+
+test('what agents changed is empty before the first done', () => {
+  const s = session(FILING)
+  s.send('agent:a', [{ type: 'set', path: path('o5.text'), value: 'Batch filing, nightly' }])
+  expect(agentChanges(s.log)).toEqual([])
+})
+
+test('what agents changed since the last done: one row per item, in the order of its latest agent write', () => {
+  const s = session(FILING)
+  s.send('user', [done])
+  s.send('agent:a', [{ type: 'set', path: path('f2.text'), value: 'Does each funder have an API?' }])
+  s.send('agent:b', [create('o6', outcome('Paper filing'))])
+  s.send('agent:b', [{ type: 'delete', id: id('n1') }])
+  s.send('agent:a', [{ type: 'set', path: path('f2.recommended'), value: 1 }])
+  expect(agentChanges(s.log)).toEqual<unknown>([
+    { target: 'o6', what: 'created', actor: 'agent:b', v: 4 },
+    { target: 'n1', what: 'deleted', text: '3 schools out of 4 ask for it', actor: 'agent:b', v: 5 },
+    { target: 'f2', what: 'changed', fields: ['text', 'recommended'], actor: 'agent:a', v: 6 },
+  ])
+})
+
+test('what agents changed leaves out moves, the user’s own writes, and items deleted since', () => {
+  const s = session(FILING)
+  s.send('user', [done])
+  s.send('agent:a', [{ type: 'set', path: path('o3.at'), value: { x: 0, y: 400 } }])
+  s.send('user', [{ type: 'set', path: path('o5.text'), value: 'Batch filing' }])
+  s.send('user', [create('n9', note('f2', 'Funder X files by phone'))])
+  s.send('agent:a', [create('o7', outcome('Wait and see'))])
+  s.send('user', [{ type: 'delete', id: id('o7') }])
+  s.send('agent:a', [create('o8', outcome('Courier'))])
+  s.send('agent:a', [{ type: 'delete', id: id('o8') }])
+  s.send('agent:a', [{ type: 'set', path: path('o4.text'), value: 'API filing, daily' }])
+  s.send('user', [{ type: 'delete', id: id('o4') }])
+  expect(agentChanges(s.log)).toEqual([])
+})
+
+test('what agents changed lists the title and each framing field as its own row', () => {
+  const s = session(FILING)
+  s.send('user', [done])
+  s.send('agent:a', [{ type: 'set', path: path('title'), value: 'Filing' }])
+  s.send('agent:a', [{ type: 'set', path: path('framing.given'), value: ['Schools file once a month'] }])
+  expect(agentChanges(s.log)).toEqual<unknown>([
+    { target: 'title', what: 'changed', fields: [], actor: 'agent:a', v: 3 },
+    { target: 'framing.given', what: 'changed', fields: [], actor: 'agent:a', v: 4 },
+  ])
 })

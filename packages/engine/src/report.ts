@@ -1,6 +1,18 @@
-import { targetOf } from './conflicts.ts'
-import { empty, isId, isTop, type BranchIndex, type Entry, type Id, type Json, type Path } from './model.ts'
-import { applyPatch, read, same } from './patch.ts'
+import { targetOf, type Target } from './conflicts.ts'
+import {
+  empty,
+  fieldOf,
+  isId,
+  isTop,
+  type Actor,
+  type BranchIndex,
+  type Entry,
+  type Field,
+  type Id,
+  type Json,
+  type Path,
+} from './model.ts'
+import { applyPatch, read, replay, same } from './patch.ts'
 
 export type Decision = { fork: Id; chosen: BranchIndex | null; label: string | null }
 export type Written = { path: Path; found: Json; left: Json; now?: Json }
@@ -17,24 +29,76 @@ export const canClose = (log: readonly Entry[]): boolean => log.findLastIndex(cl
 const POSITION = /\.(at|size)$/
 
 /**
- * What is new: the items an agent created or changed since the user's last `done` and that still stand, which the
- * page marks. Before the first `done` the whole subject is new, so nothing is. A position carries no meaning, so a
- * move alone marks nothing. Docs/format.md, "Rounds and the report".
+ * Who created each item that exists: the actor of the latest entry that wrote its `$item` from absent. An item
+ * deleted and created again takes its later creator; an undo that brings back a deleted item writes that `$item`,
+ * so the undoing actor becomes its creator.
  */
-export function newSinceDone(log: readonly Entry[]): Set<Id> {
-  const last = log.findLastIndex(closes)
-  if (last < 0) return new Set()
-  const marked = new Set<Id>()
-  for (const entry of log.slice(last + 1)) {
+export function createdBy(log: readonly Entry[]): Map<Id, Actor> {
+  const creators = new Map<Id, Actor>()
+  for (const entry of log) {
     for (const { path, to } of entry.patch) {
-      const target = targetOf(path)
-      if (!target || !isId(target)) continue
-      // A deleted item has nothing left to mark, whoever deleted it.
-      if (path === `${target}.$item` && to === null) marked.delete(target)
-      else if (entry.actor !== 'user' && !POSITION.test(path)) marked.add(target)
+      const id = targetOf(path)
+      if (!path.endsWith('.$item') || !id || !isId(id)) continue
+      if (to === null) creators.delete(id)
+      else creators.set(id, entry.actor)
     }
   }
-  return marked
+  return creators
+}
+
+/** One item, `title` or framing field an agent wrote since the last `done`, with the latest agent entry on it. */
+export type AgentChange = { target: Target; actor: Actor; v: number } & (
+  { what: 'created' } | { what: 'changed'; fields: Field[] } | { what: 'deleted'; text: string }
+)
+
+type Row = { actor: Actor; v: number; fields: Set<Field>; deleted: string | null }
+
+/**
+ * What agents did since the user's last `done`, one row per target in the order of its latest agent write. Before
+ * the first `done` the whole subject is new, so the list is empty. A position carries no meaning, so a move alone is
+ * no change; the user's own writes are not listed, nor an item the user deleted or one created and deleted since.
+ * `deleted` carries the item's text, which the subject no longer holds. Docs/format.md, "Rounds and the report".
+ */
+export function agentChanges(log: readonly Entry[]): AgentChange[] {
+  const last = log.findLastIndex(closes)
+  if (last < 0) return []
+  let subject = replay(log.slice(0, last + 1))
+  const atDone = subject.items
+  const rows = new Map<Target, Row>()
+  for (const entry of log.slice(last + 1)) {
+    const before = subject
+    subject = applyPatch(subject, entry.patch)
+    for (const { path, to } of entry.patch) {
+      const target = targetOf(path)
+      if (!target || POSITION.test(path)) continue
+      const item = path.endsWith('.$item') && isId(target)
+      const deleted = item && to === null ? (before.items[target]?.text ?? '') : null
+      const fields = rows.get(target)?.fields ?? new Set<Field>()
+      // The user's deletion or creation of an item drops its row; their other writes leave it as it was.
+      if (entry.actor === 'user') {
+        if (item) rows.delete(target)
+        continue
+      }
+      rows.delete(target)
+      if (deleted !== null && !(target in atDone)) continue
+      const field = fieldOf(path)
+      if (field) fields.add(field)
+      rows.set(target, { actor: entry.actor, v: entry.v, fields, deleted })
+    }
+  }
+  return [...rows].map(([target, { actor, v, fields, deleted }]): AgentChange => {
+    if (deleted !== null) return { target, what: 'deleted', text: deleted, actor, v }
+    if (isId(target) && !(target in atDone)) return { target, what: 'created', actor, v }
+    return { target, what: 'changed', fields: [...fields], actor, v }
+  })
+}
+
+/**
+ * What is new, which the page marks: the items an agent created or changed since the user's last `done` and that
+ * still stand, the items `agentChanges` lists but for the deleted ones.
+ */
+export function newSinceDone(log: readonly Entry[]): Set<Id> {
+  return new Set(agentChanges(log).flatMap(({ target, what }) => (what !== 'deleted' && isId(target) ? [target] : [])))
 }
 
 /** What the user did in the round that ends at the `done` entry `round`: docs/format.md, "Rounds and the report". */
