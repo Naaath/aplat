@@ -1,0 +1,104 @@
+// The ranking as a list beside the canvas: the open forks in the order to decide them, each decided from its row with
+// a button per branch. The accessible way to decide (WAI-ARIA's tree does not fit a graph, docs/sources.md), and the
+// quick one: a fork read and decided without finding it on the canvas.
+import type { BranchIndex, Fork, Id } from '@aplat/engine'
+import { decide } from '../commands/gestures.ts'
+import { view } from '../commands/view.ts'
+import { why } from '../commands/words.ts'
+import { useSync } from '../sync/page.ts'
+import styles from './panels.module.css'
+import { WORDS } from './words.ts'
+
+function Row({ id, fork, rank, reason }: { id: Id; fork: Fork; rank: number; reason: string }) {
+  const stopped = useSync((state) => state.link === 'stopped')
+  const notes = [
+    fork.irreversible ? WORDS.ranking.irreversible : '',
+    reason,
+    fork.recommended === null ? WORDS.ranking.noRecommendation : '',
+  ]
+  return (
+    <li className={styles.row} aria-labelledby={`rank-${id}`}>
+      <button
+        type="button"
+        className={styles.fork}
+        onClick={() => view.reach(id)}
+        aria-label={WORDS.ranking.show(fork.text)}
+      >
+        <span className={styles.rank}>{rank}</span>
+        <span id={`rank-${id}`} className={styles.question}>
+          {fork.text}
+          <small>{notes.filter(Boolean).join(' · ')}</small>
+        </span>
+      </button>
+      <div className={styles.branches} role="group" aria-labelledby={`rank-${id}`}>
+        {fork.branches.map((branch, index) => {
+          const b: BranchIndex = index === 0 ? 0 : 1
+          return (
+            <button
+              key={b}
+              type="button"
+              className={`${styles.branch} ${fork.recommended === b ? styles.recommended : ''}`}
+              disabled={stopped}
+              onClick={() => decide(id, b)}
+            >
+              {branch.label}
+            </button>
+          )
+        })}
+      </div>
+    </li>
+  )
+}
+
+export function Ranking() {
+  const ranking = useSync((state) => state.ranking)
+  const display = useSync((state) => state.display)
+  const same = useSync((state) => state.changesNothing)
+  const forks = (ids: Iterable<Id>) =>
+    [...ids].flatMap((id) => {
+      const fork = display.items[id]
+      return fork?.kind === 'fork' ? [{ id, fork }] : []
+    })
+  const ranked = ranking.flatMap((one, index) => {
+    const fork = display.items[one.fork]
+    return fork?.kind === 'fork' ? [{ id: one.fork, fork, rank: index + 1, reason: why(one) }] : []
+  })
+  return (
+    <nav className={styles.panel} aria-labelledby="ranking-title">
+      <h2 id="ranking-title">
+        {WORDS.ranking.title} <span className={styles.count}>{ranked.length}</span>
+      </h2>
+      {ranked.length === 0 ? (
+        <p className={styles.quiet}>{WORDS.ranking.none}</p>
+      ) : (
+        <ol className={styles.list}>
+          {ranked.map((row) => (
+            <Row key={row.id} {...row} />
+          ))}
+        </ol>
+      )}
+      {same.size > 0 && (
+        <>
+          <h3 title={WORDS.ranking.sameWhy}>{WORDS.ranking.same}</h3>
+          <ul className={styles.list}>
+            {forks(same).map(({ id, fork }) => (
+              <li key={id}>
+                <button
+                  type="button"
+                  className={styles.fork}
+                  onClick={() => view.reach(id)}
+                  aria-label={WORDS.ranking.show(fork.text)}
+                >
+                  <span className={styles.question}>
+                    {fork.text}
+                    <small>{WORDS.ranking.sameWhy}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </nav>
+  )
+}

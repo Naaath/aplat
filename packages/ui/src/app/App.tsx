@@ -2,6 +2,7 @@
 // features.
 import { useEffect } from 'react'
 import { Canvas } from '../canvas/Canvas.tsx'
+import { Ranking } from '../panels/Ranking.tsx'
 import { useSync } from '../sync/page.ts'
 import styles from './app.module.css'
 import { Changes } from './Changes.tsx'
@@ -37,9 +38,12 @@ export function App() {
     <div className={`${styles.app} ${link === 'stopped' ? styles.halted : ''}`}>
       <TopBar />
       {link === 'stopped' && <Stopped />}
-      <div className={styles.stage}>
-        <Canvas />
-        <Notice />
+      <div className={styles.body}>
+        <div className={styles.stage}>
+          <Canvas />
+          <Notice />
+        </div>
+        <Ranking />
       </div>
       <Changes />
     </div>

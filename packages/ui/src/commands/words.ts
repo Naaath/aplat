@@ -1,5 +1,5 @@
 // Every word the gestures say, in one place, in the glossary's words: changing the page's language is this file.
-import type { Item } from '@aplat/engine'
+import type { Item, Ranked } from '@aplat/engine'
 
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
@@ -52,4 +52,15 @@ export const MENU = {
   undo: 'Undo',
   redo: 'Redo',
   keys: (keys: string, mac: boolean) => keys.replace('Mod', mac ? '⌘' : 'Ctrl'),
+}
+
+/**
+ * Why the first fork of the ranking comes first. `short` fits the box's border: "2+", since either branch rejects 2;
+ * and nothing for an irreversible fork, whose Irreversible flag already says it.
+ */
+export function why({ irreversible, rejects }: Ranked, short = false): string {
+  if (irreversible) return short ? '' : 'irreversible'
+  if (rejects === 0) return 'first from the left'
+  const outcomes = `outcome${rejects === 1 ? '' : 's'}`
+  return short ? `rejects ${rejects}+ ${outcomes}` : `rejects ${rejects} ${outcomes} whichever branch`
 }

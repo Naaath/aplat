@@ -345,7 +345,9 @@ test('long French labels, titles, outcomes and notes read whole, and no tag or l
     const problems = await page.locator('.react-flow__viewport').evaluate(crowding)
     expect(problems).toEqual([])
     await Promise.all(
-      [yes, no, title, end, note].map((text) => expect(page.getByText(text, { exact: true })).toBeVisible()),
+      [yes, no, title, end, note].map((text) =>
+        expect(page.getByRole('main', { name: 'Canvas' }).getByText(text, { exact: true })).toBeVisible(),
+      ),
     )
   } finally {
     owner.stop()
