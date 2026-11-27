@@ -2,6 +2,7 @@
 // its box in the middle of the view, or a note or a danger on the selected box, and opens its text for writing.
 import type { Item } from '@aplat/engine'
 import * as Toolbar from '@radix-ui/react-toolbar'
+import { useGestures } from '../commands/gestures.ts'
 import { tools } from '../commands/table.ts'
 import { view } from '../commands/view.ts'
 import { TOOLS } from '../commands/words.ts'
@@ -19,21 +20,28 @@ const GLYPH: Record<Item['kind'], string> = {
 
 export function Tools() {
   const stopped = useSync((state) => state.link === 'stopped')
+  // A note or a danger hangs on a fork or an outcome: without one selected, its tool says what it needs.
+  const selected = useGestures((state) => state.selected)
+  const kind = useSync((state) => (selected ? state.display.items[selected]?.kind : undefined))
+  const host = kind === 'fork' || kind === 'outcome'
   return (
     <Toolbar.Root className={styles.toolbar} aria-label={TOOLS.label}>
-      {tools().map(({ command, kind }) => (
-        <Toolbar.Button
-          key={kind}
-          className={styles.tool}
-          disabled={stopped}
-          title={`${TOOLS[kind]} (${command.keys[0] ?? ''})`}
-          onClick={() => command.run({ box: view.selected(), self: true })}
-        >
-          <span className={`${styles.glyph} ${GLYPH[kind]}`} aria-hidden="true" />
-          <span>{TOOLS[kind]}</span>
-          <kbd>{command.keys[0]}</kbd>
-        </Toolbar.Button>
-      ))}
+      {tools().map(({ command, kind: tool }) => {
+        const homeless = (tool === 'note' || tool === 'danger') && !host
+        return (
+          <Toolbar.Button
+            key={tool}
+            className={styles.tool}
+            disabled={stopped || homeless}
+            title={homeless ? TOOLS.needsHost(tool) : `${TOOLS[tool]} (${command.keys[0] ?? ''})`}
+            onClick={() => command.run({ box: view.selected(), self: true })}
+          >
+            <span className={`${styles.glyph} ${GLYPH[tool]}`} aria-hidden="true" />
+            <span>{TOOLS[tool]}</span>
+            {homeless ? <small>{TOOLS.pick}</small> : <kbd>{command.keys[0]}</kbd>}
+          </Toolbar.Button>
+        )
+      })}
     </Toolbar.Root>
   )
 }

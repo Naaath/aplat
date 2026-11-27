@@ -100,4 +100,6 @@ export const TOOLS = {
   note: 'Note',
   danger: 'Danger',
   frame: 'Frame',
+  pick: 'select a box',
+  needsHost: (kind: string) => `Select a fork or an outcome to add a ${kind.toLowerCase()} to`,
 }

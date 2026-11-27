@@ -32,6 +32,10 @@
   color: var(--muted);
   cursor: default;
 }
+.tool small {
+  color: var(--muted);
+  font-size: 11px;
+}
 .tool kbd {
   font-family: var(--f-mono);
   font-size: 11px;

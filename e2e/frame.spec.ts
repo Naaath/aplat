@@ -24,6 +24,13 @@ test('dragging a frame carries the boxes inside it, and its corner resizes it, e
           item: { kind: 'frame', text: 'Track: the API', at: { x: -40, y: -40 }, size: { w: 700, h: 220 } },
         },
         { type: 'create', id: 'o3', item: { ...outcome('Courier'), at: { x: 0, y: 400 } } },
+        // A note of a box outside the frame, drawn inside it, and a note of a box inside, drawn outside it.
+        {
+          type: 'create',
+          id: 'n1',
+          item: { kind: 'note', text: 'Couriers cost more.', on: 'o3', at: { x: 300, y: 100 } },
+        },
+        { type: 'create', id: 'n2', item: { kind: 'note', text: 'Checked in March.', on: 'f1', at: { x: 0, y: 260 } } },
       ]),
     )
     await settled(page)
@@ -40,6 +47,8 @@ test('dragging a frame carries the boxes inside it, and its corner resizes it, e
     const [frameAt, forkAt, courierAt] = [fields(items().fr1).at, fields(items().f1).at, fields(items().o3).at]
     expect(fields(forkAt).y).toBe(Number(fields(frameAt).y) + 40)
     expect(courierAt).toEqual({ x: 0, y: 400 })
+    expect(fields(items().n1).at).toEqual({ x: 300, y: 100 })
+    expect(fields(fields(items().n2).at).y).toBe(Number(fields(frameAt).y) + 300)
 
     await frame.click({ position: { x: 12, y: start.height - 12 } })
     const corner = page.locator('.react-flow__node[data-id="fr1"] .react-flow__resize-control.bottom.right').first()

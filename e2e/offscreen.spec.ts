@@ -26,7 +26,7 @@ test('an outcome the agent places off-screen shows a cue on that edge, and the c
     await expect(far).not.toBeInViewport()
 
     const cue = page.getByRole('button', { name: '1 box to the right, 1 new: show the nearest' })
-    await expect(cue).toBeVisible()
+    await expect(cue).toHaveText('→ 1 box, 1 new')
     await cue.click()
     await expect(far).toBeInViewport()
     await expect(cue).toBeHidden()

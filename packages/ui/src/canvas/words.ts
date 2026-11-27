@@ -56,7 +56,8 @@ export const WORDS = {
   edit: (text: string) => `Text of “${text}”`,
   offscreen: {
     arrow: { left: '←', right: '→', top: '↑', bottom: '↓' },
-    fresh: (n: number) => `${n} new`,
+    count: (n: number) => (n === 1 ? '1 box' : `${n} boxes`),
+    fresh: (n: number) => `, ${n} new`,
     label: (side: keyof typeof SIDE, count: number, fresh: number) =>
       `${count === 1 ? '1 box' : `${count} boxes`} ${SIDE[side]}${fresh > 0 ? `, ${fresh} new` : ''}: show the nearest`,
   },
