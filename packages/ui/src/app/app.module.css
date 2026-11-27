@@ -1,12 +1,12 @@
 .app {
   position: relative;
   display: grid;
-  grid-template-rows: 48px minmax(0, 1fr);
+  grid-template-rows: 48px minmax(0, 1fr) auto;
   height: 100%;
 }
 /* A stopped page gives its notice a row of its own, between the top bar and the canvas. */
 .app.halted {
-  grid-template-rows: 48px auto minmax(0, 1fr);
+  grid-template-rows: 48px auto minmax(0, 1fr) auto;
 }
 
 .top {
@@ -135,6 +135,95 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--surface);
+}
+/* What the agent changed: a row of its own under the canvas, so it hides no box; closed, only its heading. */
+.changes {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 13px;
+}
+.changes h2 {
+  margin: 0;
+  font-size: 13px;
+}
+.changes h2 button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 max(16px, env(safe-area-inset-left, 0px));
+  border: 0;
+  background: none;
+  font-weight: 700;
+  text-align: left;
+}
+.changes h2 button::before {
+  content: '';
+  width: 0;
+  height: 0;
+  border-block: 4px solid transparent;
+  border-left: 6px solid var(--muted);
+  transition: transform var(--t);
+}
+.changes h2 button[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+.count {
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 400;
+}
+.changes ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 6px;
+  max-height: 30vh;
+  margin: 0;
+  overflow-y: auto;
+  padding: 0 max(16px, env(safe-area-inset-left, 0px)) 10px;
+  list-style: none;
+}
+.changes li > * {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  height: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
+  text-align: left;
+}
+.changes li > button:hover {
+  border-color: var(--accent);
+}
+.box {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.what {
+  color: var(--muted);
+  font-size: 12px;
+}
+.when {
+  white-space: nowrap;
+}
+/* A deleted box: its text struck through, since nothing on the canvas carries it any more. */
+.gone .box {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.quiet {
+  margin: 0;
+  padding: 0 max(16px, env(safe-area-inset-left, 0px)) 10px;
+  color: var(--muted);
 }
 /* The page stopped for good: it stays until the user opens the new URL. */
 .stopped {
