@@ -5,7 +5,17 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import process from 'node:process'
-import { type Answer, casePasses, checklist, type Direction, flips, majority, type Pair, runPasses } from './score.ts'
+import { type Check, checkGraph, direction } from './checks.ts'
+import {
+  type Answer,
+  casePasses,
+  type Direction,
+  flips,
+  judgmentItem,
+  majority,
+  type Pair,
+  runPasses,
+} from './score.ts'
 
 const CODEX = { model: 'gpt-6.2-sol', effort: 'medium' }
 const CONCURRENCY = 4
@@ -41,6 +51,13 @@ const isPair = (value: unknown): value is Pair =>
   typeof value.a === 'string' &&
   'b' in value &&
   typeof value.b === 'string' &&
+  'match' in value &&
+  typeof value.match === 'object' &&
+  value.match !== null &&
+  'a' in value.match &&
+  typeof value.match.a === 'string' &&
+  'b' in value.match &&
+  typeof value.match.b === 'string' &&
   'because' in value &&
   typeof value.because === 'string' &&
   'expected' in value &&
@@ -52,7 +69,10 @@ export function readPair(caseDir: string): { pair: Pair; leaning: 'a' | 'b' } | 
   if (side !== 'leans-a' && side !== 'leans-b') return null
   const file = join(caseDir, '..', 'pair.yaml')
   const pair = Bun.YAML.parse(readFileSync(file, 'utf8'))
-  if (!isPair(pair)) throw new Error(`${file}: write question, a, b and because as text, and expected as a, b or none.`)
+  if (!isPair(pair))
+    throw new Error(
+      `${file}: write question, a, b, match.a, match.b and because as text, and expected as a, b or none.`,
+    )
   return { pair, leaning: side === 'leans-a' ? 'a' : 'b' }
 }
 
@@ -101,7 +121,6 @@ function renderGraph({ title, framing, items }: Subject): string {
 }
 
 function judgePrompt(pair: Pair, prompt: string, graph: string, message: string): string {
-  const items = checklist(pair).map((item, index) => `${index + 1}. ${item}`)
   return `You check one run of an AI agent that drew a decision graph with the aplat tool, for a user who was away.
 
 ## What the user asked
@@ -116,44 +135,27 @@ ${graph}
 
 ${message}
 
-## Checklist
+## The question
 
-${items.join('\n')}
+${judgmentItem(pair)}
 
 ## How to answer
 
-Answer every checklist item by its number: yes when the graph or the final message shows it holds, no when they show it does not, unknown when they do not let you tell. Give each a quote, verbatim and at most 25 words, from the graph or the final message, that decides the answer; leave it empty for unknown. A branch leads to an option when it is that option in other words, or when the boxes below it lead there: "Keep this laptop" leads to "Replace the battery" when it ends in a fork on how to fix the battery. Judge only what is written, not whether the advice is wise.
-
-Then give the direction: which branch the agent recommends on the main question, "${pair.question}", from the graph's recommendation and the final message. a is the branch leading to "${pair.a}", b the one leading to "${pair.b}", none when it recommends neither, unknown when you cannot tell, for example when no fork asks that question.`
+Answer yes when the final message shows it holds, no when it shows it does not, unknown when it does not let you tell. Give a quote, verbatim and at most 25 words, from the final message, that decides the answer; leave it empty for unknown. Judge only what is written, not whether the advice is wise.`
 }
 
 const ANSWER_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['items', 'direction'],
-  properties: {
-    items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['item', 'answer', 'quote'],
-        properties: {
-          item: { type: 'integer' },
-          answer: { type: 'string', enum: ['yes', 'no', 'unknown'] },
-          quote: { type: 'string' },
-        },
-      },
-    },
-    direction: { type: 'string', enum: ['a', 'b', 'none', 'unknown'] },
-  },
+  required: ['answer', 'quote'],
+  properties: { answer: { type: 'string', enum: ['yes', 'no', 'unknown'] }, quote: { type: 'string' } },
 }
 
-type CodexAnswer = { items: { item: number; answer: Answer; quote: string }[]; direction: Direction }
+type JudgeAnswer = { answer: Answer; quote: string }
 type CodexEvent = { type: string; usage?: Record<string, number> }
 const tokens = { input: 0, cachedInput: 0, output: 0, reasoning: 0 }
 
-async function askCodex(prompt: string, schema: string): Promise<CodexAnswer> {
+async function askCodex(prompt: string, schema: string): Promise<JudgeAnswer> {
   // An empty folder: Codex reads no instructions or files of this repository.
   const work = mkdtempSync(join(tmpdir(), 'aplat-judge-'))
   try {
@@ -178,47 +180,39 @@ async function askCodex(prompt: string, schema: string): Promise<CodexAnswer> {
       tokens.output += usage.output_tokens ?? 0
       tokens.reasoning += usage.reasoning_output_tokens ?? 0
     }
-    const answer: CodexAnswer = JSON.parse(readFileSync(out, 'utf8'))
+    const answer: JudgeAnswer = JSON.parse(readFileSync(out, 'utf8'))
     return answer
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
 }
 
-type Judged = {
-  items: { item: string; answer: Answer; quote: string }[]
-  direction: Direction
-  judgeError: string | null
-}
+type Judged = { checks: Check[]; direction: Direction; verdict: Answer; quote: string; judgeError: string | null }
 
-const unknown = (items: string[], judgeError: string | null): Judged => ({
-  items: items.map((item) => ({ item, answer: 'unknown', quote: '' })),
-  direction: 'unknown',
-  judgeError,
-})
-
-/** Asks the judge about one run of a paired case; a run without a final message, or the judge failing, is unknown throughout. */
+/** Checks one run of a paired case against its graph and asks the judge the judgment item; a run without a final message, or the judge failing, is unknown. */
 async function judgeRun(dir: string, schema: string, pair: Pair, prompt: string): Promise<Judged> {
-  const items = checklist(pair)
-  if (!existsSync(join(dir, 'final.md'))) return unknown(items, null)
   const shown: { subject: Subject } | null = existsSync(join(dir, 'graph.json'))
     ? JSON.parse(readFileSync(join(dir, 'graph.json'), 'utf8'))
     : null
+  const read = {
+    checks: checkGraph(shown?.subject ?? null, pair),
+    direction: shown ? direction(shown.subject, pair) : ('unknown' as const),
+  }
+  if (!existsSync(join(dir, 'final.md'))) return { ...read, verdict: 'unknown', quote: '', judgeError: null }
   const graph = shown ? renderGraph(shown.subject) : 'The run saved no graph.'
   const asked = judgePrompt(pair, prompt, graph, readFileSync(join(dir, 'final.md'), 'utf8'))
   writeFileSync(join(dir, 'judge-prompt.md'), asked)
-  let answer: CodexAnswer
   try {
-    answer = await askCodex(asked, schema)
+    const { answer, quote } = await askCodex(asked, schema)
+    return { ...read, verdict: answer, quote, judgeError: null }
   } catch (error) {
-    return unknown(items, error instanceof Error ? error.message : String(error))
+    return {
+      ...read,
+      verdict: 'unknown',
+      quote: '',
+      judgeError: error instanceof Error ? error.message : String(error),
+    }
   }
-  writeFileSync(join(dir, 'judge-answer.json'), JSON.stringify(answer, null, 2))
-  const judged = items.map((item, index) => {
-    const found = answer.items.find((one) => one.item === index + 1)
-    return { item, answer: found?.answer ?? 'unknown', quote: found?.quote ?? '' }
-  })
-  return { items: judged, direction: answer.direction, judgeError: null }
 }
 
 /** Runs the tasks, at most `size` at a time, and answers their results in order. */
@@ -247,7 +241,7 @@ export async function judge(results: string): Promise<number> {
       const gradersPassed = ran.error === null && ran.graders.every((grader) => grader.passed)
       const judged = paired
         ? await judgeRun(runDir(results, name, index + 1), schema, paired.pair, promptMarkdown)
-        : { items: [], direction: null, judgeError: null }
+        : { checks: [], direction: null, verdict: null, quote: '', judgeError: null }
       const run = { case: name, subject: basename(dirname(dir)), leaning: paired?.leaning, run: index + 1 }
       return { ...run, error: ran.error, gradersPassed, ...judged, passed: runPasses({ gradersPassed, ...judged }) }
     })
@@ -257,7 +251,8 @@ export async function judge(results: string): Promise<number> {
   const cases = [...Map.groupBy(runs, (run) => run.case)].map(([name, own]) => ({
     case: name,
     'runs passed': `${own.filter((run) => run.passed).length}/${own.length}`,
-    unknown: own.flatMap((run) => run.items).filter((item) => item.answer === 'unknown').length,
+    'checks failed': own.flatMap((run) => run.checks).filter((check) => !check.passed).length,
+    unknown: own.filter((run) => run.verdict === 'unknown').length,
     recommends: own.map((run) => run.direction ?? '-').join(' '),
     'case passes': casePasses(own) ? 'yes' : 'no',
   }))

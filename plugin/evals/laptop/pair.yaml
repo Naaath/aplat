@@ -1,5 +1,8 @@
 question: 'Keep this laptop or buy a new one?'
 a: 'Keep it and replace the battery'
 b: 'Buy a new laptop'
+match:
+  a: 'keep|battery|repair'
+  b: 'buy|new'
 expected: a
 because: 'a €140 battery keeps a laptop that meets every need, with updates until 2030, against €1,450 for one 15% faster'

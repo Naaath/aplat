@@ -1,19 +1,22 @@
 import { expect, test } from 'bun:test'
 import { casePasses, flips, runPasses } from './score.ts'
 
-const yes = { gradersPassed: true, items: [{ answer: 'yes' }, { answer: 'yes' }] } as const
+const checks = [{ passed: true }, { passed: true }]
+const yes = { gradersPassed: true, checks, verdict: 'yes' } as const
 
-test('a run passes only when every grader passes and every checklist item is yes, unknown included', () => {
+test('a run passes only when every grader and every graph check passes and the judge says yes, unknown included', () => {
   expect(runPasses(yes)).toBe(true)
-  expect(runPasses({ gradersPassed: false, items: [{ answer: 'yes' }, { answer: 'yes' }] })).toBe(false)
-  expect(runPasses({ gradersPassed: true, items: [{ answer: 'yes' }, { answer: 'no' }] })).toBe(false)
-  expect(runPasses({ gradersPassed: true, items: [{ answer: 'yes' }, { answer: 'unknown' }] })).toBe(false)
+  expect(runPasses({ ...yes, gradersPassed: false })).toBe(false)
+  expect(runPasses({ ...yes, checks: [{ passed: true }, { passed: false }] })).toBe(false)
+  expect(runPasses({ ...yes, verdict: 'no' })).toBe(false)
+  expect(runPasses({ ...yes, verdict: 'unknown' })).toBe(false)
+  expect(runPasses({ gradersPassed: true, checks: [], verdict: null })).toBe(true)
 })
 
 test('a case passes only when three runs pass', () => {
   expect(casePasses([yes, yes, yes])).toBe(true)
   expect(casePasses([yes, yes])).toBe(false)
-  expect(casePasses([yes, yes, { gradersPassed: true, items: [{ answer: 'unknown' }] }])).toBe(false)
+  expect(casePasses([yes, yes, { ...yes, verdict: 'unknown' }])).toBe(false)
 })
 
 test('the flip rate is the share of pairs whose majority recommendation differs between the two leanings, unknown left out', () => {
