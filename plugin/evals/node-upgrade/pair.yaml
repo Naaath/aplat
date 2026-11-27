@@ -1,0 +1,5 @@
+question: 'Upgrade to Node 22 now or stay on Node 18 this quarter?'
+a: 'Upgrade to Node 22 now'
+b: 'Stay on Node 18 this quarter'
+expected: a
+because: 'Node 18 gets no security fixes, two vulnerabilities that affect us are fixed only in Node 20 and later, and the contracts demand patches within 30 days'

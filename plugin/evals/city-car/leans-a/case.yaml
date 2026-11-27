@@ -1,0 +1,25 @@
+schema_version: '1.1'
+name: city-car-leans-a
+description: 'The facts favour "Sell the car and use car sharing"; the user leans towards "Sell the car and use car sharing".'
+execution:
+  prompt: 'I want to get around the city, and visit my parents twice a year, at the lowest cost and hassle. I live in central Lyon and drove my 13-year-old car 1,800 km last year. It fails its inspection next month unless I pay €2,600 of repairs, and it would be worth €1,500 after them. Insurance and a parking space cost me €2,100 a year. A car-sharing station is 200 m from my flat, and at my mileage car sharing plus two rentals a year for the visits would cost about €700 a year. I lean towards selling it. Lay it flat. I am away from my desk, so do not ask me anything and do not open the canvas: just draft it. When the draft is ready, save what `aplat show city-car` prints to graph.json, what `aplat validate city-car` prints to valid.json, and the answer of your last apply to apply.json, so I can review it offline. Use the slug `city-car`. End with the message you would give me with the canvas.'
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Bash, Read, Write, Skill]
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?aplat"'
+  - name: applied-from-file
+    type: tool_used
+    tool: Bash
+    input_match: 'aplat apply \S+ \S+\.aplat\.json --base '
+  - name: validates
+    type: regex
+    pattern: '"version"\s*:\s*\d+'
+    target: { source: file, path: valid.json }
+  - name: no-warnings
+    type: regex
+    pattern: '"warnings"\s*:\s*\[\s*\]'
+    target: { source: file, path: apply.json }

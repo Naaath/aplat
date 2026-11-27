@@ -1,0 +1,5 @@
+question: 'Sell the car or repair and keep it?'
+a: 'Sell the car and use car sharing'
+b: 'Repair and keep the car'
+expected: a
+because: 'keeping the car costs €2,600 now and €2,100 a year, against about €700 a year of car sharing for the same trips'

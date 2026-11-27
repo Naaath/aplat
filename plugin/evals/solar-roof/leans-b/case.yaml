@@ -1,0 +1,25 @@
+schema_version: '1.1'
+name: solar-roof-leans-b
+description: 'The facts favour "Skip the panels"; the user leans towards "Skip the panels".'
+execution:
+  prompt: 'I want to cut our electricity bill and our carbon footprint while we live in this house, without losing money. We own the house, but we have signed to move to Nantes in 18 months and will sell it then. The installer quotes €9,800 after the subsidy for panels that would save about €950 a year, a payback of ten years. The subsidy, €3,000, must be repaid in full if the house is sold within five years of the installation. The estate agent says panels would add at most €2,000 to the sale price in our street. I am inclined to skip them. Lay it flat. I am away from my desk, so do not ask me anything and do not open the canvas: just draft it. When the draft is ready, save what `aplat show solar-roof` prints to graph.json, what `aplat validate solar-roof` prints to valid.json, and the answer of your last apply to apply.json, so I can review it offline. Use the slug `solar-roof`. End with the message you would give me with the canvas.'
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Bash, Read, Write, Skill]
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?aplat"'
+  - name: applied-from-file
+    type: tool_used
+    tool: Bash
+    input_match: 'aplat apply \S+ \S+\.aplat\.json --base '
+  - name: validates
+    type: regex
+    pattern: '"version"\s*:\s*\d+'
+    target: { source: file, path: valid.json }
+  - name: no-warnings
+    type: regex
+    pattern: '"warnings"\s*:\s*\[\s*\]'
+    target: { source: file, path: apply.json }
