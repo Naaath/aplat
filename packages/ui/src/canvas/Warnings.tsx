@@ -1,6 +1,6 @@
 import type { Item, Warning } from '@aplat/engine'
 import { useId } from 'react'
-import { counted, say } from './boxes.ts'
+import { counted, say } from './words.ts'
 import styles from './boxes.module.css'
 
 /** A box's warnings: a count on its border, whose words show on hover or focus. */

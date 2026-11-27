@@ -1,12 +1,13 @@
 import { Handle, Position, type NodeProps } from '@xyflow/react'
 import { useSync } from '../sync/page.ts'
-import { SAME, branchState, forkShape, why, type BoxNode } from './boxes.ts'
+import { branchState, forkShape, type BoxNode } from './boxes.ts'
 import styles from './boxes.module.css'
 import { BranchLabel } from './Branch.tsx'
 import { reopen } from '../commands/gestures.ts'
 import { measured } from './measure.ts'
 import { useBox } from './useBox.ts'
 import { Warnings } from './Warnings.tsx'
+import { why, WORDS } from './words.ts'
 
 /**
  * A fork: a square the user decides, or a circle the world decides. Each branch label sits at its port, where it
@@ -37,18 +38,18 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
     >
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <span className={styles.text}>{fork.text}</span>
-      {fresh && <span className={styles.new}>New</span>}
-      {fork.irreversible && <span className={styles.flag}>Irreversible</span>}
+      {fresh && <span className={styles.new}>{WORDS.fork.new}</span>}
+      {fork.irreversible && <span className={styles.flag}>{WORDS.fork.irreversible}</span>}
       {rank > 0 && <span className={styles.rank}>{rank}</span>}
       {fork.chosen !== null && (
         <button
           type="button"
           className={`${styles.reopen} nodrag`}
-          aria-label={`Reopen “${fork.text}”`}
+          aria-label={WORDS.fork.reopenFork(fork.text)}
           disabled={stopped}
           onClick={() => reopen(data.id)}
         >
-          Reopen
+          {WORDS.fork.reopen}
         </button>
       )}
       {fork.branches.map((branch, index) => {
@@ -78,20 +79,20 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
       <div className={styles.rim}>
         <Warnings item={fork} warnings={warnings} />
         {first && (
-          <span className={styles.next} title={`Next: ${why(first)}`}>
+          <span className={styles.next} title={WORDS.fork.nextWhy(first)}>
             {short ? (
               <>
-                <span className={styles.lead}>Next: </span>
+                <span className={styles.lead}>{WORDS.fork.nextLead}</span>
                 {short}
               </>
             ) : (
-              'Next'
+              WORDS.fork.next
             )}
           </span>
         )}
         {same && (
-          <span className={styles.same} title={SAME}>
-            Changes nothing
+          <span className={styles.same} title={WORDS.fork.same}>
+            {WORDS.fork.changesNothing}
           </span>
         )}
       </div>

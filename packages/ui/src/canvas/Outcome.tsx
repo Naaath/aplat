@@ -4,6 +4,7 @@ import type { BoxNode } from './boxes.ts'
 import styles from './boxes.module.css'
 import { useBox } from './useBox.ts'
 import { Warnings } from './Warnings.tsx'
+import { WORDS } from './words.ts'
 
 /**
  * An outcome: where a path ends, drawn as the decision-tree triangle whose point meets the branches that lead to it,
@@ -22,7 +23,7 @@ export function Outcome({ data, selected }: NodeProps<BoxNode>) {
       </svg>
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <span className={styles.text}>{item.text}</span>
-      {fresh && <span className={styles.new}>New</span>}
+      {fresh && <span className={styles.new}>{WORDS.fork.new}</span>}
       <Warnings item={item} warnings={warnings} />
     </div>
   )

@@ -29,6 +29,7 @@ import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
 import { Projection } from './Projection.tsx'
 import { Verdict } from './Verdict.tsx'
+import { WORDS } from './words.ts'
 
 /** Fit view stops where the smallest text a box writes, 13 px at zoom 1, is 12 px on screen. */
 const FLOOR = 12 / 13
@@ -251,7 +252,7 @@ function Board() {
     <main
       ref={wrapper}
       className={`${styles.canvas} ${framed ? '' : styles.unframed}`}
-      aria-label="Canvas"
+      aria-label={WORDS.canvas}
       tabIndex={-1}
       onKeyDown={keys}
       onFocus={focused}
@@ -280,7 +281,7 @@ function Board() {
       </ReactFlow>
       {empty && (
         <div className={styles.empty}>
-          <p>The agent is laying out this subject.</p>
+          <p>{WORDS.laying}</p>
           {display.framing.destination && <p className={styles.destination}>{display.framing.destination}</p>}
         </div>
       )}
