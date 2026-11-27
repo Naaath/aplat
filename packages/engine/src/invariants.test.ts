@@ -31,6 +31,17 @@ test('no-cycle: refuses a branch back to a fork above, naming a fork on the cycl
   )
 })
 
+test('no-cycle: names the fork whose branch the request pointed back, whichever fork was created first', () => {
+  const s = session([
+    create('f1', fork('Do we host in France?', null, null)),
+    create('f2', fork('Is the provider certified?', null, null)),
+    { type: 'connect', fork: id('f1'), branch: 0, to: id('f2') },
+  ])
+  expect(s.send('user', [{ type: 'connect', fork: id('f2'), branch: 1, to: id('f1') }])).toEqual(
+    refused('no-cycle', 'f2'),
+  )
+})
+
 test('no-cycle: refuses a fork that leads to itself', () => {
   const s = session(FILING)
   expect(s.send('agent:a', [{ type: 'connect', fork: id('f2'), branch: 0, to: id('f2') }])).toEqual(
