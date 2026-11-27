@@ -67,3 +67,29 @@ test('deciding the last fork shows the verdict; Close hides it until the subject
     owner.stop()
   }
 })
+
+test('the verdict copies as it reads, to paste into a note or a message', async ({ browser }) => {
+  const owner = agent()
+  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })
+  try {
+    const page = await context.newPage()
+    await page.goto(
+      owner.start('Verdict', [
+        { type: 'create', id: 'o1', item: outcome('API filing') },
+        { type: 'create', id: 'o3', item: outcome('Manual filing on the portal') },
+        { type: 'create', id: 'f1', item: fork(F1, 'o1', 'o3') },
+      ]),
+    )
+    await settled(page)
+    await page.getByRole('button', { name: `Decide “No” on “${F1}”` }).click()
+    const verdict = page.getByRole('region', { name: 'Everything is decided' })
+    await verdict.getByRole('button', { name: 'Copy the verdict' }).click()
+    await expect(page.getByRole('status').filter({ hasText: 'copied' })).toHaveText('The verdict is copied.')
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      'Everything is decided\nOutcome: Manual filing on the portal',
+    )
+  } finally {
+    await context.close()
+    owner.stop()
+  }
+})
