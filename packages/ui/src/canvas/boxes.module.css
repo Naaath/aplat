@@ -217,8 +217,13 @@
   left: -8px;
   background: var(--accent);
 }
+/* A note's kind is written at its top left: its New mark goes to the right. */
+:is(.note, .danger) .new {
+  left: auto;
+  right: -8px;
+}
 .flag {
-  right: 10px;
+  right: 4px;
   background: var(--danger);
 }
 
@@ -285,8 +290,9 @@
   color: var(--muted);
 }
 
-/* A fork's bottom border is one row, left to right: its warnings, the ranking's word on it, Reopen. Laid out in a row,
-   none can cover another; the ranking's word shortens, its full text in its title, when the row runs out. */
+/* A fork's bottom border is one row, left to right: its warnings, then the ranking's word on it or "Changes nothing",
+   never both. Laid out in a row, none can cover another; the ranking's word shortens, its full text in its title,
+   when the row runs out. */
 .rim {
   position: absolute;
   left: 8px;
@@ -303,9 +309,6 @@
   flex: none;
   pointer-events: auto;
 }
-.rim > .reopen {
-  margin-right: 8px;
-}
 /* Beside the warnings, the reason drops "Next:", which the disc on the top border already says. */
 .rim:has(.warned) .lead {
   display: none;
@@ -317,8 +320,8 @@
   margin-right: auto;
 }
 
-/* The ranking: a numbered disc on the top border, the first fork's reason on its bottom border, and a dashed
-   "Changes nothing" where a rank would be, or on the bottom border when Irreversible holds the top. */
+/* The fork's place in the deciding sits on its top border, clear of New: its rank while open, Reopen once decided.
+   The first fork's reason and a dashed "Changes nothing" sit on its bottom border. */
 .rank,
 .next {
   font-family: var(--f-mono);
@@ -332,7 +335,7 @@
 .rank {
   position: absolute;
   top: -10px;
-  left: 30px;
+  left: 36px;
   min-width: 20px;
   height: 20px;
   border: 1px solid var(--surface);
@@ -351,9 +354,6 @@
   white-space: nowrap;
 }
 .same {
-  position: absolute;
-  top: -9px;
-  left: 30px;
   padding: 0 6px;
   border: 1px dashed var(--muted);
   border-radius: 99px;
@@ -364,9 +364,6 @@
   font-style: normal;
   font-weight: 400;
   line-height: 16px;
-}
-.rim > .same {
-  position: static;
 }
 
 /* A branch label at its port, where its wire leaves; an empty branch's on a dashed stub. */
@@ -396,6 +393,11 @@
    a note into a danger and back the same way, at the end of the note's last row. */
 .swap {
   margin-left: auto;
+}
+.reopen {
+  position: absolute;
+  top: -12px;
+  left: 36px;
 }
 .reopen,
 .swap {
