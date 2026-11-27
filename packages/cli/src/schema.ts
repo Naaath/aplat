@@ -10,6 +10,7 @@ import {
   type Json,
   type Op,
   type Path,
+  type Revert,
 } from '@aplat/engine'
 import { z } from 'zod'
 
@@ -85,7 +86,9 @@ const frame = z.strictObject({
 })
 const item: z.ZodType<Item> = z.discriminatedUnion('kind', [fork, outcome, note, danger, frame])
 
-const op: z.ZodType<Op> = z.discriminatedUnion('type', [
+const v = z.number().int().positive()
+
+const op: z.ZodType<Op | Revert> = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('create'), id, item }),
   z.strictObject({ type: z.literal('delete'), id }),
   z.strictObject({ type: z.literal('set'), path, value: json }),
@@ -93,10 +96,28 @@ const op: z.ZodType<Op> = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('decide'), fork: id, branch: branchIndex }),
   z.strictObject({ type: z.literal('reopen'), fork: id }),
   z.strictObject({ type: z.literal('done') }),
+  z.strictObject({ type: z.literal('undo'), v }),
+  z.strictObject({ type: z.literal('redo'), v }),
 ])
 
-/** What `aplat apply` reads: a JSON array of operations. */
-export const Ops = z.array(op).min(1, 'send at least one operation')
+const isRevert = (one: Op | Revert): one is Revert => one.type === 'undo' || one.type === 'redo'
+const isOp = (one: Op | Revert): one is Op => !isRevert(one)
+
+/** What `aplat apply` reads: a JSON array of operations, or one `undo` or `redo` alone. */
+export const Ops = z
+  .array(op)
+  .min(1, 'send at least one operation')
+  .transform((ops, ctx): Op[] | [Revert] => {
+    const [first] = ops
+    if (ops.length === 1 && first && isRevert(first)) return [first]
+    if (ops.every(isOp)) return ops
+    ctx.addIssue({
+      code: 'custom',
+      path: [ops.findIndex(isRevert)],
+      message: 'an undo or a redo is alone in its request',
+    })
+    return z.NEVER
+  })
 
 /** An agent's session name, as `agent:<session>` carries it. */
 export const SESSION = /^[\w.-]{1,128}$/
@@ -117,13 +138,13 @@ const change = z.strictObject({ path, from: json, to: json })
 /** One line of `<slug>/log.jsonl`: docs/format.md, "The log". */
 export const Stored = z.strictObject({
   formatVersion: z.literal(FORMAT_VERSION),
-  v: z.number().int().positive(),
+  v,
   at: z.iso.datetime(),
   actor,
   key: z.string(),
   hash: z.string(),
   base: version,
-  ops: z.array(op),
+  ops: Ops,
   patch: z.array(change),
   kept: z.array(path),
 })

@@ -1,5 +1,5 @@
 // Every refusal the CLI prints: a stable code, its exit code, a detail and a hint that names the fix.
-import type { Evaluation, Invalid, Json, Op } from '@aplat/engine'
+import type { Evaluation, Invalid, Json, Ops } from '@aplat/engine'
 
 /** Each error code and the exit it gives, as the error table of docs/format.md lists them [guard: scripts/guards/errors.ts]. */
 export const ERRORS = {
@@ -83,9 +83,9 @@ export type Malformed =
 
 type EngineRefusal = Extract<Evaluation, { ok: false }>
 
-const opName = (ops: readonly Op[], index: number) => `operation ${index} (${ops[index]?.type ?? 'missing'})`
+const opName = (ops: Ops, index: number) => `operation ${index} (${ops[index]?.type ?? 'missing'})`
 
-function invalidHint(detail: Invalid | Malformed, ops: readonly Op[], slug: string, version: number): string {
+function invalidHint(detail: Invalid | Malformed, ops: Ops, slug: string, version: number): string {
   switch (detail.reason) {
     case 'malformed':
       return `Fix the request where each issue points, then send it again; aplat schema prints the operations' JSON Schema.`
@@ -122,7 +122,7 @@ function invalidHint(detail: Invalid | Malformed, ops: readonly Op[], slug: stri
 }
 
 /** The engine's refusal as the CLI prints it, with the hint an agent needs to recover. */
-export function refusedBy(refusal: EngineRefusal, ops: readonly Op[], slug: string, version: number): Refused {
+export function refusedBy(refusal: EngineRefusal, ops: Ops, slug: string, version: number): Refused {
   switch (refusal.error) {
     case 'conflict': {
       const { item, v, actor } = refusal.detail

@@ -9,16 +9,10 @@ test('flags every row of the operations table that differs from the engine, with
     '7 create has fields item in docs/format.md, id, item in the engine',
     '13 rename is in docs/format.md, not in the engine',
     ' reopen is in the engine, not in docs/format.md',
+    ' redo is in the engine, not in docs/format.md',
   ])
 })
 
-test('allows undo and redo only as planned operations, which name their issue', () => {
-  const planned = check(fixture('bad')).find(({ message }) => message.startsWith('rename'))
-  expect(planned?.fix).toBe(
-    'add rename to the Op union of packages/engine/src/model.ts, or delete its row; only undo (#15), redo (#15) may be planned',
-  )
-})
-
-test('accepts a table equal to the engine, planned operations aside', () => {
+test('accepts a table equal to the engine', () => {
   expect(check(fixture('good'))).toEqual([])
 })

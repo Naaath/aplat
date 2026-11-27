@@ -147,6 +147,34 @@ test('a conflict names the item, the entry and the actor, and its hint names the
   expect(String(stale.json.hint)).toContain('--base 2')
 })
 
+test('an agent undoes its own entry and gets the paths another session moved since as kept; a refused undo exits 2', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  w.aplat(['apply', 's', '-', '--base', '0'], { stdin: json(FILING) })
+  const edit = json([
+    { type: 'set', path: 'o3.text', value: 'Portal' },
+    { type: 'set', path: 'o3.at', value: { x: 1, y: 1 } },
+  ])
+  w.aplat(['apply', 's', '-', '--base', '1'], { stdin: edit })
+  const move = json([{ type: 'set', path: 'o3.at', value: { x: 2, y: 2 } }])
+  w.aplat(['apply', 's', '-', '--base', '2'], { stdin: move, env: { CLAUDE_CODE_SESSION_ID: 'b' } })
+  const undone = w.aplat(['apply', 's', '-', '--base', '3'], { stdin: json([{ type: 'undo', v: 2 }]) })
+  expect(undone).toMatchObject({
+    code: 0,
+    json: { v: 4, ops: [{ type: 'undo', v: 2 }], patch: [{ path: 'o3.text', to: 'Manual filing on the portal' }] },
+  })
+  expect(undone.json.kept).toEqual(['o3.at'])
+  const refused = w.aplat(['apply', 's', '-', '--base', '4'], { stdin: json([{ type: 'undo', v: 3 }]) })
+  expect(refused).toMatchObject({ code: 2, json: { error: 'not-on-stack', detail: { v: 3 } } })
+  const mixed = w.aplat(['apply', 's', '-', '--base', '4'], {
+    stdin: json([{ type: 'undo', v: 2 }, ...JSON.parse(move)]),
+  })
+  expect(mixed).toMatchObject({
+    code: 2,
+    json: { detail: { reason: 'malformed', issues: [{ problem: 'an undo or a redo is alone in its request' }] } },
+  })
+})
+
 test('the same apply sent twice is one request; a key reused for other operations is refused', () => {
   const w = workspace()
   w.aplat(['new', 's'])

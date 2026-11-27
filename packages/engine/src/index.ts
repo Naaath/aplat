@@ -22,6 +22,7 @@ export {
   type Later,
   type Note,
   type Op,
+  type Ops,
   type Outcome,
   type Path,
   type Point,
