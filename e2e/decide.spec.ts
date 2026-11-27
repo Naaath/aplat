@@ -315,8 +315,18 @@ for (const colorScheme of ['light', 'dark'] as const) {
           by: 'backgroundColor',
         },
         { name: 'irreversible', hue: OKABE_ITO.vermillion, at: f3.getByText('Irreversible'), by: 'backgroundColor' },
-        { name: 'note', hue: OKABE_ITO_MORE.yellow, at: page.getByText('Note', { exact: true }), by: 'color' },
-        { name: 'danger', hue: OKABE_ITO.vermillion, at: page.getByText('Danger', { exact: true }), by: 'color' },
+        {
+          name: 'note',
+          hue: OKABE_ITO_MORE.yellow,
+          at: page.getByRole('main', { name: 'Canvas' }).getByText('Note', { exact: true }),
+          by: 'color',
+        },
+        {
+          name: 'danger',
+          hue: OKABE_ITO.vermillion,
+          at: page.getByRole('main', { name: 'Canvas' }).getByText('Danger', { exact: true }),
+          by: 'color',
+        },
       ] as const
       // Polled: a decided label's fill eases over 120 ms.
       const wrong = async () =>

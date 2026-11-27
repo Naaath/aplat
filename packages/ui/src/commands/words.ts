@@ -14,6 +14,7 @@ export const SAID = {
   swapped: (text: string, kind: Item['kind']) => `“${text}” is now a ${kind}.`,
   notSwapped: (text: string, kind: Item['kind']) => `Not changed: “${text}” stays a ${kind}.`,
   written: (text: string) => `Now reads “${text}”.`,
+  created: (kind: Item['kind']) => `New ${kind}: write its text, Enter to keep it.`,
   notWritten: (text: string) => `Not changed: “${text}” stays as it was.`,
 }
 
@@ -50,6 +51,8 @@ export const MENU = {
   reopen: 'Reopen',
   swap: (kind: 'note' | 'danger') => (kind === 'note' ? 'Make it a danger' : 'Make it a note'),
   zoomBox: 'Zoom to this box',
+  newHere: (kind: string) => `New ${kind} here`,
+  attach: (kind: 'note' | 'danger') => `Add a ${kind}`,
   edit: 'Edit the text',
   fit: 'Show the whole subject',
   undo: 'Undo',
@@ -66,4 +69,25 @@ export function why({ irreversible, rejects }: Ranked, short = false): string {
   if (rejects === 0) return 'first from the left'
   const outcomes = `outcome${rejects === 1 ? '' : 's'}`
   return short ? `rejects ${rejects}+ ${outcomes}` : `rejects ${rejects} ${outcomes} whichever branch`
+}
+
+/** What a box the user creates says until they write its text. */
+export const NEW = {
+  fork: 'New question?',
+  outcome: 'New outcome',
+  note: 'New note',
+  danger: 'New danger',
+  frame: 'New frame',
+  yes: 'Yes',
+  no: 'No',
+}
+
+/** The toolbar's tools, by what they create. */
+export const TOOLS = {
+  label: 'Tools',
+  fork: 'Fork',
+  outcome: 'Outcome',
+  note: 'Note',
+  danger: 'Danger',
+  frame: 'Frame',
 }

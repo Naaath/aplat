@@ -8,7 +8,9 @@ import {
   type BranchIndex,
   type Entry,
   type Id,
+  type Item,
   type Ops,
+  type Point,
   type Revert,
   type Subject,
 } from '@aplat/engine'
@@ -16,7 +18,8 @@ import { create } from 'zustand'
 import { caughtUp, revert, send, syncState } from '../sync/page.ts'
 import { field } from '../sync/store.ts'
 import { view } from './view.ts'
-import { GESTURE, quote, SAID, TAKEN } from './words.ts'
+import { freshId } from './ids.ts'
+import { GESTURE, NEW, quote, SAID, TAKEN } from './words.ts'
 
 type Gestures = {
   /**
@@ -154,6 +157,40 @@ export const cancel = () => useGestures.setState({ confirming: null })
 
 /** What has the focus when a gesture opens a dialog, to give it back once the dialog closes. */
 const focused = () => (document.activeElement instanceof HTMLElement ? document.activeElement : null)
+
+/**
+ * Creates a box, at `at` or, for a note or a danger, under the box it is `on`; then opens its text for writing. A
+ * fork comes with its two branches leading nowhere yet, for the user or the agent to connect.
+ */
+export function createBox(kind: Item['kind'], on: Id | null, at: Point | null): void {
+  const { display, link } = syncState()
+  if (link === 'stopped') return
+  const id = freshId(display, kind)
+  const text = NEW[kind]
+  const item: Item =
+    kind === 'fork'
+      ? {
+          kind,
+          text,
+          decidedBy: 'user',
+          irreversible: false,
+          premortem: null,
+          recommended: null,
+          chosen: null,
+          branches: [
+            { label: NEW.yes, to: null },
+            { label: NEW.no, to: null },
+          ],
+          at,
+        }
+      : kind === 'note' || kind === 'danger'
+        ? { kind, text, on, at: on ? null : at }
+        : kind === 'frame'
+          ? { kind, text, at, size: { w: 400, h: 260 } }
+          : { kind, text, at }
+  void send([{ type: 'create', id, item }])
+  useGestures.setState({ editing: id, said: SAID.created(kind) })
+}
 
 /** Opens a box's text for writing on the canvas. */
 export function startEdit(id: Id): void {

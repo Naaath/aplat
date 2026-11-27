@@ -210,6 +210,19 @@ function Board() {
         else void flow.fitView({ nodes: chosen, maxZoom: 1.5, padding: 0.3, duration: motion() })
       },
       deselect: () => setNodes((all) => all.map((node) => ({ ...node, selected: false }))),
+      center: () => {
+        const box = wrapper.current?.getBoundingClientRect()
+        const at = flow.screenToFlowPosition({
+          x: (box?.left ?? 0) + (box?.width ?? 0) / 2,
+          y: (box?.top ?? 0) + (box?.height ?? 0) / 2,
+        })
+        return { x: Math.round(at.x), y: Math.round(at.y) }
+      },
+      selected: () => flow.getNodes().find((node) => node.selected)?.data.id ?? null,
+      toCanvas: (x, y) => {
+        const at = flow.screenToFlowPosition({ x, y })
+        return { x: Math.round(at.x), y: Math.round(at.y) }
+      },
     })
   })
 
