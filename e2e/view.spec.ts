@@ -107,7 +107,7 @@ test('long branch labels never overlap a box or each other, and read in full on 
           return { name: el.textContent ?? '', left: r.left, right: r.right, top: r.top, bottom: r.bottom }
         }),
       )
-    const labels = await rects('.react-flow__node [title]')
+    const labels = await rects('.react-flow__node button[title]')
     const boxes = await rects('.react-flow__node > div')
     expect(labels).toHaveLength(4)
     type Rect = (typeof labels)[number]
@@ -120,7 +120,7 @@ test('long branch labels never overlap a box or each other, and read in full on 
     )
     expect(overlaps).toEqual([])
 
-    const long = page.locator('.react-flow__node [title]').filter({ hasText: 'On the laptop' })
+    const long = page.locator('.react-flow__node button[title]').filter({ hasText: 'On the laptop' })
     await expect(long).toHaveAttribute('title', /On the laptop, before each release/)
     await long.hover()
     await expect

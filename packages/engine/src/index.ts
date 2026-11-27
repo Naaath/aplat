@@ -32,6 +32,8 @@ export {
 export { applyOps, OPERATIONS, type OpProblem } from './operations.ts'
 export { replay } from './patch.ts'
 export { place } from './place.ts'
+export { ranking, type Ranked } from './ranking.ts'
+export { changesNothing } from './reduce.ts'
 export {
   agentChanges,
   canClose,
