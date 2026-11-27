@@ -4,6 +4,12 @@
   min-height: 0;
   background: var(--canvas);
 }
+/* Until the first framing, the boxes are laid out but not shown. React Flow writes each node's visibility inline,
+   which only !important overrides. */
+.unframed :global(.react-flow__viewport),
+.unframed :global(.react-flow__node) {
+  visibility: hidden !important;
+}
 .canvas:focus-visible {
   outline-offset: -2px;
 }
