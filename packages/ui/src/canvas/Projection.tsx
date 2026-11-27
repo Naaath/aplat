@@ -2,7 +2,7 @@
 import type { Id } from '@aplat/engine'
 import { useSync } from '../sync/page.ts'
 import styles from './canvas.module.css'
-import { plural, projected, useGestures } from './gestures.ts'
+import { plural, projected, useGestures } from '../commands/gestures.ts'
 
 export function Projection({ falls }: { falls: ReadonlySet<Id> }) {
   const projecting = useGestures(projected)

@@ -1,7 +1,7 @@
 // What went wrong, in plain words, with the CLI's hint underneath; the connection when it drops; and the page
 // stopped for good, with what it could not save, above the canvas so it hides no box.
 import type { Subject } from '@aplat/engine'
-import { gesture, nameOf } from '../canvas/gestures.ts'
+import { gesture, nameOf } from '../commands/gestures.ts'
 import { dismiss, useSync } from '../sync/page.ts'
 import { field, type Refused } from '../sync/store.ts'
 import styles from './app.module.css'

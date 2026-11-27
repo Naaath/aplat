@@ -23,7 +23,8 @@ import {
 import { measured } from './measure.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
-import { cancel, decide, projected, takeBack, useGestures } from './gestures.ts'
+import { cancel, decide, projected, takeBack, useGestures } from '../commands/gestures.ts'
+import { mountView } from '../commands/view.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
 import { Projection } from './Projection.tsx'
@@ -38,10 +39,6 @@ const set = (id: Id, { x, y }: Point): Op => ({
   path: `${id}.at`,
   value: { x: Math.round(x), y: Math.round(y) },
 })
-
-/** Moves the canvas to a box and selects it, from outside the canvas; the mounted board answers it. */
-let reach: (id: Id) => void = () => {}
-export const goTo = (id: Id) => reach(id)
 
 const motion = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180)
 
@@ -163,7 +160,7 @@ function Board() {
   }
 
   useEffect(() => {
-    reach = focusBox
+    mountView({ reach: focusBox })
   })
 
   // A box reached with Tab is selected, as a click selects it: the keys act on it and its Reopen shows. A focus

@@ -18,7 +18,9 @@ test('flags every import a workspace policy forbids, with its fix', () => {
     'packages/ui/src/Canvas.tsx:3 bun imported in packages/ui',
     'packages/ui/src/canvas/Fork.tsx:1 packages/ui/src/canvas/ imports app/',
     'packages/ui/src/canvas/Fork.tsx:2 packages/ui/src/canvas/ imports panels/',
+    'packages/ui/src/commands/table.ts:1 packages/ui/src/commands/ imports canvas/',
     'packages/ui/src/sync/store.ts:1 packages/ui/src/sync/ imports canvas/',
+    'packages/ui/src/sync/store.ts:2 packages/ui/src/sync/ imports commands/',
   ])
 })
 
@@ -32,9 +34,22 @@ test('tells an engine test to declare the package it imports as a devDependency'
   expect(undeclared?.fix).toBe('declare zod in the devDependencies of packages/engine/package.json, or test without it')
 })
 
-test('tells a page feature that imports another to move the shared code to sync/ or compose in app/', () => {
+test('tells a page feature that imports another to move the shared code to commands/ or sync/, or compose in app/', () => {
   const crossing = check(fixture('bad')).find((violation) => violation.message.endsWith('imports panels/'))
-  expect(crossing?.fix).toBe('features never import each other: move what both need to sync/, or compose them in app/')
+  expect(crossing?.fix).toBe(
+    'features never import each other: move what both need to commands/ or sync/, or compose them in app/',
+  )
+})
+
+test('tells a shared layer it imports only the layers below it', () => {
+  const fixes = check(fixture('bad'))
+    .filter((violation) => /src\/(sync|commands)\//.test(violation.file))
+    .map(({ message, fix }) => `${message}: ${fix}`)
+  expect(fixes).toEqual([
+    'packages/ui/src/commands/ imports canvas/: commands/ is shared by every feature: it imports only sync/',
+    'packages/ui/src/sync/ imports canvas/: sync/ is shared by every feature: it imports no other folder of the page',
+    'packages/ui/src/sync/ imports commands/: sync/ is shared by every feature: it imports no other folder of the page',
+  ])
 })
 
 test('accepts declared packages, runtime modules in the cli, and bun:test and devDependencies in engine tests', () => {

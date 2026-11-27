@@ -7,7 +7,7 @@ A canvas to lay a subject flat as a binary decision graph and decide it. What it
 Bun workspaces under `packages/`. A package imports another only by its name (`@aplat/engine`), declared in its `package.json`.
 
 - `packages/engine/` (`@aplat/engine`): pure TypeScript, no React, no DOM, no Bun, no Node. The model, the subject file format and every decision computation. Tests sit next to the code as `*.test.ts`.
-- `packages/ui/` (`@aplat/ui`): the React page (React Flow), built by Vite into `packages/ui/dist/`. It renders the engine's state and sends the user's gestures back to it; it holds no decision logic. `sync/` is the only folder that talks to the server, `canvas/` draws one file per item kind, `app/` composes them.
+- `packages/ui/` (`@aplat/ui`): the React page (React Flow), built by Vite into `packages/ui/dist/`. It renders the engine's state and sends the user's gestures back to it; it holds no decision logic. `sync/` is the only folder that talks to the server, `commands/` holds the user's gestures and what only the mounted canvas can do, `canvas/` draws one file per item kind, `app/` composes them.
 - `packages/cli/` (`@aplat/cli`): the `aplat` command and its local server.
 - `e2e/`: Playwright flows against the built page.
 - `plugin/`: the Claude Code plugin the root `.claude-plugin/marketplace.json` lists: the `aplat` skill, `bin/aplat` (the checkout's CLI, run with Bun) and the skill's eval cases.
@@ -53,7 +53,7 @@ A rule a tool enforces cites it; `[convention]` marks the rules review holds.
 - Decision logic lives in the engine. If the UI needs a rule (what is live, what falls, what to decide next), the engine exposes it and tests it. [convention]
 - The CLI table of `docs/format.md`, the CLI's commands and the commands the aplat skill runs are the same [guard: scripts/guards/cli-surface.ts].
 - Validation lives at the boundaries: the subject file read from disk, the HTTP routes of the CLI, user input. Inside, the types are trusted. [convention]
-- In the page, a feature folder imports only itself and `sync/`; only `app/` composes features [guard: scripts/guards/deps.ts].
+- In the page, `sync/` imports no other folder, `commands/` only `sync/`, and a feature folder only itself and those two; only `app/` composes features [guard: scripts/guards/deps.ts].
 - No dependency, export, file or code path "just in case": add it with its first caller [guard: knip.ts].
 - No import cycle, and a `switch` on a union covers every member [guard: .oxlintrc.json].
 - No suppression comment and no warning: fix the code, or delete the rule [guard: scripts/guards/suppressions.ts] [guard: mise.toml].
