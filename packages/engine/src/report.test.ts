@@ -243,3 +243,13 @@ test('what agents changed lists the title and each framing field as its own row'
     { target: 'framing.given', what: 'changed', fields: [], actor: 'agent:a', v: 4 },
   ])
 })
+
+test('an item the user created since the last done, then an agent edited, reads as changed, not created', () => {
+  const s = session(FILING)
+  s.send('user', [done])
+  s.send('user', [create('n9', note('f2', 'Funder X files by phone'))])
+  s.send('agent:a', [{ type: 'set', path: path('n9.text'), value: 'Funder X files by fax' }])
+  expect(agentChanges(s.log)).toEqual<unknown>([
+    { target: 'n9', what: 'changed', fields: ['text'], actor: 'agent:a', v: 4 },
+  ])
+})

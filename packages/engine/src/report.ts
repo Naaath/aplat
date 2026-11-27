@@ -51,7 +51,7 @@ export type AgentChange = { target: Target; actor: Actor; v: number } & (
   { what: 'created' } | { what: 'changed'; fields: Field[] } | { what: 'deleted'; text: string }
 )
 
-type Row = { actor: Actor; v: number; fields: Set<Field>; deleted: string | null }
+type Row = { actor: Actor; v: number; fields: Set<Field>; created: boolean; deleted: string | null }
 
 /**
  * What agents did since the user's last `done`, one row per target in the order of its latest agent write. Before
@@ -73,7 +73,7 @@ export function agentChanges(log: readonly Entry[]): AgentChange[] {
       if (!target || POSITION.test(path)) continue
       const item = path.endsWith('.$item') && isId(target)
       const deleted = item && to === null ? (before.items[target]?.text ?? '') : null
-      const fields = rows.get(target)?.fields ?? new Set<Field>()
+      const row = rows.get(target)
       // The user's deletion or creation of an item drops its row; their other writes leave it as it was.
       if (entry.actor === 'user') {
         if (item) rows.delete(target)
@@ -81,14 +81,17 @@ export function agentChanges(log: readonly Entry[]): AgentChange[] {
       }
       rows.delete(target)
       if (deleted !== null && !(target in atDone)) continue
+      const fields = row?.fields ?? new Set<Field>()
       const field = fieldOf(path)
       if (field) fields.add(field)
-      rows.set(target, { actor: entry.actor, v: entry.v, fields, deleted })
+      // Created means an agent's own entry brought the item in; one the user created is changed by the agent.
+      const created = (row?.created ?? false) || (item && to !== null && !(target in atDone))
+      rows.set(target, { actor: entry.actor, v: entry.v, fields, created, deleted })
     }
   }
-  return [...rows].map(([target, { actor, v, fields, deleted }]): AgentChange => {
+  return [...rows].map(([target, { actor, v, fields, created, deleted }]): AgentChange => {
     if (deleted !== null) return { target, what: 'deleted', text: deleted, actor, v }
-    if (isId(target) && !(target in atDone)) return { target, what: 'created', actor, v }
+    if (created) return { target, what: 'created', actor, v }
     return { target, what: 'changed', fields: [...fields], actor, v }
   })
 }
