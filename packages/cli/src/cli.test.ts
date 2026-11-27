@@ -207,6 +207,28 @@ test('report answers what the user did in a round, as JSON or as Markdown', () =
   expect(page.out).toContain('- Does the filing leave without a manual step? (f1): **No**')
 })
 
+test('the Markdown report draws the subject as a Mermaid flowchart, rejected boxes grey', () => {
+  const w = workspace()
+  w.aplat(['new', 's', '--title', 'Filing'])
+  const labels = [
+    { type: 'set', path: 'o4.text', value: 'end' },
+    { type: 'set', path: 'f2.text', value: 'Does every "funder" have an [API] | #1?' },
+  ]
+  w.aplat(['apply', 's', '-', '--base', '1'], { stdin: json([...FILING, ...labels]) })
+  writeFileSync(
+    join(w.subject('s'), 'log.jsonl'),
+    `${w.log('s')}${user(3, [{ type: 'decide', fork: 'f1', branch: 1 }], [{ path: 'f1.chosen', from: null, to: 1 }])}\n${user(4, [{ type: 'done' }], [])}\n`,
+  )
+  const page = w.aplat(['report', 's', '--round', '4', '--markdown']).out
+  const graph = page.slice(page.indexOf('## Graph'))
+  expect(graph).toContain('```mermaid\nflowchart LR\n')
+  expect(graph).toContain('  o4(["end"])')
+  expect(graph).toContain('  f2["Does every #34;funder#34; have an #91;API#93; #124; #35;1?"]')
+  expect(graph).toContain('  f1 ==>|"No"| o3')
+  expect(graph).toContain('  f1 -->|"Yes"| f2')
+  expect(graph).toContain('  class o4,o5,f2 rejected')
+})
+
 test('schema prints the JSON Schema of the operations apply reads', () => {
   const schema = workspace().aplat(['schema'])
   expect(schema).toMatchObject({
