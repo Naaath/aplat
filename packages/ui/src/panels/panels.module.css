@@ -108,19 +108,16 @@
   color: var(--accent);
 }
 
-/* The inspector, the prototype's sheet, floats over the canvas's right side while a box is selected: the canvas keeps
-   its whole width for reading and deciding. */
+/* The inspector, the prototype's sheet, floats at the top of the canvas's right side (app/) while a box is selected:
+   the canvas keeps its whole width for reading and deciding. It ends above the toolbar's height. */
 .inspector {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 7;
   overflow-y: auto;
   display: grid;
   align-content: start;
   gap: 12px;
-  width: min(300px, calc(100% - 24px));
-  max-height: calc(100% - 110px);
+  width: min(300px, 100%);
+  min-height: 0;
+  max-height: calc(100% - 82px);
   padding: 12px 14px 16px;
   border: 1px solid var(--line);
   border-radius: 10px;
