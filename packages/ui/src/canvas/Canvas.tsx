@@ -180,7 +180,12 @@ function Board() {
   const blurred = (event: FocusEvent) => {
     if (event.relatedTarget instanceof Node && wrapper.current?.contains(event.relatedTarget)) return
     setNodes((all) =>
-      toNodes(display, { rejected, fresh, createdBy, warnings, at: where.current, ranking, changesNothing }, all),
+      toNodes(
+        display,
+        { rejected, fresh, createdBy, warnings, at: where.current, ranking, changesNothing },
+        all,
+        measured,
+      ),
     )
   }
 
