@@ -51,7 +51,7 @@ function Board() {
   }, [display, rejected, fresh])
 
   // The whole subject when it fits at a legible zoom; else its top, from the left, at the floor.
-  const fit = () => {
+  const fit = (duration = motion()) => {
     const shown = flow.getNodes()
     const box = wrapper.current
     if (!box || shown.length === 0) return
@@ -60,20 +60,25 @@ function Board() {
     const zoom = Math.min(1, (w - 2 * PAD) / bounds.width, (h - 2 * PAD) / bounds.height)
     if (zoom >= FLOOR) {
       const x = (w - bounds.width * zoom) / 2 - bounds.x * zoom
-      void flow.setViewport({ x, y: (h - bounds.height * zoom) / 2 - bounds.y * zoom, zoom }, { duration: motion() })
+      void flow.setViewport({ x, y: (h - bounds.height * zoom) / 2 - bounds.y * zoom, zoom }, { duration })
       return
     }
     const top = shown.toSorted((a, b) => a.position.x - b.position.x || a.position.y - b.position.y)[0]
     const middle = top ? top.position.y + (top.height ?? 0) / 2 : bounds.y
-    void flow.setViewport({ x: PAD - bounds.x * FLOOR, y: h / 2 - middle * FLOOR, zoom: FLOOR }, { duration: motion() })
+    void flow.setViewport({ x: PAD - bounds.x * FLOOR, y: h / 2 - middle * FLOOR, zoom: FLOOR }, { duration })
   }
 
-  // The first boxes are framed once; after that only the user moves the view.
-  const framed = useRef(false)
+  // The first boxes show already framed, so none moves under a pointer on its way to it. After that only the user
+  // moves the view.
+  const framing = useRef(false)
+  const [framed, setFramed] = useState(false)
   useEffect(() => {
-    if (framed.current || nodes.length === 0) return
-    framed.current = true
-    requestAnimationFrame(fit)
+    if (framing.current || nodes.length === 0) return
+    framing.current = true
+    requestAnimationFrame(() => {
+      fit(0)
+      setFramed(true)
+    })
   })
 
   const element = (id: Id) => wrapper.current?.querySelector<HTMLElement>(`.react-flow__node[data-id="${id}"]`)
@@ -152,7 +157,14 @@ function Board() {
 
   const empty = link !== 'connecting' && nodes.length === 0
   return (
-    <main ref={wrapper} className={styles.canvas} aria-label="Canvas" tabIndex={-1} onKeyDown={keys} onFocus={focused}>
+    <main
+      ref={wrapper}
+      className={`${styles.canvas} ${framed ? '' : styles.unframed}`}
+      aria-label="Canvas"
+      tabIndex={-1}
+      onKeyDown={keys}
+      onFocus={focused}
+    >
       <ReactFlow<BoxNode, BranchEdge | AttachmentEdge>
         nodes={nodes}
         edges={edges}

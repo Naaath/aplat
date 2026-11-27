@@ -198,3 +198,30 @@ test('an agent change arrives marked new, without moving the view, the selection
     owner.stop()
   }
 })
+
+test('the canvas opens framed: no box moves once it shows, so a click at load lands where it aims', async ({
+  page,
+}) => {
+  const owner = agent()
+  try {
+    // Each frame, the view's transform while a box shows.
+    await page.addInitScript(() => {
+      const seen = new Set<string>()
+      Object.assign(window, { seen })
+      const sample = () => {
+        const node = document.querySelector('.react-flow__node')
+        const view = document.querySelector('.react-flow__viewport')
+        if (node && view && node.checkVisibility({ visibilityProperty: true }))
+          seen.add(getComputedStyle(view).transform)
+        requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+    })
+    await page.goto(owner.start('Framed', LONG))
+    await expect(box(page, 'Fork: Where do the cases run')).toBeVisible()
+    await settled(page)
+    expect(await page.evaluate(() => [...Reflect.get(window, 'seen')])).toHaveLength(1)
+  } finally {
+    owner.stop()
+  }
+})
