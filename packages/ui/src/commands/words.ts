@@ -13,6 +13,8 @@ export const SAID = {
   notReopened: (fork: string) => `Not reopened: “${fork}” stays decided.`,
   swapped: (text: string, kind: Item['kind']) => `“${text}” is now a ${kind}.`,
   notSwapped: (text: string, kind: Item['kind']) => `Not changed: “${text}” stays a ${kind}.`,
+  written: (text: string) => `Now reads “${text}”.`,
+  notWritten: (text: string) => `Not changed: “${text}” stays as it was.`,
 }
 
 export const quote = (text: string) => `“${text}”`
@@ -48,6 +50,7 @@ export const MENU = {
   reopen: 'Reopen',
   swap: (kind: 'note' | 'danger') => (kind === 'note' ? 'Make it a danger' : 'Make it a note'),
   zoomBox: 'Zoom to this box',
+  edit: 'Edit the text',
   fit: 'Show the whole subject',
   undo: 'Undo',
   redo: 'Redo',

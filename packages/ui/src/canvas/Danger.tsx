@@ -3,6 +3,7 @@ import { useSync } from '../sync/page.ts'
 import type { BoxNode } from './boxes.ts'
 import styles from './boxes.module.css'
 import { swapKind } from '../commands/gestures.ts'
+import { Text } from './Text.tsx'
 import { useBox } from './useBox.ts'
 import { WORDS } from './words.ts'
 
@@ -20,7 +21,7 @@ export function Danger({ data, selected }: NodeProps<BoxNode>) {
       <Handle type="target" position={Position.Left} isConnectable={false} />
       <Handle type="source" position={Position.Top} isConnectable={false} />
       <span className={styles.kind}>{WORDS.danger.kind}</span>
-      <span className={styles.text}>{item.text}</span>
+      <Text id={data.id} text={item.text} className={styles.text} />
       {fresh && <span className={styles.new}>{WORDS.fork.new}</span>}
       <div className={styles.foot}>
         {createdBy && <span>{WORDS.box.by(createdBy)}</span>}

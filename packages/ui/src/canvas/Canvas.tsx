@@ -29,7 +29,7 @@ import { detailAt, growth, OVERVIEW } from './zoom.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
 import { Destination } from './Destination.tsx'
-import { projected, useGestures } from '../commands/gestures.ts'
+import { projected, startEdit, useGestures } from '../commands/gestures.ts'
 import { chord, commandFor } from '../commands/table.ts'
 import { mountView } from '../commands/view.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
@@ -234,10 +234,11 @@ function Board() {
     const at =
       event.target instanceof Element ? event.target.closest('.react-flow__node')?.getAttribute('data-id') : null
     const id = at ? parseId(at) : null
-    const command = commandFor(chord(event), { box: id })
+    const target = { box: id, self: event.target instanceof Element && event.target.matches('.react-flow__node') }
+    const command = commandFor(chord(event), target)
     if (command) {
       event.preventDefault()
-      command.run({ box: id })
+      command.run(target)
       return
     }
     if (!id || !isArrow(event.key)) return
@@ -304,6 +305,7 @@ function Board() {
           edgeTypes={edgeTypes}
           onNodesChange={(changes: NodeChangeset<BoxNode>) => setNodes((all) => changes.applyTo(all))}
           onNodeDragStop={dropped}
+          onNodeDoubleClick={(_event, node) => startEdit(node.data.id)}
           nodesDraggable={link !== 'stopped'}
           onPaneClick={() => wrapper.current?.focus({ preventScroll: true })}
           disableKeyboardA11y

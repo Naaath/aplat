@@ -25,6 +25,7 @@ test('a right click on a fork offers its decisions with their keys, and one deci
     await expect(menu.getByRole('menuitem')).toHaveText([
       'Decide “Yes”1',
       'Decide “No”2',
+      'Edit the textEnter',
       'Zoom to this boxShift+2',
       'Show the whole subjectShift+1',
       'UndoCtrl+Z',

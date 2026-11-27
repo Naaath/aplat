@@ -2,6 +2,7 @@ import { Handle, Position, useViewportStore, type NodeProps } from '@xyflow/reac
 import { useSync } from '../sync/page.ts'
 import type { BoxNode } from './boxes.ts'
 import styles from './boxes.module.css'
+import { Text } from './Text.tsx'
 import { useBox } from './useBox.ts'
 import { Counts } from './Counts.tsx'
 import { Warnings } from './Warnings.tsx'
@@ -28,9 +29,13 @@ export function Outcome({ data, selected, width = 200, height = 48 }: NodeProps<
         />
       </svg>
       <Handle type="target" position={Position.Left} isConnectable={false} />
-      <span className={styles.text} title={item.text} style={{ '--lines': fitting(height, 10 * grow, 16 * grow) }}>
-        {item.text}
-      </span>
+      <Text
+        id={data.id}
+        text={item.text}
+        className={styles.text}
+        title={item.text}
+        style={{ '--lines': fitting(height, 10 * grow, 16 * grow) }}
+      />
       {fresh && <span className={styles.new}>{WORDS.fork.new}</span>}
       <Warnings item={item} warnings={warnings} />
       <Counts notes={notes} dangers={dangers} />

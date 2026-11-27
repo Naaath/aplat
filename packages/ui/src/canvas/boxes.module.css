@@ -513,3 +513,18 @@
   font-size: calc(13px * var(--grow));
   line-height: calc(16px * var(--grow));
 }
+
+/* A box's text being written: the same type in place, on the surface, the box's outline in the accent colour. */
+.writing {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  resize: none;
+}

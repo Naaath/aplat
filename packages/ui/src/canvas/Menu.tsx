@@ -20,7 +20,7 @@ export function Menu({ children, select }: { children: ReactNode; select: (id: I
   const [box, setBox] = useState<Id | null>(null)
   const stopped = useSync((state) => state.link === 'stopped')
   const display = useSync((state) => state.display)
-  const items = menuFor({ box }, display)
+  const items = menuFor({ box, self: true }, display)
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger
@@ -40,7 +40,7 @@ export function Menu({ children, select }: { children: ReactNode; select: (id: I
               key={label}
               className={styles.item}
               disabled={stopped && command.writes === true}
-              onSelect={() => command.run({ box })}
+              onSelect={() => command.run({ box, self: true })}
             >
               {label}
               {command.keys[0] && <kbd>{MENU.keys(command.keys[0], mac)}</kbd>}
