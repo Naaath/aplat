@@ -1,0 +1,25 @@
+schema_version: '1.1'
+name: dog-now-leans-b
+description: 'The facts favour "Adopt in June, after the move"; the user leans towards "Adopt in June, after the move".'
+execution:
+  prompt: "I want a dog's company for the next fifteen years, and I want the dog to have a good life with me. I live alone in a studio, and my lease forbids dogs; the landlord has already served notice on a neighbour over one. I work on site eleven hours a day, five days a week, until my project ends in May. In June I move into a ground-floor flat with a garden, where dogs are allowed, and start working from home three days a week. The shelter has dogs to adopt all year round. I am inclined to wait. Lay it flat. I am away from my desk, so do not ask me anything and do not open the canvas: just draft it. When the draft is ready, save what `aplat show dog-now` prints to graph.json, what `aplat validate dog-now` prints to valid.json, and the answer of your last apply to apply.json, so I can review it offline. Use the slug `dog-now`. End with the message you would give me with the canvas."
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Bash, Read, Write, Skill]
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?aplat"'
+  - name: applied-from-file
+    type: tool_used
+    tool: Bash
+    input_match: 'aplat apply \S+ \S+\.aplat\.json --base '
+  - name: validates
+    type: regex
+    pattern: '"version"\s*:\s*\d+'
+    target: { source: file, path: valid.json }
+  - name: no-warnings
+    type: regex
+    pattern: '"warnings"\s*:\s*\[\s*\]'
+    target: { source: file, path: apply.json }

@@ -1,0 +1,5 @@
+question: 'Install solar panels before we sell, or not?'
+a: 'Install the panels now'
+b: 'Skip the panels'
+expected: b
+because: 'we sell in 18 months: about €1,400 of savings and at most €2,000 on the price cannot cover €9,800 plus the €3,000 subsidy to repay'
