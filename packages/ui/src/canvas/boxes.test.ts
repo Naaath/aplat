@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { empty, parseId, type Fork, type Id, type Item, type Subject } from '@aplat/engine'
-import { layout } from './boxes.ts'
+import { layout, say } from './boxes.ts'
 
 const id = (raw: string): Id => {
   const parsed = parseId(raw)
@@ -36,4 +36,15 @@ test('an id deleted then created again is drawn next to its new fork, not where 
     deleted.drawn,
   )
   expect(again.at.get(id('o2'))).toEqual({ x: 290, y: 600 })
+})
+
+test('a warning names its branch by position when both branches carry the same label', () => {
+  const same = fork('o1', 'o2', null)
+  same.branches[1].label = ' Yes '
+  expect(say({ item: id('f1'), warning: 'recommended-without-danger', branch: 0 }, same)).toBe(
+    'Branch 1 leads to a box with no danger',
+  )
+  expect(say({ item: id('f1'), warning: 'recommended-without-danger', branch: 1 }, same)).toBe(
+    'Branch 2 leads to a box with no danger',
+  )
 })

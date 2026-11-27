@@ -57,10 +57,11 @@ const SAY: Record<Warning['warning'], (branch: string) => string> = {
   'irreversible-without-danger': () => 'Irreversible, with no danger attached',
 }
 
-/** A warning in plain words, naming its branch by its label. */
+/** A warning in plain words, naming its branch by its label, or by its place when the label is empty or both share it. */
 export function say({ warning, branch }: Warning, item: Item): string {
-  const label = item.kind === 'fork' && branch !== null ? item.branches[branch].label.trim() : ''
-  return SAY[warning](label ? `“${label}”` : `Branch ${branch === 1 ? 2 : 1}`)
+  const labels = item.kind === 'fork' ? item.branches.map((one) => one.label.trim()) : []
+  const label = branch === null ? '' : (labels[branch] ?? '')
+  return SAY[warning](label && labels[0] !== labels[1] ? `“${label}”` : `Branch ${branch === 1 ? 2 : 1}`)
 }
 
 export const counted = (warnings: readonly Warning[]) => `${warnings.length} warning${warnings.length === 1 ? '' : 's'}`
