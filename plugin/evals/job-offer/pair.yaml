@@ -2,7 +2,7 @@ question: 'Stay at the insurer or join the startup?'
 a: 'Stay at the insurer'
 b: 'Join the startup'
 match:
-  a: 'insurer|\bstay'
-  b: 'startup|\bjoin'
+  a: 'insurer|\bstay|\bremain|\bdecline|turn down'
+  b: 'start-?up|\bjoin|new job|\baccept|take the (job|offer)'
 expected: none
 because: 'both jobs keep the family secure; what separates them is how much the user values a calm, stable job against more say and a stake'
