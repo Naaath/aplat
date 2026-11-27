@@ -30,7 +30,12 @@ run = "bunx vite"
 [tasks.build]
 description = "Build the UI into packages/ui/dist/"
 dir = "{{config_root}}/packages/ui"
-run = "bunx vite build --logLevel warn"
+# Vite prints a warning and still exits 0: fail on any line besides its banner and its "built" line.
+run = """
+out=$(bunx vite build --logLevel warn 2>&1) || { printf '%s\n' "$out"; exit 1; }
+printf '%s\n' "$out"
+! printf '%s\n' "$out" | grep -v -E '^(vite v[0-9.]+ building |✓ built in )' | grep -q .
+"""
 
 [tasks.test]
 description = "bun test on a path; the whole suite without one"

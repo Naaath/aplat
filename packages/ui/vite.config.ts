@@ -8,4 +8,7 @@ export default defineConfig({
   // React Flow imports `c` from react-compiler-runtime, a React 18 polyfill whose "use no memo" directive
   // makes the build warn. React 19 ships the same `c` as react/compiler-runtime.
   resolve: { alias: { 'react-compiler-runtime': 'react/compiler-runtime' } },
+  // The CLI serves the page from the user's own machine, over loopback: a chunk's size costs no download, so
+  // the 500 kB default, set for pages fetched over a network, is the wrong rule here.
+  build: { chunkSizeWarningLimit: 2048 },
 })
