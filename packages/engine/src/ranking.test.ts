@@ -19,6 +19,20 @@ test('the fork that rejects the most outcomes whichever branch is picked comes f
   ])
 })
 
+test('a fork counts the outcomes its kinder branch rejects', () => {
+  const s = session([
+    create('o1', outcome('API filing')),
+    create('o2', outcome('Manual filing')),
+    create('o3', outcome('Courier')),
+    create('f2', fork('Does the funder accept paper?', 'o2', 'o3')),
+    create('f1', fork('Is the API stable?', 'o1', 'f2')),
+  ])
+  expect(ranking(s.subject)).toEqual([
+    { fork: id('f2'), irreversible: false, rejects: 1 },
+    { fork: id('f1'), irreversible: false, rejects: 1 },
+  ])
+})
+
 test('an irreversible fork comes first even when it rejects fewer outcomes', () => {
   const s = session([
     create('o1', outcome('API filing')),
