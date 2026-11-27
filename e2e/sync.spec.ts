@@ -41,6 +41,7 @@ test('the owner restarts: the page stops, says how to get back, lists the move i
     const notice = await stopped(page).boundingBox()
     const canvas = await page.getByRole('main', { name: 'Canvas' }).boundingBox()
     expect(canvas?.y).toBeGreaterThanOrEqual((notice?.y ?? Infinity) + (notice?.height ?? 0))
+    await expect(box(page, 'Outcome: API filing')).toBeInViewport()
     // The page no longer moves a box, and asks before it is left with a gesture unsaved.
     const still = await placed(page, 'o1')
     await drag(page, 'Outcome: API filing', 80, 80)
@@ -86,6 +87,26 @@ test('a gesture the owner never answers is sent again, then the page stops and l
     await expect(stopped(page)).toContainText(`Not saved:Decide “No” on “${F1}”`)
     expect(keys.length).toBeGreaterThan(1)
     expect(new Set(keys).size).toBe(1)
+  } finally {
+    owner.stop()
+  }
+})
+
+test('an owner that stops answering while the stream lives is said at its first timeout, long before the page stops', async ({
+  page,
+}) => {
+  const owner = agent()
+  try {
+    await page.goto(owner.start('Hung, said', FILING))
+    await expect(box(page, 'Outcome: API filing')).toBeVisible()
+    await page.route('**/ops', () => {})
+    await page.clock.install()
+    await page.getByRole('button', { name: `Decide “No” on “${F1}”` }).click()
+    await page.clock.runFor(10_500)
+    await expect(page.getByRole('status').filter({ hasText: 'not answering' })).toHaveText(
+      'aplat is not answering. Trying again… One change waits to be sent.',
+    )
+    await expect(stopped(page)).toHaveCount(0)
   } finally {
     owner.stop()
   }
