@@ -276,7 +276,7 @@ export class Owner {
       base,
       ops,
       patch: judged.patch,
-      kept: [],
+      kept: judged.kept,
     }
     const failure = this.append(entry)
     if (failure) return { ok: false, refused: this.failed(failure) }

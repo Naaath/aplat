@@ -9,6 +9,7 @@ import {
   type Json,
   type Op,
   type Path,
+  type Revert,
   type Subject,
 } from './model.ts'
 import { read, same, writable, write } from './patch.ts'
@@ -22,7 +23,11 @@ export const OPERATIONS = {
   decide: ['fork', 'branch'],
   reopen: ['fork'],
   done: [],
-} as const satisfies { [T in Op['type']]: readonly Exclude<keyof Extract<Op, { type: T }>, 'type'>[] }
+  undo: ['v'],
+  redo: ['v'],
+} as const satisfies {
+  [T in (Op | Revert)['type']]: readonly Exclude<keyof Extract<Op | Revert, { type: T }>, 'type'>[]
+}
 
 /** Why one operation of a request cannot apply. */
 export type OpProblem = 'no-such-item' | 'id-taken' | 'created-decided' | 'not-a-fork' | 'not-settable' | 'wrong-value'

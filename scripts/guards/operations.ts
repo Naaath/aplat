@@ -3,9 +3,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Violation } from './guard.ts'
 
-// Operations the format already describes and the engine does not implement yet, each with its issue.
-const PLANNED: Record<string, number> = { undo: 15, redo: 15 }
-
 const FILE = 'docs/format.md'
 const ROW = /^\| `(\w+)` +\| ([^|]+)\|/
 
@@ -33,18 +30,14 @@ export function check(root: string): Violation[] {
     message,
     fix,
   })
-  const planned = Object.entries(PLANNED)
-    .map(([type, issue]) => `${type} (#${issue})`)
-    .join(', ')
   return [
     ...documented.flatMap(({ type, fields, line }) => {
       const expected = engine.get(type)
       if (!expected) {
-        if (PLANNED[type]) return []
         return [
           violation(
             `${type} is in ${FILE}, not in the engine`,
-            `add ${type} to the Op union of packages/engine/src/model.ts, or delete its row; only ${planned} may be planned`,
+            `add ${type} to the Op union of packages/engine/src/model.ts, or delete its row`,
             line,
           ),
         ]
@@ -58,14 +51,6 @@ export function check(root: string): Violation[] {
         ),
       ]
     }),
-    ...Object.keys(PLANNED)
-      .filter((type) => engine.has(type))
-      .map((type) =>
-        violation(
-          `${type} is planned and in the engine`,
-          `remove ${type} from PLANNED in scripts/guards/operations.ts`,
-        ),
-      ),
     ...[...engine.keys()]
       .filter((type) => !documented.some((row) => row.type === type))
       .map((type) =>

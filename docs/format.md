@@ -132,7 +132,7 @@ A request is `{ key, base, head, ops }`, applied entirely or not at all. `base` 
 | `redo`    | `v`                    | re-applies what undo entry `v` reverted; the undo entry `v` must be on the actor's redo stack                                                                   |
 | `done`    | none                   | closes the user's round. Only the user sends it                                                                                                                 |
 
-The engine implements every operation, `undo` and `redo` in `packages/engine/src/undo.ts` and the others in `packages/engine/src/operations.ts`, but the CLI does not read `undo` and `redo` yet (#15); this table lists the fields of each [guard: scripts/guards/operations.ts].
+The engine implements every operation, `undo` and `redo` in `packages/engine/src/undo.ts` and the others in `packages/engine/src/operations.ts`; this table lists the fields of each [guard: scripts/guards/operations.ts].
 
 The operations of a request apply in order, each on the subject the previous ones left, so a request may create an item and then set its text. The invariants are judged once, after the last one. A request is refused with `invalid` and a `reason`: `malformed` when its shape is wrong, with the `issues` found (`at`, where in the request, and `problem`); `base-ahead` or `head-ahead`; `unchanged` when its operations leave the subject as it was, even if each one changes something (a request that is only one `done` aside); one of `no-such-item`, `id-taken`, `created-decided`, `not-a-fork`, `not-settable`, `wrong-value`, with the index `op` of the operation; or an invariant's name.
 
