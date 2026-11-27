@@ -1,8 +1,9 @@
-// `mise run evals -- <claude plugin eval options>`: runs the skill's cases and keeps what each run produced.
+// `mise run evals -- <claude plugin eval options>`: runs the skill's cases, keeps what each run produced, then judges.
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
+import { judge, readSuite, runDir } from './judge.ts'
 
 const ROOT = join(import.meta.dir, '../..')
 const results = join(ROOT, 'plugin/evals/results', new Date().toISOString().replaceAll(':', '-'))
@@ -19,7 +20,7 @@ if (run(['bun', 'build', '--compile', 'packages/cli/src/main.ts', '--outfile', '
   process.exit(1)
 }
 console.log(`Running the suite; it prints nothing until it ends. Results: ${results}`)
-const suite = run(
+run(
   ['claude', 'plugin', 'eval', 'plugin', '--ablation', 'none', '--allow-tools', 'Bash', 'Write', '--trust-plugin']
     .concat(['--no-publish', '--keep-temp', '--json', join(results, 'suite.json'), '--output-dir', results])
     .concat(process.argv.slice(2)),
@@ -28,13 +29,10 @@ const suite = run(
 if (!existsSync(join(results, 'suite.json'))) process.exit(1)
 
 // Keep each run's final message and graph, then delete the run's home and Claude config, which the suite kept.
-const { cases }: { cases: { name: string; arms: { with: { tracePath: string }[] } }[] } = JSON.parse(
-  readFileSync(join(results, 'suite.json'), 'utf8'),
-)
-for (const { name, arms } of cases) {
+for (const { name, arms } of readSuite(results).cases) {
   for (const [index, { tracePath }] of arms.with.entries()) {
     const kept = dirname(dirname(tracePath))
-    const to = join(results, 'runs', name, String(index + 1))
+    const to = runDir(results, name, index + 1)
     mkdirSync(to, { recursive: true })
     if (!kept.startsWith(scratch) || !existsSync(kept)) continue
     const trace: { type: string; result?: string }[] = readFileSync(tracePath, 'utf8')
@@ -51,4 +49,4 @@ for (const { name, arms } of cases) {
     rmSync(kept, { recursive: true, force: true })
   }
 }
-process.exit(suite.exitCode)
+process.exit(await judge(results))
