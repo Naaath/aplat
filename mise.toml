@@ -94,13 +94,9 @@ description = "The CI gates, in parallel: lint, format, types, dead code, guards
 depends = ["lint", "fmt:check", "typecheck", "knip", "guards", "test", "build"]
 
 # Real model calls on the operator's account: never part of check. Bash runs need Claude Code's sandbox
-# (bubblewrap and socat on Linux). A run sees only the plugin's folder and does not put its bin/ on PATH, so the
-# task compiles the CLI into plugin/.eval/ (ignored by git) and puts that on PATH. Arguments go to claude plugin
-# eval, e.g. `mise run evals -- --case one-way-door --runs 1`.
+# (bubblewrap and socat on Linux; without root, `apt-get download bubblewrap` and put its bwrap on PATH). Arguments go
+# to claude plugin eval, e.g. `mise run evals -- --case one-way-door --runs 1 --max-cost-usd 5`.
 [tasks.evals]
-description = "Run the aplat skill's cases (plugin/evals) with claude plugin eval, 3 runs each, results in plugin/evals/results/"
+description = "Run the aplat skill's cases (plugin/evals), 3 runs each; results and what each run produced in plugin/evals/results/"
 dir = "{{config_root}}"
-run = [
-  "bun build --compile packages/cli/src/main.ts --outfile plugin/.eval/aplat",
-  "PATH=\"$PWD/plugin/.eval:$PATH\" claude plugin eval plugin --ablation none --allow-tools Bash Write --trust-plugin --no-publish",
-]
+run = "bun scripts/evals/suite.ts"
