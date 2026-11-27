@@ -122,7 +122,7 @@ function Attached({ id, kind }: { id: Id; kind: 'note' | 'danger' }) {
 
 export function Inspector() {
   const display = useSync((state) => state.display)
-  const id = useGestures((state) => state.selected)
+  const id = useGestures((state) => (state.framing ? null : state.selected))
   const item: Item | undefined = id ? display.items[id] : undefined
   if (!id || !item) return null
   return (

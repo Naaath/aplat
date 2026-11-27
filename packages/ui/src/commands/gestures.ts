@@ -34,6 +34,8 @@ type Gestures = {
   editing: Id | null
   /** The box selected on the canvas, which the inspector shows. */
   selected: Id | null
+  /** The framing sheet is open: the subject's title and terms, for the user to change. */
+  framing: boolean
   /** The branch label under the pointer, and the one with the focus: the canvas shows the first one's projection. */
   pointer: Projecting | null
   focus: Projecting | null
@@ -46,6 +48,7 @@ export const useGestures = create<Gestures>(() => ({
   said: '',
   editing: null,
   selected: null,
+  framing: false,
   pointer: null,
   focus: null,
 }))

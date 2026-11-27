@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import { Canvas } from '../canvas/Canvas.tsx'
 import { Tools } from '../controls/Toolbar.tsx'
+import { Framing } from '../panels/Framing.tsx'
 import { Inspector } from '../panels/Inspector.tsx'
 import { Ranking } from '../panels/Ranking.tsx'
 import { useSync } from '../sync/page.ts'
@@ -45,6 +46,7 @@ export function App() {
           <Canvas />
           <Tools />
           <Inspector />
+          <Framing />
           <Notice />
         </div>
         <Ranking />
