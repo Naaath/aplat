@@ -2,6 +2,7 @@
 // features.
 import { useEffect } from 'react'
 import { Canvas } from '../canvas/Canvas.tsx'
+import { Verdict } from '../canvas/Verdict.tsx'
 import { Tools } from '../controls/Toolbar.tsx'
 import { Framing } from '../panels/Framing.tsx'
 import { Inspector } from '../panels/Inspector.tsx'
@@ -45,8 +46,11 @@ export function App() {
         <div className={styles.stage}>
           <Canvas />
           <Tools />
-          <Inspector />
-          <Framing />
+          <div className={styles.side}>
+            <Inspector />
+            <Framing />
+            <Verdict />
+          </div>
           <Notice />
         </div>
         <Ranking />

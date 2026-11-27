@@ -1,6 +1,7 @@
 // The framing sheet, opened from the top bar: the subject's title and its terms, its destination, what is given, what
 // is excluded and what waits with when to revisit it, each kept as the user leaves it.
 import type { Json, Later, Op, Path } from '@aplat/engine'
+import { useState, type FocusEvent } from 'react'
 import { change, useGestures } from '../commands/gestures.ts'
 import { useSync } from '../sync/page.ts'
 import styles from './panels.module.css'
@@ -41,6 +42,63 @@ function Field({
   )
 }
 
+/**
+ * What waits, each line kept as the user leaves it, and the line being added: empty, its hints saying what to write,
+ * kept as one entry once the user leaves it with its text written. Until then nothing of it enters the subject, and it
+ * stays put, so nothing under it moves as the focus leaves it.
+ */
+function Waiting() {
+  const framing = useSync((state) => state.display.framing)
+  const [adding, setAdding] = useState(false)
+  const left = (event: FocusEvent<HTMLDivElement>) => {
+    if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+    const [text, revisitWhen = ''] = [...event.currentTarget.querySelectorAll('input')].map((one) => one.value.trim())
+    if (!text) return
+    setAdding(false)
+    void later([...framing.later, { text, revisitWhen }])
+  }
+  return (
+    <section className={styles.attached} aria-label={W.later}>
+      <h3>{W.later}</h3>
+      {framing.later.map((one, index) => (
+        <div key={`${one.text}-${one.revisitWhen}`} className={styles.leg}>
+          <Field
+            label={W.waits}
+            value={one.text}
+            keep={(next) =>
+              later(
+                next.trim()
+                  ? framing.later.with(index, { ...one, text: next.trim() })
+                  : framing.later.toSpliced(index, 1),
+              )
+            }
+          />
+          <Field
+            label={W.revisit}
+            value={one.revisitWhen}
+            keep={(next) => later(framing.later.with(index, { ...one, revisitWhen: next.trim() }))}
+          />
+        </div>
+      ))}
+      {adding && (
+        <div className={styles.leg} onBlur={left}>
+          <label className={styles.label}>
+            {W.waits}
+            <input className={styles.field} placeholder={W.newLater} autoFocus />
+          </label>
+          <label className={styles.label}>
+            {W.revisit}
+            <input className={styles.field} placeholder={W.newRevisit} />
+          </label>
+        </div>
+      )}
+      <button type="button" className={styles.add} onClick={() => setAdding(true)}>
+        {W.addLater}
+      </button>
+    </section>
+  )
+}
+
 export function Framing() {
   const open = useGestures((state) => state.framing)
   const title = useSync((state) => state.display.title)
@@ -68,36 +126,7 @@ export function Framing() {
         keep={(next) => change([set('framing.excluded', lines(next))])}
         long
       />
-      <section className={styles.attached} aria-label={W.later}>
-        <h3>{W.later}</h3>
-        {framing.later.map((one, index) => (
-          <div key={`${one.text}-${one.revisitWhen}`} className={styles.leg}>
-            <Field
-              label={W.waits}
-              value={one.text}
-              keep={(next) =>
-                later(
-                  next.trim()
-                    ? framing.later.with(index, { ...one, text: next.trim() })
-                    : framing.later.toSpliced(index, 1),
-                )
-              }
-            />
-            <Field
-              label={W.revisit}
-              value={one.revisitWhen}
-              keep={(next) => later(framing.later.with(index, { ...one, revisitWhen: next.trim() }))}
-            />
-          </div>
-        ))}
-        <button
-          type="button"
-          className={styles.add}
-          onClick={() => later([...framing.later, { text: W.newLater, revisitWhen: W.newRevisit }])}
-        >
-          {W.addLater}
-        </button>
-      </section>
+      <Waiting />
       <button type="button" className={styles.close} onClick={() => useGestures.setState({ framing: false })}>
         {W.close}
       </button>

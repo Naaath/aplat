@@ -89,3 +89,37 @@ test('from the keyboard, the inspector points a branch at a box and moves a note
     owner.stop()
   }
 })
+
+test('blanking the pre-mortem of a decided irreversible fork is refused out loud, and the field shows it still', async ({
+  page,
+}) => {
+  const PREMORTEM = 'A year on, the API changed under us.'
+  const owner = agent()
+  const f1 = () => fields(fields(fields(owner.aplat(['show', 'filing']).json.subject).items).f1)
+  try {
+    await page.goto(
+      owner.start('Inspector', [
+        { type: 'create', id: 'o1', item: outcome('API filing') },
+        { type: 'create', id: 'o2', item: outcome('Batch filing') },
+        { type: 'create', id: 'f1', item: fork(F1, 'o1', 'o2', { irreversible: true, premortem: PREMORTEM }) },
+      ]),
+    )
+    await settled(page)
+    await box(page, `Fork: ${F1}`).focus()
+    await page.keyboard.press('1')
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Decide “Yes”' }).click()
+    await expect.poll(() => f1().chosen).toBe(0)
+
+    await box(page, `Fork: ${F1}`).click()
+    const premortem = page.getByRole('complementary', { name: 'Selected box' }).getByLabel('Pre-mortem')
+    await premortem.fill('')
+    await premortem.blur()
+    await expect(page.getByRole('alert')).toContainText(
+      `“${F1}” is decided, and a decided irreversible fork needs a pre-mortem`,
+    )
+    await expect(premortem).toHaveValue(PREMORTEM)
+    expect(f1().premortem).toBe(PREMORTEM)
+  } finally {
+    owner.stop()
+  }
+})

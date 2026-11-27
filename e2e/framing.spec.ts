@@ -24,18 +24,26 @@ test('the framing sheet renames the subject, sets its destination, what is given
     await sheet.getByLabel('Destination: what the subject aims at').fill('The file reaches the funder untouched')
     await sheet.getByLabel('Given, one per line').fill('E-signature is in place\nThree funders')
     await sheet.getByRole('button', { name: 'Add what waits' }).click()
+    // The new line is empty, its hint only shown: no word of the page enters the subject.
+    const waits = sheet.getByLabel('Waits', { exact: true })
+    await expect(waits).toBeFocused()
+    await expect(waits).toHaveValue('')
+    await expect(waits).toHaveAttribute('placeholder', /./)
     await expect.poll(() => subject().title).toBe('Automatic filing')
+    expect(fields(subject().framing).later).toEqual([])
+    await waits.fill('Funders without an API')
+    await sheet.getByLabel('Revisit when').fill('we meet one')
+    await sheet.getByRole('button', { name: 'Close' }).click()
+    await expect(sheet).toBeHidden()
     await expect(page).toHaveTitle('Automatic filing · Aplat')
     await expect
       .poll(() => fields(subject().framing))
       .toMatchObject({
         destination: 'The file reaches the funder untouched',
         given: ['E-signature is in place', 'Three funders'],
-        later: [{ text: 'Something to decide later', revisitWhen: 'the rest is decided' }],
+        later: [{ text: 'Funders without an API', revisitWhen: 'we meet one' }],
       })
     await expect(page.getByRole('note', { name: 'Destination: The file reaches the funder untouched' })).toBeVisible()
-    await sheet.getByRole('button', { name: 'Close' }).click()
-    await expect(sheet).toBeHidden()
   } finally {
     owner.stop()
   }

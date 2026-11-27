@@ -93,3 +93,37 @@ test('the verdict copies as it reads, to paste into a note or a message', async 
     owner.stop()
   }
 })
+
+test('the verdict and the inspector of the fork just decided show side by side, neither over the other', async ({
+  page,
+}) => {
+  const owner = agent()
+  try {
+    await page.goto(
+      owner.start('Verdict', [
+        { type: 'create', id: 'o1', item: outcome('API filing') },
+        { type: 'create', id: 'o2', item: outcome('Batch filing') },
+        { type: 'create', id: 'f1', item: fork(F1, 'o1', 'o2', { recommended: 0 }) },
+        { type: 'create', id: 'n1', item: { kind: 'note', text: 'Three funders out of four file by API', on: 'f1' } },
+        { type: 'create', id: 'd1', item: { kind: 'danger', text: 'The API may be rate limited', on: 'o1' } },
+        {
+          type: 'set',
+          path: 'framing.later',
+          value: [{ text: 'Filing in other countries', revisitWhen: 'the first foreign funder signs' }],
+        },
+      ]),
+    )
+    await settled(page)
+    await page.getByRole('button', { name: `Decide “Yes” on “${F1}”` }).click()
+    const verdict = page.getByRole('region', { name: 'Everything is decided' })
+    const inspector = page.getByRole('complementary', { name: 'Selected box' })
+    await expect(verdict).toBeVisible()
+    await expect(inspector).toBeVisible()
+    const [a, b] = [await verdict.boundingBox(), await inspector.boundingBox()]
+    if (!a || !b) throw new Error('the verdict or the inspector is not drawn')
+    const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
+    expect(apart).toBe(true)
+  } finally {
+    owner.stop()
+  }
+})

@@ -38,7 +38,6 @@ import { SAID } from '../commands/words.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
 import { Projection } from './Projection.tsx'
-import { Verdict } from './Verdict.tsx'
 import { WORDS } from './words.ts'
 
 /** Fit stops at the outline, where every branch label still shows and decides (zoom.ts). */
@@ -440,7 +439,6 @@ function Board() {
         )}
         {framed && !confirming && <Offscreen nodes={nodes} reach={focusBox} />}
         <Projection falls={falls} />
-        <Verdict />
         <Confirm settled={focusBox} />
         <div className="visually-hidden" role="status" aria-live="polite">
           {said}

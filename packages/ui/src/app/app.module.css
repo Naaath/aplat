@@ -134,6 +134,24 @@
   display: grid;
   min-height: 0;
 }
+/* The canvas's right side: the inspector or the framing sheet at the top, the verdict at the bottom, one under the
+   other, so neither ever covers the other. The sheet gives up its room first and scrolls. */
+.side {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  width: min(340px, calc(100% - 24px));
+  pointer-events: none;
+}
+.side > * {
+  pointer-events: auto;
+}
 .notices {
   position: absolute;
   left: 16px;
