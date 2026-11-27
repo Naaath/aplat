@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/shallow'
 import { send, useSync } from '../sync/page.ts'
 import type { SyncState } from '../sync/store.ts'
 import styles from './app.module.css'
+import { WORDS } from './words.ts'
 
 /**
  * Where the round stands: Done on its way; nothing written by anyone since the last Done, so another Done would hand
@@ -16,9 +17,9 @@ function round({ pending, log }: SyncState): 'sending' | 'sent' | 'empty' | 'ope
 
 /** Why Done is off, shown beside it and read as its description. */
 const WHY: Record<Exclude<ReturnType<typeof round>, 'open'>, string> = {
-  sending: 'Sending…',
-  sent: 'Sent: the agent has this round',
-  empty: 'Nothing to send yet',
+  sending: WORDS.top.sending,
+  sent: WORDS.top.sent,
+  empty: WORDS.top.empty,
 }
 
 export function TopBar() {
@@ -28,18 +29,20 @@ export function TopBar() {
   const stopped = useSync((state) => state.link === 'stopped')
   return (
     <header className={styles.top}>
-      <h1>{title || 'Untitled subject'}</h1>
+      <h1>{title || WORDS.top.untitled}</h1>
       <div className={styles.chips}>
-        {open > 0 && <span className={`${styles.chip} ${styles.open}`}>{open} open</span>}
-        {open === 0 && decided > 0 && <span className={`${styles.chip} ${styles.decided}`}>Everything is decided</span>}
-        {decided > 0 && <span className={`${styles.chip} ${styles.decided}`}>{decided} decided</span>}
+        {open > 0 && <span className={`${styles.chip} ${styles.open}`}>{WORDS.top.open(open)}</span>}
+        {open === 0 && decided > 0 && (
+          <span className={`${styles.chip} ${styles.decided}`}>{WORDS.top.everythingDecided}</span>
+        )}
+        {decided > 0 && <span className={`${styles.chip} ${styles.decided}`}>{WORDS.top.decided(decided)}</span>}
       </div>
       <span
         id="done-why"
         className={`${styles.status} ${turn === 'sent' && !stopped ? styles.sent : ''}`}
         role="status"
       >
-        {stopped ? 'This page can no longer change the subject' : turn === 'open' ? '' : WHY[turn]}
+        {stopped ? WORDS.top.stopped : turn === 'open' ? '' : WHY[turn]}
       </span>
       <button
         type="button"
@@ -48,7 +51,7 @@ export function TopBar() {
         aria-describedby="done-why"
         onClick={() => void send([{ type: 'done' }])}
       >
-        Done <span>· send this round to the agent</span>
+        {WORDS.top.done} <span>{WORDS.top.doneWhat}</span>
       </button>
     </header>
   )

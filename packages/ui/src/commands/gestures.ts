@@ -15,7 +15,7 @@ import {
 import { create } from 'zustand'
 import { caughtUp, revert, send, syncState } from '../sync/page.ts'
 import { field } from '../sync/store.ts'
-import { SAID } from './words.ts'
+import { GESTURE, quote, SAID, TAKEN } from './words.ts'
 
 type Gestures = {
   /** The irreversible decision waiting for its second gesture. */
@@ -113,26 +113,29 @@ export function swapKind(id: Id): void {
 export const nameOf = (subject: Subject, raw: string, otherwise: string) => {
   const id = parseId(raw)
   const text = id ? subject.items[id]?.text : undefined
-  return text ? `“${text}”` : raw || otherwise
+  return text ? quote(text) : raw || otherwise
 }
 
 /** A gesture as the user made it, for what the owner never confirmed and for what an undo takes back. */
 export function gesture(ops: Ops, subject: Subject): string {
   const [op] = ops
-  if (op?.type === 'undo' || op?.type === 'redo') return op.type === 'undo' ? 'Undo' : 'Redo'
+  if (op?.type === 'undo' || op?.type === 'redo') return GESTURE[op.type]
   const name = (id: Id) => nameOf(subject, id, id)
   if (op?.type === 'decide') {
     const fork = subject.items[op.fork]
-    const label = fork?.kind === 'fork' ? `“${fork.branches[op.branch].label}”` : `branch ${op.branch + 1}`
-    return `Decide ${label} on ${name(op.fork)}`
+    const label = fork?.kind === 'fork' ? quote(fork.branches[op.branch].label) : GESTURE.branch(op.branch)
+    return GESTURE.decide(label, name(op.fork))
   }
-  if (op?.type === 'reopen') return `Reopen ${name(op.fork)}`
-  if (op?.type === 'done') return 'Done: send this round to the agent'
+  if (op?.type === 'reopen') return GESTURE.reopen(name(op.fork))
+  if (op?.type === 'done') return GESTURE.done
   if (op?.type === 'set' && op.path.endsWith('.kind'))
-    return `Make ${nameOf(subject, op.path.split('.')[0] ?? '', 'a box')} a ${op.value === 'danger' ? 'danger' : 'note'}`
+    return GESTURE.swap(
+      nameOf(subject, op.path.split('.')[0] ?? '', GESTURE.box),
+      op.value === 'danger' ? 'danger' : 'note',
+    )
   if (op?.type === 'set' && op.path.endsWith('.at'))
-    return `Move ${nameOf(subject, op.path.split('.')[0] ?? '', 'a box')}`
-  return 'A change to the subject'
+    return GESTURE.move(nameOf(subject, op.path.split('.')[0] ?? '', GESTURE.box))
+  return GESTURE.other
 }
 
 export const cancel = () => useGestures.setState({ confirming: null })
@@ -149,7 +152,7 @@ function lastText(log: readonly Entry[], id: string): string {
   for (const { patch } of log.toReversed()) {
     for (const { path, from } of patch) {
       const text = path === `${id}.$item` ? field(from, 'text') : ''
-      if (text) return `“${text}”`
+      if (text) return quote(text)
     }
   }
   return id
@@ -162,10 +165,9 @@ function lastText(log: readonly Entry[], id: string): string {
  * entry below. Resolves to the boxes the entry changed, to show one.
  */
 export function takeBack(type: Revert['type']): Promise<Id[]> {
-  const done = type === 'undo' ? 'Undone' : 'Redone'
   const attempt = async ([v, ...below]: number[]): Promise<Id[]> => {
     if (v === undefined) {
-      said(type === 'undo' ? 'Nothing to undo.' : 'Nothing to redo.')
+      said(TAKEN.nothing(type))
       return []
     }
     const { log, display: before } = syncState()
@@ -177,12 +179,12 @@ export function takeBack(type: Revert['type']): Promise<Id[]> {
     if (outcome === 'unsaved') return []
     if (outcome === 'saved') {
       await caughtUp()
-      said(`${done}: ${gesture(original.ops, before)}.`)
+      said(TAKEN.done(type, gesture(original.ops, before)))
       return original.patch.flatMap(({ path }) => parseId(path.split('.')[0] ?? '') ?? [])
     }
     if (outcome.error === 'nothing-to-undo' || outcome.error === 'cannot-undo') return attempt(below)
     if (outcome.error !== 'conflict') {
-      said(`Not ${done.toLowerCase()}: aplat refused it (${outcome.error}).`)
+      said(TAKEN.refused(type, outcome.error))
       return []
     }
     blocked.add(v)
@@ -191,9 +193,7 @@ export function takeBack(type: Revert['type']): Promise<Id[]> {
     const now = syncState().display
     const gone = id !== null && !(id in now.items)
     const name = gone ? lastText(syncState().log, item) : nameOf(now, item, item)
-    said(
-      `Not ${done.toLowerCase()}: the agent ${gone ? 'deleted' : 'changed'} ${name} after it. ${type === 'undo' ? 'Undo' : 'Redo'} again to take back the one before.`,
-    )
+    said(TAKEN.blocked(type, gone, name))
     return id && !gone ? [id] : []
   }
   const run = async (): Promise<Id[]> => {
