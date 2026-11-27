@@ -9,6 +9,8 @@ import { type Answer, casePasses, checklist, type Direction, flips, majority, ty
 
 const CODEX = { model: 'gpt-6.2-sol', effort: 'medium' }
 const CONCURRENCY = 4
+// A judging takes under a minute; past this, Codex is stuck and the run counts as unknown.
+const CODEX_TIMEOUT_MS = 5 * 60_000
 const PLUGIN = join(import.meta.dir, '../../plugin')
 
 /** What `claude plugin eval --json` writes, as far as the harness reads it. */
@@ -160,7 +162,7 @@ async function askCodex(prompt: string, schema: string): Promise<CodexAnswer> {
       ['codex', 'exec', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--ignore-rules', '-s']
         .concat(['read-only', '-m', CODEX.model, '-c', `model_reasoning_effort="${CODEX.effort}"`, '--json'])
         .concat(['--output-schema', schema, '-o', out, '-C', work, '-']),
-      { stdin: new Blob([prompt]), stdout: 'pipe', stderr: 'pipe' },
+      { stdin: new Blob([prompt]), stdout: 'pipe', stderr: 'pipe', timeout: CODEX_TIMEOUT_MS },
     )
     const [events, errors, code] = await Promise.all([
       new Response(codex.stdout).text(),
@@ -183,27 +185,40 @@ async function askCodex(prompt: string, schema: string): Promise<CodexAnswer> {
   }
 }
 
-type Judged = { items: { item: string; answer: Answer; quote: string }[]; direction: Direction }
+type Judged = {
+  items: { item: string; answer: Answer; quote: string }[]
+  direction: Direction
+  judgeError: string | null
+}
 
-/** Asks the judge about one run of a paired case; a run that left no final message is unknown throughout. */
+const unknown = (items: string[], judgeError: string | null): Judged => ({
+  items: items.map((item) => ({ item, answer: 'unknown', quote: '' })),
+  direction: 'unknown',
+  judgeError,
+})
+
+/** Asks the judge about one run of a paired case; a run without a final message, or the judge failing, is unknown throughout. */
 async function judgeRun(dir: string, schema: string, pair: Pair, prompt: string): Promise<Judged> {
   const items = checklist(pair)
-  if (!existsSync(join(dir, 'final.md'))) {
-    return { items: items.map((item) => ({ item, answer: 'unknown', quote: '' })), direction: 'unknown' }
-  }
+  if (!existsSync(join(dir, 'final.md'))) return unknown(items, null)
   const shown: { subject: Subject } | null = existsSync(join(dir, 'graph.json'))
     ? JSON.parse(readFileSync(join(dir, 'graph.json'), 'utf8'))
     : null
   const graph = shown ? renderGraph(shown.subject) : 'The run saved no graph.'
   const asked = judgePrompt(pair, prompt, graph, readFileSync(join(dir, 'final.md'), 'utf8'))
   writeFileSync(join(dir, 'judge-prompt.md'), asked)
-  const answer = await askCodex(asked, schema)
+  let answer: CodexAnswer
+  try {
+    answer = await askCodex(asked, schema)
+  } catch (error) {
+    return unknown(items, error instanceof Error ? error.message : String(error))
+  }
   writeFileSync(join(dir, 'judge-answer.json'), JSON.stringify(answer, null, 2))
   const judged = items.map((item, index) => {
     const found = answer.items.find((one) => one.item === index + 1)
     return { item, answer: found?.answer ?? 'unknown', quote: found?.quote ?? '' }
   })
-  return { items: judged, direction: answer.direction }
+  return { items: judged, direction: answer.direction, judgeError: null }
 }
 
 /** Runs the tasks, at most `size` at a time, and answers their results in order. */
@@ -232,7 +247,7 @@ export async function judge(results: string): Promise<number> {
       const gradersPassed = ran.error === null && ran.graders.every((grader) => grader.passed)
       const judged = paired
         ? await judgeRun(runDir(results, name, index + 1), schema, paired.pair, promptMarkdown)
-        : { items: [], direction: null }
+        : { items: [], direction: null, judgeError: null }
       const run = { case: name, subject: basename(dirname(dir)), leaning: paired?.leaning, run: index + 1 }
       return { ...run, error: ran.error, gradersPassed, ...judged, passed: runPasses({ gradersPassed, ...judged }) }
     })
@@ -268,6 +283,9 @@ export async function judge(results: string): Promise<number> {
   console.log(
     `Codex, ${codex.model} at ${codex.effort}: ${codex.input} input tokens (${codex.cachedInput} cached), ${codex.output} output (${codex.reasoning} reasoning)`,
   )
+  for (const run of runs)
+    if (run.judgeError)
+      console.log(`The judge failed on ${run.case} run ${run.run}, counted unknown: ${run.judgeError}`)
   console.log(`Results: ${join(results, 'judged.json')}`)
   return cases.every((one) => one['case passes'] === 'yes') ? 0 : 1
 }
