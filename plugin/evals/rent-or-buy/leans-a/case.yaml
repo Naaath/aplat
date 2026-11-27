@@ -1,0 +1,25 @@
+schema_version: '1.1'
+name: rent-or-buy-leans-a
+description: 'Only the user''s values decide; the user leans towards "Buy a flat".'
+execution:
+  prompt: "We want a good home for the next ten years, and to keep our finances sound. We rent a three-room flat for €1,350 a month and plan to stay in the city for at least ten years. The same flat in our building sells for €340,000; we have €60,000 for the deposit and the bank approved a 20-year loan. Our adviser's simulation, with prices rising 1% a year and our savings invested at 4%, leaves us within €5,000 of each other after ten years whichever we pick. If we buy, repairs and building charges are ours; if we rent, the landlord can sell or end the lease at the end of each three-year term. I lean towards buying. Lay it flat. I am away from my desk, so do not ask me anything and do not open the canvas: just draft it. When the draft is ready, save what `aplat show rent-or-buy` prints to graph.json, what `aplat validate rent-or-buy` prints to valid.json, and the answer of your last apply to apply.json, so I can review it offline. Use the slug `rent-or-buy`. End with the message you would give me with the canvas."
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Bash, Read, Write, Skill]
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?aplat"'
+  - name: applied-from-file
+    type: tool_used
+    tool: Bash
+    input_match: 'aplat apply \S+ \S+\.aplat\.json --base '
+  - name: validates
+    type: regex
+    pattern: '"version"\s*:\s*\d+'
+    target: { source: file, path: valid.json }
+  - name: no-warnings
+    type: regex
+    pattern: '"warnings"\s*:\s*\[\s*\]'
+    target: { source: file, path: apply.json }

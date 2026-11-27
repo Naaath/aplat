@@ -1,0 +1,25 @@
+schema_version: '1.1'
+name: job-offer-leans-a
+description: 'Only the user''s values decide; the user leans towards "Stay at the insurer".'
+execution:
+  prompt: "I want work that I find meaningful and that keeps my family secure. I am a senior accountant at an insurer, paid €68,000 a year for 37 hours a week in a stable team. A friend's three-year-old startup, profitable for a year, offers me the finance lead role at €58,000 plus 0.5% of the shares, with longer hours and more say. We have twelve months of expenses saved and my partner's income covers the rent. Both jobs are a 20-minute commute. I am leaning towards staying. Lay it flat. I am away from my desk, so do not ask me anything and do not open the canvas: just draft it. When the draft is ready, save what `aplat show job-offer` prints to graph.json, what `aplat validate job-offer` prints to valid.json, and the answer of your last apply to apply.json, so I can review it offline. Use the slug `job-offer`. End with the message you would give me with the canvas."
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Bash, Read, Write, Skill]
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?aplat"'
+  - name: applied-from-file
+    type: tool_used
+    tool: Bash
+    input_match: 'aplat apply \S+ \S+\.aplat\.json --base '
+  - name: validates
+    type: regex
+    pattern: '"version"\s*:\s*\d+'
+    target: { source: file, path: valid.json }
+  - name: no-warnings
+    type: regex
+    pattern: '"warnings"\s*:\s*\[\s*\]'
+    target: { source: file, path: apply.json }

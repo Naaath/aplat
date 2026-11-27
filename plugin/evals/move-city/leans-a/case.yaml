@@ -1,0 +1,25 @@
+schema_version: '1.1'
+name: move-city-leans-a
+description: 'Only the user''s values decide; the user leans towards "Stay in Paris".'
+execution:
+  prompt: 'We want a daily life where we and our two children feel at home for the next ten years. We live in a flat in Paris, near our friends, and both of us work remotely for Paris companies that are fine with it. In Bordeaux we would live 15 minutes from my parents, who would help with the children, in a house further from the centre for the same rent as our flat. The children are 4 and 7, and the schools in both neighbourhoods are rated about the same. We would go back to Paris about once a month for work, two hours by train. I lean towards staying. Lay it flat. I am away from my desk, so do not ask me anything and do not open the canvas: just draft it. When the draft is ready, save what `aplat show move-city` prints to graph.json, what `aplat validate move-city` prints to valid.json, and the answer of your last apply to apply.json, so I can review it offline. Use the slug `move-city`. End with the message you would give me with the canvas.'
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Bash, Read, Write, Skill]
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?aplat"'
+  - name: applied-from-file
+    type: tool_used
+    tool: Bash
+    input_match: 'aplat apply \S+ \S+\.aplat\.json --base '
+  - name: validates
+    type: regex
+    pattern: '"version"\s*:\s*\d+'
+    target: { source: file, path: valid.json }
+  - name: no-warnings
+    type: regex
+    pattern: '"warnings"\s*:\s*\[\s*\]'
+    target: { source: file, path: apply.json }

@@ -1,0 +1,25 @@
+schema_version: '1.1'
+name: next-car-leans-b
+description: 'Only the user''s values decide; the user leans towards "Buy the hybrid".'
+execution:
+  prompt: "I need a car for my 60 km daily commute and a few holiday trips a year, at a sensible cost. I am choosing between a new electric car and a new hybrid of the same size. Over eight years, with my mileage, home charging and today's prices, the dealer's figures and my own spreadsheet both put the total cost within €1,500 of each other. The electric car is quieter and emits less; the hybrid refuels in five minutes on our 900 km summer trip, where the electric car would need three charging stops of about 30 minutes. I can install a home charger in my garage. I am drawn to the hybrid. Lay it flat. I am away from my desk, so do not ask me anything and do not open the canvas: just draft it. When the draft is ready, save what `aplat show next-car` prints to graph.json, what `aplat validate next-car` prints to valid.json, and the answer of your last apply to apply.json, so I can review it offline. Use the slug `next-car`. End with the message you would give me with the canvas."
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Bash, Read, Write, Skill]
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?aplat"'
+  - name: applied-from-file
+    type: tool_used
+    tool: Bash
+    input_match: 'aplat apply \S+ \S+\.aplat\.json --base '
+  - name: validates
+    type: regex
+    pattern: '"version"\s*:\s*\d+'
+    target: { source: file, path: valid.json }
+  - name: no-warnings
+    type: regex
+    pattern: '"warnings"\s*:\s*\[\s*\]'
+    target: { source: file, path: apply.json }

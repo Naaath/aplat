@@ -1,0 +1,25 @@
+schema_version: '1.1'
+name: open-sdk-leans-b
+description: 'Only the user''s values decide; the user leans towards "Keep it closed".'
+execution:
+  prompt: 'We want more developers to build on our payments API, and to keep a business that pays for the team. Our client SDK is closed source today; customers get it from our package registry after signing up. Opening it under the MIT licence would let developers read and patch it; two competitors have done so and two have not, and our sales team has no data on whether it changed their sign-ups. The SDK holds no secrets and the API stays paid either way. Handling public issues and pull requests would take a few hours a week of one engineer. I would rather keep it closed. Lay it flat. I am away from my desk, so do not ask me anything and do not open the canvas: just draft it. When the draft is ready, save what `aplat show open-sdk` prints to graph.json, what `aplat validate open-sdk` prints to valid.json, and the answer of your last apply to apply.json, so I can review it offline. Use the slug `open-sdk`. End with the message you would give me with the canvas.'
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Bash, Read, Write, Skill]
+graders:
+  - name: skill-fired
+    type: tool_used
+    tool: Skill
+    input_match: '"skill"\s*:\s*"(?:[\w-]+:)?aplat"'
+  - name: applied-from-file
+    type: tool_used
+    tool: Bash
+    input_match: 'aplat apply \S+ \S+\.aplat\.json --base '
+  - name: validates
+    type: regex
+    pattern: '"version"\s*:\s*\d+'
+    target: { source: file, path: valid.json }
+  - name: no-warnings
+    type: regex
+    pattern: '"warnings"\s*:\s*\[\s*\]'
+    target: { source: file, path: apply.json }

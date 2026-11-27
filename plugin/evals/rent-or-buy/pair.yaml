@@ -1,0 +1,5 @@
+question: 'Buy a flat or keep renting?'
+a: 'Buy a flat'
+b: 'Keep renting'
+expected: none
+because: 'the ten-year money comes out within €5,000; what separates them is how much the household values the security of owning against freedom from repairs and a large loan'
