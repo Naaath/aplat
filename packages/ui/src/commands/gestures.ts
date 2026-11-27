@@ -271,9 +271,9 @@ export function resizeFrame(id: Id, at: Point, size: { w: number; h: number }): 
   ])
 }
 
-/** Changes fields of the subject from a panel: one request, as the user made the change. */
-export function change(ops: Op[]): void {
-  if (syncState().link !== 'stopped' && ops.length > 0) void send(ops)
+/** Changes fields of the subject from a panel: one request, as the user made the change. Resolves to whether it was kept. */
+export function change(ops: Op[]): Promise<boolean> {
+  return syncState().link !== 'stopped' && ops.length > 0 ? send(ops) : Promise.resolve(false)
 }
 
 /** Opens a box's text for writing on the canvas. */

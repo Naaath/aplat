@@ -21,15 +21,37 @@ import { WORDS } from './words.ts'
 const W = WORDS.inspector
 const set = (path: Path, value: Json): Op => ({ type: 'set', path, value })
 
-/** A text field that sends its value once the user leaves it, if it changed and is not blank. */
-function Field({ label, value, path, long }: { label: string; value: string; path: Path; long?: boolean }) {
-  const keep = (next: string) => {
-    if (next.trim() && next.trim() !== value) change([set(path, next.trim())])
+/**
+ * A text field that sends its value once the user leaves it, if it changed. Left blank, it clears the field where it
+ * may be empty (`clears`) and otherwise shows the kept text again; refused, it shows the kept text again too: the field
+ * never shows what the subject does not hold.
+ */
+function Field({
+  label,
+  value,
+  path,
+  long,
+  clears,
+}: {
+  label: string
+  value: string
+  path: Path
+  long?: boolean
+  clears?: boolean
+}) {
+  const keep = (field: HTMLInputElement | HTMLTextAreaElement) => {
+    const next = field.value.trim()
+    const back = () => {
+      field.value = value
+    }
+    if (next === value) return
+    if (!next && !clears) return back()
+    void change([set(path, next || null)]).then((kept) => kept || back())
   }
   const shared = {
     className: styles.field,
     defaultValue: value,
-    onBlur: (event: { currentTarget: { value: string } }) => keep(event.currentTarget.value),
+    onBlur: (event: { currentTarget: HTMLInputElement | HTMLTextAreaElement }) => keep(event.currentTarget),
   }
   return (
     <label className={styles.label}>
@@ -108,7 +130,9 @@ function ForkFields({ id, fork }: { id: Id; fork: Fork }) {
         />
         {W.irreversible}
       </label>
-      {fork.irreversible && <Field label={W.premortem} value={fork.premortem ?? ''} path={`${id}.premortem`} long />}
+      {fork.irreversible && (
+        <Field label={W.premortem} value={fork.premortem ?? ''} path={`${id}.premortem`} long clears />
+      )}
     </>
   )
 }

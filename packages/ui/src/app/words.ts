@@ -73,7 +73,7 @@ export const WORDS = {
       `${user ? 'Another page' : 'The agent'} changed ${name} (entry ${v}) while your change was on its way, so yours was not applied. The canvas now shows the latest version.`,
     forbidden: 'aplat does not allow this change.',
     unchanged: 'Nothing changed: the subject already holds this.',
-    premortem: (name: string) => `${name} is irreversible: it needs a pre-mortem before it can be decided.`,
+    premortem: (name: string) => `Not changed: ${name} is decided, and a decided irreversible fork needs a pre-mortem.`,
     broken: 'aplat refused this change: the subject would not hold together.',
     loop: (name: string) => `Not changed: ${name} would lead back to a box before it, and a path never loops.`,
     refused: (error: string) => `aplat refused this change (${error}).`,
