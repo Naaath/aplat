@@ -27,7 +27,7 @@ Bun workspaces under `packages/`. A package imports another only by its name (`@
 - `mise run test <path>`: tests of a path.
 - `mise run e2e [-- <specs>]`: Playwright flows on the built page.
 - `mise run fmt`: format the repository.
-- `mise run evals [-- <claude plugin eval options>]`: the skill's eval cases, real model calls; never part of `check`.
+- `mise run evals [-- <claude plugin eval options>]`: the skill's eval cases, real model calls; never part of `check`. It ends with a page to ratify, written by `scripts/evals/ratify.ts` into the results folder.
 
 Before a PR, `mise run check` and `mise run e2e` are green.
 
