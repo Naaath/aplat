@@ -25,6 +25,8 @@ test('a right click on a fork offers its decisions with their keys, and one deci
     await expect(menu.getByRole('menuitem')).toHaveText([
       'Decide “Yes”1',
       'Decide “No”2',
+      'Add a noteN',
+      'Add a dangerD',
       'Edit the textEnter',
       'Zoom to this boxShift+2',
       'Show the whole subjectShift+1',
@@ -44,6 +46,9 @@ test('a right click on a fork offers its decisions with their keys, and one deci
 
     await page.getByRole('main', { name: 'Canvas' }).click({ button: 'right', position: { x: 8, y: 8 } })
     await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
+      'New fork hereF',
+      'New outcome hereO',
+      'New frame hereR',
       'Show the whole subjectShift+1',
       'UndoCtrl+Z',
       'RedoCtrl+Shift+Z',

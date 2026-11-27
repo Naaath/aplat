@@ -1,15 +1,15 @@
 // The user's commands, one table: the keyboard and the context menu read it, and the toolbar will (tldraw's actions,
 // docs/sources.md). The arrow keys stay with the canvas: they walk its branches, they command nothing.
-import type { BranchIndex, Id, Item, Subject } from '@aplat/engine'
-import { decide, reopen, startEdit, swapKind, takeBack } from './gestures.ts'
+import type { BranchIndex, Id, Item, Point, Subject } from '@aplat/engine'
+import { createBox, decide, reopen, startEdit, swapKind, takeBack } from './gestures.ts'
 import { view } from './view.ts'
-import { MENU } from './words.ts'
+import { MENU, TOOLS } from './words.ts'
 
 /**
  * What a command acts on: the box with the focus, or the one the menu opened on, if any; `self` when the focus is on
  * the box itself, not on a button inside it.
  */
-export type Target = { box: Id | null; self: boolean }
+export type Target = { box: Id | null; self: boolean; at?: Point }
 
 export type Command = {
   /** The keys that run it, as `chord` writes a key press: `Mod+Shift+Z`, `Shift+1`, `1`, `Escape`. */
@@ -18,10 +18,15 @@ export type Command = {
   on: 'box' | 'self' | 'page'
   /** It changes the subject, so a stopped page offers it disabled. */
   writes?: true
+  /** The toolbar offers it as a tool creating this kind. */
+  tool?: Item['kind']
   /** How the context menu offers it on its target, if it offers it there. */
   label?: (item: Item | undefined) => string | null
   run: (target: Target) => void
 }
+
+/** The key that creates each kind: F a fork, O an outcome, N a note, D a danger, R a frame. */
+const KEY: Record<Item['kind'], string> = { fork: 'F', outcome: 'O', note: 'N', danger: 'D', frame: 'R' }
 
 /** A fork the user can still decide this way, and the branch's label. */
 const decidable = (item: Item | undefined, branch: BranchIndex) =>
@@ -61,6 +66,24 @@ const COMMANDS: readonly Command[] = [
       if (target.box) swapKind(target.box)
     },
   },
+  ...(['fork', 'outcome', 'frame'] as const).map((kind): Command => ({
+    keys: [KEY[kind]],
+    on: 'page',
+    writes: true,
+    tool: kind,
+    label: (item) => (item ? null : MENU.newHere(TOOLS[kind].toLowerCase())),
+    run: (target) => createBox(kind, null, target.at ?? view.center()),
+  })),
+  ...(['note', 'danger'] as const).map((kind): Command => ({
+    keys: [KEY[kind]],
+    on: 'box',
+    writes: true,
+    tool: kind,
+    label: (item) => (item?.kind === 'fork' || item?.kind === 'outcome' ? MENU.attach(kind) : null),
+    run: (target) => {
+      if (target.box) createBox(kind, target.box, null)
+    },
+  })),
   {
     keys: ['Enter'],
     on: 'self',
@@ -113,6 +136,9 @@ export function commandFor(pressed: string, target: Target): Command | undefined
       (command.on === 'page' || (target.box !== null && (command.on === 'box' || target.self))),
   )
 }
+
+/** The toolbar's tools, in the table's order, each with its keys. */
+export const tools = () => COMMANDS.flatMap((command) => (command.tool ? [{ command, kind: command.tool }] : []))
 
 /** What the context menu offers on a target of the subject, in the table's order, each with its label. */
 export function menuFor({ box }: Target, subject: Subject): { command: Command; label: string }[] {

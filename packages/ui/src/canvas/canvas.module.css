@@ -30,7 +30,7 @@
 .projection {
   position: absolute;
   left: 50%;
-  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(100px + env(safe-area-inset-bottom, 0px));
   z-index: 5;
   max-width: calc(100% - 32px);
   margin: 0;
@@ -316,7 +316,7 @@
   transform: translateX(-50%);
 }
 .cue.bottom {
-  bottom: 8px;
+  bottom: 84px;
   left: 50%;
   transform: translateX(-50%);
 }
