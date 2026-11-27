@@ -14,6 +14,7 @@ export const ERRORS = {
   locked: 2,
   edited: 2,
   io: 2,
+  sandboxed: 2,
   'no-such-subject': 3,
   'no-owner': 4,
   timeout: 124,
@@ -27,16 +28,16 @@ type ErrorCode = keyof typeof ERRORS
  * tests answers only these (`testing.ts`).
  */
 export const ANSWERS: Record<string, readonly ErrorCode[]> = {
-  new: ['exists', 'locked', 'edited', 'io'],
+  new: ['exists', 'locked', 'edited', 'io', 'sandboxed'],
   show: ['no-such-subject', 'edited'],
   validate: ['no-such-subject', 'edited', 'invalid'],
-  apply: ['no-such-subject', 'edited', 'locked', 'io', 'invalid', 'conflict', 'forbidden', 'key-reused'],
+  apply: ['no-such-subject', 'edited', 'locked', 'io', 'invalid', 'conflict', 'forbidden', 'key-reused', 'sandboxed'],
   report: ['no-such-subject', 'edited', 'not-a-round'],
   schema: [],
   '--version': [],
-  open: ['no-such-subject', 'locked', 'edited'],
-  wait: ['no-such-subject', 'edited', 'locked', 'no-owner', 'timeout'],
-  close: ['no-such-subject', 'locked', 'no-owner'],
+  open: ['no-such-subject', 'locked', 'edited', 'sandboxed'],
+  wait: ['no-such-subject', 'edited', 'locked', 'no-owner', 'timeout', 'sandboxed'],
+  close: ['no-such-subject', 'locked', 'no-owner', 'sandboxed'],
 }
 
 /**
@@ -131,6 +132,16 @@ export function refusedBy(refusal: EngineRefusal, ops: readonly Op[], slug: stri
   }
   return { error: 'invalid', detail: refusal.detail, hint: invalidHint(refusal.detail, ops, slug, version) }
 }
+
+/**
+ * Claude Code's sandbox holds the command. It matches `excludedCommands` against the text of the call, so the entry
+ * names `aplat` as the skill types it, never its path (docs/format.md, "Under Claude Code's sandbox").
+ */
+export const sandboxed = (detail: Json): Refused => ({
+  error: 'sandboxed',
+  detail,
+  hint: `Claude Code's sandbox keeps aplat from writing its subjects and the user from reaching its canvas: add "sandbox": {"excludedCommands": ["aplat *"]} to your Claude Code settings (~/.claude/settings.json), then run the command again.`,
+})
 
 /** A refusal found at the boundary, before the engine: a malformed request or a `head` past the version. */
 export function malformed(detail: Malformed, slug: string, version: number): Refused {

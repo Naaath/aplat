@@ -14,6 +14,7 @@ test('flags every row of the error table that differs from the CLI, with its fix
     '9 conflict exits 3 in docs/format.md, 2 in the CLI',
     '16 stale is in docs/format.md, not in the CLI',
     ' edited is in the CLI, not in docs/format.md',
+    ' sandboxed is in the CLI, not in docs/format.md',
     ' no-owner is in the CLI, not in docs/format.md',
     ' timeout is in the CLI, not in docs/format.md',
   ])
