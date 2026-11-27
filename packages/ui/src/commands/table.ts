@@ -1,7 +1,7 @@
 // The user's commands, one table: the keyboard and the context menu read it, and the toolbar will (tldraw's actions,
 // docs/sources.md). The arrow keys stay with the canvas: they walk its branches, they command nothing.
 import type { BranchIndex, Id, Item, Point, Subject } from '@aplat/engine'
-import { createBox, decide, reopen, startEdit, swapKind, takeBack } from './gestures.ts'
+import { createBox, decide, deleteBox, reopen, startEdit, swapKind, takeBack } from './gestures.ts'
 import { view } from './view.ts'
 import { MENU, TOOLS } from './words.ts'
 
@@ -91,6 +91,15 @@ const COMMANDS: readonly Command[] = [
     label: (item) => (item ? MENU.edit : null),
     run: (target) => {
       if (target.box) startEdit(target.box)
+    },
+  },
+  {
+    keys: ['Delete', 'Backspace'],
+    on: 'self',
+    writes: true,
+    label: (item) => (item ? MENU.delete : null),
+    run: (target) => {
+      if (target.box) deleteBox(target.box)
     },
   },
   {

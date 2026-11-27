@@ -28,6 +28,7 @@ test('a right click on a fork offers its decisions with their keys, and one deci
       'Add a noteN',
       'Add a dangerD',
       'Edit the textEnter',
+      'DeleteDelete',
       'Zoom to this boxShift+2',
       'Show the whole subjectShift+1',
       'UndoCtrl+Z',

@@ -14,6 +14,8 @@ export const SAID = {
   swapped: (text: string, kind: Item['kind']) => `“${text}” is now a ${kind}.`,
   notSwapped: (text: string, kind: Item['kind']) => `Not changed: “${text}” stays a ${kind}.`,
   written: (text: string) => `Now reads “${text}”.`,
+  deleted: (text: string) => `Deleted “${text}”. Undo brings it back.`,
+  notDeleted: (text: string) => `Not deleted: “${text}” stays.`,
   created: (kind: Item['kind']) => `New ${kind}: write its text, Enter to keep it.`,
   notWritten: (text: string) => `Not changed: “${text}” stays as it was.`,
 }
@@ -54,6 +56,7 @@ export const MENU = {
   newHere: (kind: string) => `New ${kind} here`,
   attach: (kind: 'note' | 'danger') => `Add a ${kind}`,
   edit: 'Edit the text',
+  delete: 'Delete',
   fit: 'Show the whole subject',
   undo: 'Undo',
   redo: 'Redo',
