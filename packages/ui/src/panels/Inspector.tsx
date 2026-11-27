@@ -1,7 +1,17 @@
 // The inspector over the canvas's right side while a box is selected: its fields, each changed as the user leaves it. A fork's question,
 // who decides it, its recommendation, its branch labels and where they lead, whether it is irreversible and its
 // pre-mortem; any box's notes and dangers, one added from a line. The keyboard's way to edit what the canvas draws.
-import { parseId, type BranchIndex, type Fork, type Id, type Item, type Json, type Op, type Path } from '@aplat/engine'
+import {
+  parseId,
+  type BranchIndex,
+  type Fork,
+  type Id,
+  type Item,
+  type Json,
+  type Op,
+  type Path,
+  type Subject,
+} from '@aplat/engine'
 import { change, createBox, useGestures } from '../commands/gestures.ts'
 import { view } from '../commands/view.ts'
 import { useSync } from '../sync/page.ts'
@@ -75,12 +85,17 @@ function ForkFields({ id, fork }: { id: Id; fork: Fork }) {
               value={branch.label}
               path={index === 0 ? `${id}.branches.0.label` : `${id}.branches.1.label`}
             />
-            {to && branch.to ? (
+            <Choose
+              label={W.leadsToChoice(index)}
+              value={branch.to}
+              options={boxes(display, (one, at) => (one.kind === 'fork' || one.kind === 'outcome') && at !== id)}
+              none={W.nowhere}
+              pick={(next) => change([{ type: 'connect', fork: id, branch: index === 0 ? 0 : 1, to: next }])}
+            />
+            {to && branch.to && (
               <button type="button" className={styles.goto} onClick={() => branch.to && view.reach(branch.to)}>
                 {W.leadsTo(to.text)}
               </button>
-            ) : (
-              <span className={styles.quiet}>{W.nowhere}</span>
             )}
           </div>
         )
@@ -95,6 +110,41 @@ function ForkFields({ id, fork }: { id: Id; fork: Fork }) {
       </label>
       {fork.irreversible && <Field label={W.premortem} value={fork.premortem ?? ''} path={`${id}.premortem`} long />}
     </>
+  )
+}
+
+/** The boxes of the subject that `keep` lets through, by id and text, for a choice. */
+function boxes(subject: Subject, keep: (item: Item, at: Id) => boolean) {
+  return Object.entries(subject.items).flatMap(([raw, one]) => {
+    const at = parseId(raw)
+    return at && keep(one, at) ? [{ at, text: one.text }] : []
+  })
+}
+
+/** A choice among boxes, or none: the keyboard's way to draw a wire. */
+function Choose(props: {
+  label: string
+  value: Id | null
+  options: { at: Id; text: string }[]
+  none: string
+  pick: (next: Id | null) => void
+}) {
+  return (
+    <label className={styles.label}>
+      {props.label}
+      <select
+        className={styles.field}
+        value={props.value ?? ''}
+        onChange={(event) => props.pick(parseId(event.currentTarget.value))}
+      >
+        <option value="">{props.none}</option>
+        {props.options.map(({ at, text }) => (
+          <option key={at} value={at}>
+            {text}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 
@@ -130,6 +180,15 @@ export function Inspector() {
       <h2>{W.kind[item.kind]}</h2>
       <Field label={W.text} value={item.text} path={`${id}.text`} long />
       {item.kind === 'fork' && <ForkFields id={id} fork={item} />}
+      {(item.kind === 'note' || item.kind === 'danger') && (
+        <Choose
+          label={W.on}
+          value={item.on}
+          options={boxes(display, (one, at) => one.kind !== 'frame' && at !== id)}
+          none={W.free}
+          pick={(next) => change([set(`${id}.on`, next)])}
+        />
+      )}
       {(item.kind === 'fork' || item.kind === 'outcome') && (
         <>
           <Attached id={id} kind="note" />
