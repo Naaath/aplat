@@ -21,6 +21,7 @@ import {
   type BranchEdge,
 } from './boxes.ts'
 import { measured } from './measure.ts'
+import { Menu } from './Menu.tsx'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
 import { projected, useGestures } from '../commands/gestures.ts'
@@ -256,48 +257,50 @@ function Board() {
 
   const empty = link !== 'connecting' && nodes.length === 0
   return (
-    <main
-      ref={wrapper}
-      className={`${styles.canvas} ${framed ? '' : styles.unframed}`}
-      aria-label={WORDS.canvas}
-      tabIndex={-1}
-      onFocus={focused}
-      onBlur={blurred}
-    >
-      <ReactFlow<BoxNode, BranchEdge | AttachmentEdge>
-        nodes={boxes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        onNodesChange={(changes: NodeChangeset<BoxNode>) => setNodes((all) => changes.applyTo(all))}
-        onNodeDragStop={dropped}
-        nodesDraggable={link !== 'stopped'}
-        onPaneClick={() => wrapper.current?.focus({ preventScroll: true })}
-        disableKeyboardA11y
-        nodesConnectable={false}
-        edgesFocusable={false}
-        deleteKeyCode={null}
-        zoomOnDoubleClick={false}
-        minZoom={0.2}
-        maxZoom={2}
-        proOptions={{ hideAttribution: true }}
-        zIndexMode="manual"
+    <Menu select={(id) => setNodes((all) => all.map((node) => ({ ...node, selected: node.id === id })))}>
+      <main
+        ref={wrapper}
+        className={`${styles.canvas} ${framed ? '' : styles.unframed}`}
+        aria-label={WORDS.canvas}
+        tabIndex={-1}
+        onFocus={focused}
+        onBlur={blurred}
       >
-        <Background color="var(--grid)" bgColor="var(--canvas)" gap={16} size={1.2} />
-      </ReactFlow>
-      {empty && (
-        <div className={styles.empty}>
-          <p>{WORDS.laying}</p>
-          {display.framing.destination && <p className={styles.destination}>{display.framing.destination}</p>}
+        <ReactFlow<BoxNode, BranchEdge | AttachmentEdge>
+          nodes={boxes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          onNodesChange={(changes: NodeChangeset<BoxNode>) => setNodes((all) => changes.applyTo(all))}
+          onNodeDragStop={dropped}
+          nodesDraggable={link !== 'stopped'}
+          onPaneClick={() => wrapper.current?.focus({ preventScroll: true })}
+          disableKeyboardA11y
+          nodesConnectable={false}
+          edgesFocusable={false}
+          deleteKeyCode={null}
+          zoomOnDoubleClick={false}
+          minZoom={0.2}
+          maxZoom={2}
+          proOptions={{ hideAttribution: true }}
+          zIndexMode="manual"
+        >
+          <Background color="var(--grid)" bgColor="var(--canvas)" gap={16} size={1.2} />
+        </ReactFlow>
+        {empty && (
+          <div className={styles.empty}>
+            <p>{WORDS.laying}</p>
+            {display.framing.destination && <p className={styles.destination}>{display.framing.destination}</p>}
+          </div>
+        )}
+        <Projection falls={falls} />
+        <Verdict />
+        <Confirm settled={focusBox} />
+        <div className="visually-hidden" role="status" aria-live="polite">
+          {said}
         </div>
-      )}
-      <Projection falls={falls} />
-      <Verdict />
-      <Confirm settled={focusBox} />
-      <div className="visually-hidden" role="status" aria-live="polite">
-        {said}
-      </div>
-    </main>
+      </main>
+    </Menu>
   )
 }
 

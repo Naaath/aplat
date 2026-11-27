@@ -40,3 +40,16 @@ export const TAKEN = {
   blocked: (type: 'undo' | 'redo', gone: boolean, box: string) =>
     `Not ${type === 'undo' ? 'undone' : 'redone'}: the agent ${gone ? 'deleted' : 'changed'} ${box} after it. ${type === 'undo' ? 'Undo again to take back' : 'Redo again to put back'} the one before.`,
 }
+
+/** The context menu's items, and how it writes a command's keys. */
+export const MENU = {
+  title: 'Actions',
+  decide: (label: string) => `Decide “${label}”`,
+  reopen: 'Reopen',
+  swap: (kind: 'note' | 'danger') => (kind === 'note' ? 'Make it a danger' : 'Make it a note'),
+  zoomBox: 'Zoom to this box',
+  fit: 'Show the whole subject',
+  undo: 'Undo',
+  redo: 'Redo',
+  keys: (keys: string, mac: boolean) => keys.replace('Mod', mac ? '⌘' : 'Ctrl'),
+}
