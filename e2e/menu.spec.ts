@@ -51,6 +51,7 @@ test('a right click on a fork offers its decisions with their keys, and one deci
       'New outcome hereO',
       'New frame hereR',
       'Show the whole subjectShift+1',
+      'Tidy the canvasShift+T',
       'UndoCtrl+Z',
       'RedoCtrl+Shift+Z',
     ])

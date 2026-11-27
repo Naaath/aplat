@@ -18,6 +18,8 @@ type View = {
   selected: () => Id | null
   /** A point of the screen, in the canvas's coordinates. */
   toCanvas: (x: number, y: number) => Point
+  /** Lays the whole subject out again, in one request. */
+  tidy: () => void
 }
 
 const idle: View = {
@@ -29,6 +31,7 @@ const idle: View = {
   center: () => ({ x: 0, y: 0 }),
   selected: () => null,
   toCanvas: (x, y) => ({ x, y }),
+  tidy: () => {},
 }
 
 let mounted: View = idle
@@ -47,4 +50,5 @@ export const view: View = {
   center: () => mounted.center(),
   selected: () => mounted.selected(),
   toCanvas: (x, y) => mounted.toCanvas(x, y),
+  tidy: () => mounted.tidy(),
 }

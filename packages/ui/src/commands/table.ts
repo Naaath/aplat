@@ -109,6 +109,7 @@ const COMMANDS: readonly Command[] = [
     run: () => view.fitSelection(),
   },
   { keys: ['Shift+1'], on: 'page', label: () => MENU.fit, run: () => view.fit() },
+  { keys: ['Shift+T'], on: 'page', writes: true, label: (item) => (item ? null : MENU.tidy), run: () => view.tidy() },
   {
     keys: ['Mod+Z'],
     on: 'page',
