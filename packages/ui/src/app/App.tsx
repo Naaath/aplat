@@ -7,13 +7,14 @@ import styles from './app.module.css'
 import { Changes } from './Changes.tsx'
 import { Notice, Stopped } from './Notice.tsx'
 import { TopBar } from './TopBar.tsx'
+import { WORDS } from './words.ts'
 
 export function App() {
   const link = useSync((state) => state.link)
   const hint = useSync((state) => state.refusal?.hint)
   const title = useSync((state) => state.display.title)
   useEffect(() => {
-    document.title = title ? `${title} · Aplat` : 'Aplat'
+    document.title = WORDS.page(title)
   }, [title])
   // Leaving the page while a gesture is unsent loses it: the browser asks first.
   const unsent = useSync((state) => state.unsaved.length > 0 || state.pending.some((one) => one.v === null))
@@ -26,8 +27,8 @@ export function App() {
   }, [unsent])
   if (link === 'refused') {
     return (
-      <main className={styles.locked} aria-label="Canvas">
-        <h1>This page cannot open the subject</h1>
+      <main className={styles.locked} aria-label={WORDS.canvas}>
+        <h1>{WORDS.locked}</h1>
         <p>{hint}</p>
       </main>
     )

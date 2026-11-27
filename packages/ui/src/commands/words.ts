@@ -14,3 +14,29 @@ export const SAID = {
   swapped: (text: string, kind: Item['kind']) => `“${text}” is now a ${kind}.`,
   notSwapped: (text: string, kind: Item['kind']) => `Not changed: “${text}” stays a ${kind}.`,
 }
+
+export const quote = (text: string) => `“${text}”`
+
+/** A gesture as the user made it, named for what the owner never confirmed and for what an undo takes back. */
+export const GESTURE = {
+  undo: 'Undo',
+  redo: 'Redo',
+  branch: (index: number) => `branch ${index + 1}`,
+  decide: (label: string, fork: string) => `Decide ${label} on ${fork}`,
+  reopen: (fork: string) => `Reopen ${fork}`,
+  done: 'Done: send this round to the agent',
+  box: 'a box',
+  swap: (box: string, kind: 'note' | 'danger') => `Make ${box} a ${kind}`,
+  move: (box: string) => `Move ${box}`,
+  other: 'A change to the subject',
+}
+
+/** What an undo or a redo says. */
+export const TAKEN = {
+  nothing: (type: 'undo' | 'redo') => (type === 'undo' ? 'Nothing to undo.' : 'Nothing to redo.'),
+  done: (type: 'undo' | 'redo', gesture: string) => `${type === 'undo' ? 'Undone' : 'Redone'}: ${gesture}.`,
+  refused: (type: 'undo' | 'redo', error: string) =>
+    `Not ${type === 'undo' ? 'undone' : 'redone'}: aplat refused it (${error}).`,
+  blocked: (type: 'undo' | 'redo', gone: boolean, box: string) =>
+    `Not ${type === 'undo' ? 'undone' : 'redone'}: the agent ${gone ? 'deleted' : 'changed'} ${box} after it. ${type === 'undo' ? 'Undo' : 'Redo'} again to take back the one before.`,
+}
