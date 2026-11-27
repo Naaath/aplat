@@ -17,6 +17,7 @@ import { cancel, decide, useGestures } from './gestures.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
 import { Projection } from './Projection.tsx'
+import { Verdict } from './Verdict.tsx'
 
 /** Fit view stops where the smallest text a box writes, 13 px at zoom 1, is 12 px on screen. */
 const FLOOR = 12 / 13
@@ -219,6 +220,7 @@ function Board() {
         </div>
       )}
       <Projection falls={falls} />
+      <Verdict />
       <Confirm settled={focusBox} />
       <div className="visually-hidden" role="status" aria-live="polite">
         {said}
