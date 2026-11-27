@@ -1,7 +1,7 @@
 import { attached, cascade, forksOf, parents, reach } from './graph.ts'
 import { isId, isTop, type Actor, type Entry, type Id, type Op, type Path, type Subject, type Top } from './model.ts'
 import { applyOps } from './operations.ts'
-import { replay } from './patch.ts'
+import { applyPatch, replay } from './patch.ts'
 
 /** What a footprint holds and a conflict names: an item, or one of the subject's own fields. */
 export type Target = Id | Top
@@ -67,7 +67,8 @@ function footprints(subject: Subject, ops: readonly Op[]): Target[] {
 
 /**
  * The first entry after `base`, by another actor, that changed an item of the request's footprint, positions
- * aside. The footprint is computed on the subject at `base` and now, so an item removed since still counts.
+ * aside. The footprint is computed on what the actor saw, the subject at `base` with its own entries since, and
+ * now, so an item another actor removed since still counts.
  */
 export function conflict(
   subject: Subject,
@@ -76,9 +77,13 @@ export function conflict(
   base: number,
   ops: readonly Op[],
 ): Conflict | null {
-  const others = log.slice(base).filter((entry) => entry.actor !== actor)
+  const since = log.slice(base)
+  const others = since.filter((entry) => entry.actor !== actor)
   if (others.length === 0) return null
-  const prints = new Set<string>([...footprints(replay(log.slice(0, base)), ops), ...footprints(subject, ops)])
+  const seen = since
+    .filter((entry) => entry.actor === actor)
+    .reduce((at, entry) => applyPatch(at, entry.patch), replay(log.slice(0, base)))
+  const prints = new Set<string>([...footprints(seen, ops), ...footprints(subject, ops)])
   for (const entry of others) {
     for (const change of entry.patch) {
       const item = targetOf(change.path)

@@ -28,6 +28,15 @@ describe('the paths of the broken variants of formal/Conflicts.tla', () => {
     )
   })
 
+  test('footprint-at-base: a decision whose danger the user moved under the fork, and an agent deleted since, is refused', () => {
+    const s = session(FILING)
+    s.send('user', [{ type: 'set', path: path('d1.on'), value: 'o4' }], 1)
+    s.send('agent:a', [{ type: 'delete', id: id('d1') }], 2)
+    expect(s.send('user', [{ type: 'decide', fork: id('f2'), branch: 0 }], 1)).toEqual<unknown>(
+      conflict('d1', 3, 'agent:a'),
+    )
+  })
+
   test('agent-changes-decided and context-stops-one-level: an agent may not reword an outcome two levels under a decided fork', () => {
     const s = session(FILING)
     s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }], 1)
@@ -189,6 +198,16 @@ describe('footprints', () => {
         1,
       ),
     ).toEqual<unknown>(conflict('o10', 3, 'agent:a'))
+  })
+
+  // #49: the page sends a gesture with the base the user saw, which can predate the user's own entries.
+  test('decide: a note the user moved under the fork, which an agent detached since', () => {
+    const s = session(FILING)
+    s.send('user', [{ type: 'set', path: path('n1.on'), value: 'o4' }], 1)
+    s.send('agent:a', [{ type: 'set', path: path('n1.on'), value: null }], 2)
+    expect(s.send('user', [{ type: 'decide', fork: id('f2'), branch: 0 }], 1)).toEqual<unknown>(
+      conflict('n1', 3, 'agent:a'),
+    )
   })
 
   test('reopen: a danger an agent attached to the decided context since', () => {
