@@ -7,6 +7,7 @@ import {
   useReactFlow,
   useViewportStore,
   type NodeChangeset,
+  type OnConnectEnd,
   type OnNodeDrag,
 } from '@xyflow/react'
 import { useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
@@ -29,7 +30,7 @@ import { detailAt, growth, OVERVIEW } from './zoom.ts'
 import styles from './canvas.module.css'
 import { Confirm } from './Confirm.tsx'
 import { Destination } from './Destination.tsx'
-import { projected, startEdit, useGestures } from '../commands/gestures.ts'
+import { attach, branchToNew, connectBranch, projected, startEdit, useGestures } from '../commands/gestures.ts'
 import { chord, commandFor } from '../commands/table.ts'
 import { mountView } from '../commands/view.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
@@ -287,6 +288,27 @@ function Board() {
     return () => document.removeEventListener('keydown', press)
   }, [])
 
+  // A wire drawn from a branch or a note ends on a box, on its handle or anywhere over it: the branch leads there, the
+  // note hangs there. A branch dropped on nothing gets a new outcome where it was dropped.
+  const wired: OnConnectEnd = (event, state) => {
+    const from = state.fromNode ? parseId(state.fromNode.id) : null
+    if (!from) return
+    const point = 'clientX' in event ? event : event.changedTouches[0]
+    if (!point) return
+    const under = document.elementFromPoint(point.clientX, point.clientY)?.closest('.react-flow__node')
+    const to =
+      (state.isValid && state.toNode ? parseId(state.toNode.id) : null) ?? parseId(under?.getAttribute('data-id') ?? '')
+    const branch = state.fromHandle?.id === 'b0' ? 0 : state.fromHandle?.id === 'b1' ? 1 : null
+    if (to === from) return
+    if (branch === null) {
+      if (to) attach(from, to)
+      return
+    }
+    const kind = to ? display.items[to]?.kind : undefined
+    if (to && (kind === 'fork' || kind === 'outcome')) connectBranch(from, branch, to)
+    else if (!to) branchToNew(from, branch, flow.screenToFlowPosition({ x: point.clientX, y: point.clientY }))
+  }
+
   // A drag commits once, on release, in one request: every box it moved, and every box still unplaced where it is
   // drawn, since the user arranged the canvas they see. Nothing moves on the next load.
   const dropped: OnNodeDrag<BoxNode> = (_event, _node, moved) => {
@@ -328,7 +350,8 @@ function Board() {
           nodesDraggable={link !== 'stopped'}
           onPaneClick={() => wrapper.current?.focus({ preventScroll: true })}
           disableKeyboardA11y
-          nodesConnectable={false}
+          nodesConnectable={link !== 'stopped'}
+          onConnectEnd={wired}
           edgesFocusable={false}
           deleteKeyCode={null}
           zoomOnDoubleClick={false}
