@@ -4,10 +4,11 @@
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import * as fc from 'fast-check'
 import { evaluate, type Evaluation } from './evaluate.ts'
-import { projection, rejected } from './graph.ts'
+import { live, projection, rejected } from './graph.ts'
 import type { Actor, BranchIndex, Entry, Fork, Id, Item, Op, Subject } from './model.ts'
 import { applyOps } from './operations.ts'
 import { applyPatch, replay } from './patch.ts'
+import { changesNothing } from './reduce.ts'
 import { create, danger, fork, id, note, outcome, path, session } from './testing.ts'
 
 // Each property runs hundreds of random sessions: a loaded machine needs more than the default 5 s.
@@ -379,6 +380,33 @@ test('projection: deciding a branch rejects exactly its projection, never the fo
             const fallen = [...rejected(decided.subject)].filter((x) => !before.has(x))
             expect(fallen.toSorted()).toEqual([...projected].toSorted())
           }
+        }
+      }
+    }),
+  )
+})
+
+const choose = (subject: Subject, f: Id, chosen: BranchIndex | null): Subject => {
+  const item = subject.items[f]
+  return item?.kind === 'fork' ? { ...subject, items: { ...subject.items, [f]: { ...item, chosen } } } : subject
+}
+const liveOutcomeTexts = (subject: Subject) =>
+  new Set(
+    [...live(subject)].flatMap((x) => {
+      const item = subject.items[x]
+      return item?.kind === 'outcome' ? [item.text.trim().toLowerCase().replace(/\s+/g, ' ')] : []
+    }),
+  )
+
+test('changes nothing: with nothing decided, deciding a flagged fork either way leaves the same live outcomes', () => {
+  fc.assert(
+    fc.property(aSession, (steps) => {
+      const played = play(steps).subject
+      const open = forksIn(played).reduce((subject, [f]) => choose(subject, f, null), played)
+      const outcomes = [...liveOutcomeTexts(open)].toSorted()
+      for (const f of changesNothing(open)) {
+        for (const branch of [0, 1] as const) {
+          expect([...liveOutcomeTexts(choose(open, f, branch))].toSorted()).toEqual(outcomes)
         }
       }
     }),
