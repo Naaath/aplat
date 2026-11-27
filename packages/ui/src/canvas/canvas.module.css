@@ -200,3 +200,11 @@
   font-size: 12px;
   opacity: 0.75;
 }
+
+/* Below the detail level, notes and dangers fold into a count on their box (zoom.ts), their lines with them. React
+   Flow writes each node's visibility inline, which only !important overrides. */
+.canvas:not([data-detail='detail']) :global(.react-flow__node-note),
+.canvas:not([data-detail='detail']) :global(.react-flow__node-danger),
+.canvas:not([data-detail='detail']) :global(.react-flow__edge-attachment) {
+  visibility: hidden !important;
+}

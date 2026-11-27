@@ -77,6 +77,7 @@ test('the boxes come in the order Tab walks them: the ranked forks in ranked ord
     at: new Map(),
     ranking,
     changesNothing: new Set<Id>(),
+    wide: false,
   }
   expect(toNodes(s, drawn, [], lines).map((node) => node.id)).toEqual(['f3', 'f1', 'o1', 'f2', 'o2'])
 })

@@ -1,4 +1,4 @@
-import { Handle, Position, type NodeProps } from '@xyflow/react'
+import { Handle, Position, useViewportStore, type NodeProps } from '@xyflow/react'
 import { useSync } from '../sync/page.ts'
 import { branchState, forkShape, type BoxNode } from './boxes.ts'
 import styles from './boxes.module.css'
@@ -6,7 +6,9 @@ import { BranchLabel } from './Branch.tsx'
 import { reopen } from '../commands/gestures.ts'
 import { measured } from './measure.ts'
 import { useBox } from './useBox.ts'
+import { Counts } from './Counts.tsx'
 import { Warnings } from './Warnings.tsx'
+import { fitting, growth } from './zoom.ts'
 import { why } from '../commands/words.ts'
 import { WORDS } from './words.ts'
 
@@ -15,8 +17,9 @@ import { WORDS } from './words.ts'
  * never meets a neighbour: the fork is as tall as its two labels and its ports centre them, and the next column is
  * further off than a label is wide.
  */
-export function Fork({ data, selected }: NodeProps<BoxNode>) {
-  const { item: fork, rejected, fresh, warnings } = useBox(data.id)
+export function Fork({ data, selected, height }: NodeProps<BoxNode>) {
+  const { item: fork, rejected, fresh, warnings, notes, dangers } = useBox(data.id)
+  const grow = useViewportStore((sync) => growth(sync.transform[2]))
   const stopped = useSync((sync) => sync.link === 'stopped')
   const rank = useSync((sync) => sync.ranking.findIndex((one) => one.fork === data.id) + 1)
   const first = useSync((sync) => (sync.ranking[0]?.fork === data.id ? sync.ranking[0] : null))
@@ -38,7 +41,13 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
       ].join(' ')}
     >
       <Handle type="target" position={Position.Left} isConnectable={false} />
-      <span className={styles.text}>{fork.text}</span>
+      <span
+        className={styles.text}
+        title={fork.text}
+        style={{ '--lines': fitting(height ?? 64, 12 * grow + 2, 17 * grow) }}
+      >
+        {fork.text}
+      </span>
       {fresh && <span className={styles.new}>{WORDS.fork.new}</span>}
       {fork.irreversible && <span className={styles.flag}>{WORDS.fork.irreversible}</span>}
       {rank > 0 && <span className={styles.rank}>{rank}</span>}
@@ -64,7 +73,11 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
               style={{ top: ports[b] }}
               isConnectable={false}
             />
-            <div className={`${styles.port} ${branch.to === null ? styles.stub : ''}`} style={{ top: ports[b] }}>
+            <div
+              className={`${styles.port} ${branch.to === null ? styles.stub : ''}`}
+              data-state={branchState(fork, b)}
+              style={{ top: ports[b] }}
+            >
               <BranchLabel
                 fork={data.id}
                 branch={b}
@@ -91,6 +104,7 @@ export function Fork({ data, selected }: NodeProps<BoxNode>) {
             )}
           </span>
         )}
+        <Counts notes={notes} dangers={dangers} />
         {same && (
           <span className={styles.same} title={WORDS.fork.same}>
             {WORDS.fork.changesNothing}

@@ -54,7 +54,7 @@ const zoom = (page: Page) =>
 const focused = (page: Page) =>
   page.evaluate(() => document.activeElement?.closest('.react-flow__node')?.getAttribute('data-id'))
 
-test('framing a subject too wide to show whole stops where every text is 12 px on screen, tags 11', async ({
+test('framing a subject too wide to show whole stops where every word it keeps is 12 px on screen, tags 11', async ({
   page,
 }) => {
   const owner = agent()
@@ -66,8 +66,10 @@ test('framing a subject too wide to show whole stops where every text is 12 px o
     const scale = await zoom(page)
     // Every element that writes text of its own, at its size on screen; tags are the uppercase monospace ones.
     const sizes = await page.locator('.react-flow__viewport').evaluate((viewport, z) => {
-      const own = [...viewport.querySelectorAll('*')].filter((el) =>
-        [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim()),
+      const own = [...viewport.querySelectorAll('*')].filter(
+        (el) =>
+          el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+          [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim()),
       )
       return own.map((el) => {
         const style = getComputedStyle(el)
@@ -80,6 +82,9 @@ test('framing a subject too wide to show whole stops where every text is 12 px o
     }, scale)
     expect(sizes.filter((one) => one.tag).length).toBeGreaterThan(0)
     expect(sizes.filter((one) => one.px < (one.tag ? 11 : 12) - 0.01)).toEqual([])
+    // Further out than the detail level, notes and dangers fold into counts on their boxes.
+    await expect(box(page, 'Note: Two funders')).not.toBeVisible()
+    await expect(box(page, 'Fork: Go on past step 1').getByTitle('1 note')).toBeVisible()
 
     // Zoomed far out by hand, the fit shortcut comes back to the same floor, not to a view of everything.
     await page.mouse.move(700, 450)
