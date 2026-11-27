@@ -83,12 +83,13 @@ export function Notice() {
   const refusal = useSync((state) => state.refusal)
   const subject = useSync((state) => state.display)
   const link = useSync((state) => state.link)
+  const retrying = useSync((state) => state.retrying)
   const waiting = useSync((state) => state.pending.filter((one) => one.v === null).length)
   return (
     <div className={styles.notices}>
-      {link === 'lost' && (
+      {(link === 'lost' || (retrying && link !== 'stopped')) && (
         <p className={styles.notice} role="status">
-          The connection to aplat dropped. Trying again…
+          {link === 'lost' ? 'The connection to aplat dropped.' : 'aplat is not answering.'} Trying again…
           {waiting > 0 && ` ${waiting === 1 ? 'One change waits' : `${waiting} changes wait`} to be sent.`}
         </p>
       )}

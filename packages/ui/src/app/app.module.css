@@ -51,10 +51,13 @@
 }
 
 .status {
-  color: var(--chosen);
+  color: var(--muted);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
+}
+.status.sent {
+  color: var(--chosen);
 }
 /* An empty live region stays in the page, unseen, so screen readers hear what it says next. */
 .status:empty {
