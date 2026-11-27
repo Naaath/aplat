@@ -4,9 +4,12 @@ import { rejected, type Fork, type Json, type Outcome, type Report, type Subject
 const show = (value: Json | undefined) => (value === undefined ? '' : `\`${JSON.stringify(value)}\``)
 const section = (title: string, lines: string[]) => [`## ${title}`, '', ...(lines.length ? lines : ['None.']), '']
 
-/** A Mermaid string: each character that could close it or open markup becomes an entity code. */
+/**
+ * A Mermaid string: each character that could close it or open markup becomes an entity code.
+ * An empty string fails to parse and takes the whole chart down, so it becomes a blank.
+ */
 const quoted = (text: string) =>
-  `"${text.replace(/[#"<>&[\]|`]/g, (char) => `#${char.codePointAt(0)};`).replace(/\r?\n/g, '<br>')}"`
+  `"${(text || ' ').replace(/[#"<>&[\]|`]/g, (char) => `#${char.codePointAt(0)};`).replace(/\r?\n/g, '<br>')}"`
 
 /** A user fork is a rectangle, a world fork a circle, an outcome a stadium. */
 const box = (item: Fork | Outcome) => {
@@ -15,7 +18,7 @@ const box = (item: Fork | Outcome) => {
   return item.decidedBy === 'world' ? `((${text}))` : `[${text}]`
 }
 
-/** The forks and outcomes as a Mermaid flowchart: the chosen branch thick, rejected boxes grey. */
+/** The forks and outcomes as a Mermaid flowchart: the chosen branch thick, rejected boxes hollow and dashed. */
 function graph(subject: Subject): string[] {
   const boxes = Object.entries(subject.items).flatMap(([id, item]): [string, Fork | Outcome][] =>
     item.kind === 'fork' || item.kind === 'outcome' ? [[id, item]] : [],
@@ -34,7 +37,7 @@ function graph(subject: Subject): string[] {
         : [],
     ),
     ...(grey.length
-      ? ['  classDef rejected fill:#eee,stroke:#999,color:#777', `  class ${grey.join(',')} rejected`]
+      ? ['  classDef rejected fill:none,stroke:#888,stroke-dasharray:4 3', `  class ${grey.join(',')} rejected`]
       : []),
     '```',
   ]

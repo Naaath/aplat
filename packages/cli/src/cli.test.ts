@@ -229,6 +229,20 @@ test('the Markdown report draws the subject as a Mermaid flowchart, rejected box
   expect(graph).toContain('  class o4,o5,f2 rejected')
 })
 
+test('the Mermaid flowchart draws an empty text or label as a blank, which Mermaid parses', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  const blanks = [
+    { type: 'set', path: 'o5.text', value: '' },
+    { type: 'set', path: 'f2.branches.1.label', value: '' },
+  ]
+  w.aplat(['apply', 's', '-', '--base', '0'], { stdin: json([...FILING, ...blanks]) })
+  writeFileSync(join(w.subject('s'), 'log.jsonl'), `${w.log('s')}${user(2, [{ type: 'done' }], [])}\n`)
+  const page = w.aplat(['report', 's', '--round', '2', '--markdown']).out
+  expect(page).toContain('  o5([" "])')
+  expect(page).toContain('  f2 -->|" "| o5')
+})
+
 test('schema prints the JSON Schema of the operations apply reads', () => {
   const schema = workspace().aplat(['schema'])
   expect(schema).toMatchObject({
