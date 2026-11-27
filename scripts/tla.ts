@@ -28,6 +28,8 @@ const MODULES: Record<string, Record<string, string>> = {
     'redo-pushes-itself': 'StacksFollowTheRules',
     'top-only': 'StuckNeverBlocks',
     'log-refusals': 'RefusalsWriteNothing',
+    'kept-empty': 'KeptListsWhatWasLeft',
+    'agent-revert-ignores-decided': 'DecidedContextFrozenForAgents',
   },
   Conflicts: {
     'decide-footprint-fork-only': 'DecisionsLandOnWhatTheUserSaw',
