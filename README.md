@@ -1,6 +1,6 @@
 # Aplat
 
-Lay a subject flat and decide it. Aplat draws a subject as a binary decision graph on a canvas: each fork is a question with two branches, outcomes sit at the end of the paths, notes and dangers sit next to what they annotate. You see everything at once, decide branch by branch, and whatever is rejected greys out.
+Lay a subject flat and decide it. Aplat draws a subject as a binary decision graph on a canvas: each fork is a question with two branches, outcomes sit at the end of the paths, notes and dangers sit next to what they annotate. A subject is any decision with branches that lead to different places: a purchase, a move, a hire, a product bet. You see everything at once, decide branch by branch, and whatever is rejected greys out.
 
 Private for now.
 
@@ -42,7 +42,15 @@ Then, in Claude Code:
 /plugin install aplat@aplat
 ```
 
-Ask Claude to lay a subject flat, or type `/aplat:aplat <subject>`. A local marketplace loads the plugin in place, so a pull in the clone (then `mise run build`) reaches the next session, or the current one after `/reload-plugins`.
+Ask Claude to lay a subject flat, or type `/aplat:aplat <subject>`, from any folder: inside a git repository or not.
+
+Claude Code's sandbox keeps aplat from writing `~/.aplat` and from serving the canvas to your browser; aplat then answers `sandboxed`. Let it out in your Claude Code settings (`~/.claude/settings.json`):
+
+```json
+{ "sandbox": { "excludedCommands": ["aplat *"] } }
+```
+
+Like any command outside the sandbox, aplat then asks for permission; add `"permissions": { "allow": ["Bash(aplat *)"] }` to stop the prompts. A local marketplace loads the plugin in place, so a pull in the clone (then `mise run build`) reaches the next session, or the current one after `/reload-plugins`.
 
 ## Develop
 

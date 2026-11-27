@@ -27,7 +27,7 @@ The same problem is solved the same way by collaborative editors (Figma's multip
 - Undo and redo are per actor and path by path, and are themselves logged operations. An undo that would change nothing or break an invariant is refused without being logged, so the stack never sticks.
 - The actor comes from the credential, never from the request: the page's token, kept in the URL fragment and the tab's `sessionStorage`, makes it the user; the CLI's token, with its session name, makes it one agent session. The tokens keep the agent's tools from acting as the user by mistake; they cannot stop a hostile process running as the same OS user, and the agent is trusted to cooperate. The server also checks `Host` and `Origin`.
 - A decision belongs to the user. Only the user decides and closes a round, and while a fork is decided no agent may change what the decision depends on; the agent can still annotate it.
-- A subject lives in the repository's git directory, shared by its worktrees and never committed. What a subject decided is kept by exporting its report.
+- Inside a git repository, a subject lives in the repository's git common directory, shared by its worktrees and never committed; outside one, in `~/.aplat`. What a subject decided is kept by exporting its report.
 
 The details are in [the subject format](../format.md).
 
