@@ -33,7 +33,9 @@ Draft the whole graph before you apply anything, in this order:
 3. **Outcomes.** Branches that end in the same place point at the same outcome.
 4. **Notes and dangers.** A note is a fact with its source. A danger is a consequence nobody sees by reading the question. Attach each to the box that carries it.
 5. **One-way doors.** A fork that is hard to undo gets `irreversible: true`, a `premortem` written as if it already failed ("Six months on, …, because …"), and a danger.
-6. **Recommendations last.** Set `recommended` only once both branches are drawn, and only when the facts separate them, not when the user leans one way. Attach a note to the fork that supports it, and a danger to the box each branch leads to: what goes wrong down that branch, the recommended one included. When nothing separates them, leave `recommended` at `null`.
+6. **Recommendations last.** Set `recommended` only once both branches are drawn. Attach a danger to the box each branch leads to: what goes wrong down that branch.
+   - When the facts separate the branches, recommend the one they favour, whichever way the user leans, and attach a note to the fork that supports it.
+   - When the facts come out even and only the user's values separate the branches, leave `recommended` at `null`. Do not present an uncertain fact (a risk, a forecast) as what separates them. Name the values at stake: "the facts come out even; it comes down to what matters more to you: a week of rest, or a week of discovery". The user's leaning on such a fork is one of their values and may well settle it: say so, and hand the decision back.
 
 Write each box as a diagram label: a few words, the detail in a note. Ids are a kind's letters then digits: `f1` forks, `o1` outcomes, `n1` notes, `d1` dangers. Leave `at` out: the canvas places the boxes. Decide yourself what the user would not want to be asked, and list it when you hand over.
 
@@ -146,7 +148,7 @@ A refusal is `{ error, detail, hint }`: do what the `hint` says. The ones you wi
 ## 4. Hand over
 
 1. `aplat open <slug>` starts the canvas, opens the browser and answers `{ url }`.
-2. In one message, give the user the URL, the decisions you made yourself, each open fork of theirs you left without a recommendation ("no recommendation", and why), and how to read the canvas: squares are theirs to decide, circles are the world's; hovering a branch greys out what would fall; an irreversible fork asks for a confirmation; click **Done** to hand the round back.
+2. In one message, give the user the URL, the decisions you made yourself, each open fork of theirs you left without a recommendation ("no recommendation", and why: on a fork only values separate, the values at stake), and how to read the canvas: squares are theirs to decide, circles are the world's; hovering a branch greys out what would fall; an irreversible fork asks for a confirmation; click **Done** to hand the round back.
 3. Start `aplat wait <slug> --after <cursor>` as a Bash command with `run_in_background: true`, then end your turn. The cursor is `lastDone` (0 for a new subject). A foreground call stops after ten minutes; a background command waits as long as the user takes and wakes you when it exits.
 
 ## 5. Read back
