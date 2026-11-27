@@ -233,8 +233,10 @@
   z-index: 10 !important;
 }
 
-/* Reopen is named, never a second click on the chosen branch; it shows where the user looks at the fork. */
-.reopen {
+/* Reopen is named, never a second click on the chosen branch; it shows where the user looks at the fork. Swap turns
+   a note into a danger and back the same way. */
+.reopen,
+.swap {
   position: absolute;
   right: 8px;
   top: calc(100% - 12px);
@@ -253,14 +255,16 @@
 }
 /* The node itself takes the focus, so focus is read on React Flow's wrapper, not on the box. */
 .fork:hover .reopen,
-:global(.react-flow__node):focus-within .reopen,
-.selected .reopen {
+.note:hover .swap,
+.danger:hover .swap,
+:global(.react-flow__node):focus-within :is(.reopen, .swap),
+.selected :is(.reopen, .swap) {
   opacity: 1;
 }
-.reopen:hover:not(:disabled) {
+:is(.reopen, .swap):hover:not(:disabled) {
   border-color: var(--accent);
 }
-.reopen:disabled {
+:is(.reopen, .swap):disabled {
   cursor: default;
   color: var(--muted);
 }

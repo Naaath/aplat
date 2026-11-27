@@ -63,4 +63,18 @@ export function reopen(id: Id): void {
   )
 }
 
+/** Turns a note into a danger or a danger into a note, keeping its text, attachment and place. */
+export function swapKind(id: Id): void {
+  const { display, link } = syncState()
+  const item = display.items[id]
+  if (link === 'stopped' || (item?.kind !== 'note' && item?.kind !== 'danger')) return
+  const kind = item.kind === 'note' ? 'danger' : 'note'
+  const saved = send([{ type: 'set', path: `${id}.kind`, value: kind }])
+  void saved.then((accepted) =>
+    useGestures.setState({
+      said: accepted ? `“${item.text}” is now a ${kind}.` : `Not changed: “${item.text}” stays a ${item.kind}.`,
+    }),
+  )
+}
+
 export const cancel = () => useGestures.setState({ confirming: null })
