@@ -17,7 +17,8 @@ export function Confirm({ settled }: { settled: (fork: Id) => void }) {
   const label = fork.branches[confirming.branch].label
   const premortem = hasPremortem(fork) ? (fork.premortem ?? '').trim() : ''
   const close = (decided: boolean) => {
-    if (decided) decide(confirming.fork, confirming.branch, true)
+    if (decided && confirming.confirm) confirming.confirm()
+    else if (decided) decide(confirming.fork, confirming.branch, true)
     else cancel()
     settled(confirming.fork)
   }

@@ -76,3 +76,75 @@ test('an undo an agent reworked since says who changed what and shows it; the ne
     owner.stop()
   }
 })
+
+test('after a click on Reopen, which leaves the focus on the page, Ctrl-Z still takes the reopen back', async ({
+  page,
+}) => {
+  const owner = agent()
+  try {
+    await page.goto(owner.start('Undo', SUBJECT))
+    await box(page, `Fork: ${F1}`).focus()
+    await page.keyboard.press('1')
+    await expect.poll(() => chosen(owner, 'f1')).toBe(0)
+    await page.getByRole('button', { name: `Reopen “${F1}”` }).click()
+    await expect.poll(() => chosen(owner, 'f1')).toBeNull()
+
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(said(page)).toHaveText(`Undone: Reopen “${F1}”.`)
+    await expect.poll(() => chosen(owner, 'f1')).toBe(0)
+  } finally {
+    owner.stop()
+  }
+})
+
+test('a redo that decides an irreversible fork again asks first, quoting its pre-mortem', async ({ page }) => {
+  const premortem = 'A year on, the API changed and every filing bounced.'
+  const owner = agent()
+  try {
+    await page.goto(
+      owner.start('Undo', [
+        { type: 'create', id: 'o1', item: outcome('API filing') },
+        { type: 'create', id: 'o2', item: outcome('Batch filing') },
+        { type: 'create', id: 'f1', item: fork(F1, 'o1', 'o2', { irreversible: true, premortem }) },
+      ]),
+    )
+    await box(page, `Fork: ${F1}`).focus()
+    await page.keyboard.press('1')
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Decide “Yes”' }).click()
+    await expect.poll(() => chosen(owner, 'f1')).toBe(0)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(() => chosen(owner, 'f1')).toBeNull()
+
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    const confirm = page.getByRole('alertdialog')
+    await expect(confirm).toContainText(premortem)
+    expect(chosen(owner, 'f1')).toBeNull()
+    await confirm.getByRole('button', { name: 'Decide “Yes”' }).click()
+    await expect(said(page)).toHaveText(`Redone: Decide “Yes” on “${F1}”.`)
+    await expect.poll(() => chosen(owner, 'f1')).toBe(0)
+  } finally {
+    owner.stop()
+  }
+})
+
+test('a redo an agent blocked says the next redo puts back the one before', async ({ page }) => {
+  const renamed = 'Does each funder expose an API?'
+  const owner = agent()
+  try {
+    await page.goto(owner.start('Undo', SUBJECT))
+    await box(page, `Fork: ${F1}`).focus()
+    await page.keyboard.press('1')
+    await expect.poll(() => chosen(owner, 'f1')).toBe(0)
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(() => chosen(owner, 'f1')).toBeNull()
+    expect(owner.apply([{ type: 'set', path: 'f1.text', value: renamed }]).code).toBe(0)
+    await expect(box(page, `Fork: ${renamed}`)).toBeVisible()
+
+    await page.keyboard.press('ControlOrMeta+Shift+z')
+    await expect(said(page)).toHaveText(
+      `Not redone: the agent changed “${renamed}” after it. Redo again to put back the one before.`,
+    )
+  } finally {
+    owner.stop()
+  }
+})

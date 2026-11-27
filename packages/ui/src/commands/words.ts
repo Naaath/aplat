@@ -38,5 +38,5 @@ export const TAKEN = {
   refused: (type: 'undo' | 'redo', error: string) =>
     `Not ${type === 'undo' ? 'undone' : 'redone'}: aplat refused it (${error}).`,
   blocked: (type: 'undo' | 'redo', gone: boolean, box: string) =>
-    `Not ${type === 'undo' ? 'undone' : 'redone'}: the agent ${gone ? 'deleted' : 'changed'} ${box} after it. ${type === 'undo' ? 'Undo' : 'Redo'} again to take back the one before.`,
+    `Not ${type === 'undo' ? 'undone' : 'redone'}: the agent ${gone ? 'deleted' : 'changed'} ${box} after it. ${type === 'undo' ? 'Undo again to take back' : 'Redo again to put back'} the one before.`,
 }
