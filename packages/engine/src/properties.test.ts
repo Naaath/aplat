@@ -1,8 +1,10 @@
 // Properties named after the invariants of docs/format.md and of the TLA+ models in formal/, checked on random
-// sessions of the real operations. Each oracle is written from the format's sentence, not from the engine.
+// sessions of the real operations. Each oracle is written from the format's sentence, not from the engine. The laws
+// of the decision aids close the file.
 import { expect, setDefaultTimeout, test } from 'bun:test'
 import * as fc from 'fast-check'
 import { evaluate, type Evaluation } from './evaluate.ts'
+import { projection, rejected } from './graph.ts'
 import type { Actor, BranchIndex, Entry, Fork, Id, Item, Op, Subject } from './model.ts'
 import { applyOps } from './operations.ts'
 import { applyPatch, replay } from './patch.ts'
@@ -361,4 +363,24 @@ test('EditsKeepTheirQuestion: an edit lands only under the questions its actor s
       if (item.branches.some(({ to }) => to === x)) expect(unplaced(item)).toEqual(unplaced(seen(turn).items[f]))
     }
   })
+})
+
+test('projection: deciding a branch rejects exactly its projection, never the fork itself nor what is already rejected', () => {
+  fc.assert(
+    fc.property(aSession, (steps) => {
+      const { subject } = play(steps)
+      const before = rejected(subject)
+      for (const [f] of forksIn(subject)) {
+        for (const branch of [0, 1] as const) {
+          const projected = projection(subject, f, branch)
+          expect(projected.has(f) || [...projected].some((x) => before.has(x))).toBe(false)
+          const decided = applyOps(subject, [{ type: 'decide', fork: f, branch }])
+          if ('subject' in decided) {
+            const fallen = [...rejected(decided.subject)].filter((x) => !before.has(x))
+            expect(fallen.toSorted()).toEqual([...projected].toSorted())
+          }
+        }
+      }
+    }),
+  )
 })
