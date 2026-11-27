@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import { canonical, sha256 } from './canonical.ts'
 import { COMMANDS, isCommand, VERSION } from './commands.ts'
-import { ERRORS, isErrorCode, malformed, type Refused } from './errors.ts'
+import { ERRORS, isErrorCode, malformed, type Refused, sandboxed } from './errors.ts'
 import { tryLock, unlock } from './flock.ts'
 import { SLUG, subjectsRoot } from './location.ts'
 import { markdown } from './markdown.ts'
@@ -63,6 +63,10 @@ const { values, positionals, badFlag } = (() => {
 })()
 
 const [command = '', slug = '', file] = positionals
+
+// Claude Code's sandbox sets SANDBOX_RUNTIME=1 in each command it holds, and leaves it out of one that
+// `excludedCommands` lets out (measured on Claude Code 2.1.326; its docs name no such variable).
+const SANDBOXED = process.env.SANDBOX_RUNTIME === '1'
 
 // The longest `aplat` waits for another command's lock ("On start", step 1).
 const LOCK_WAIT = Number(process.env.APLAT_LOCK_WAIT_MS ?? 2000)
@@ -371,6 +375,8 @@ async function startServer(): Promise<unknown> {
 const Opened = z.strictObject({ url: z.string(), port: z.number() })
 
 async function open(): Promise<unknown> {
+  // The sandbox gives the command a network of its own: a server started there answers nobody else.
+  if (SANDBOXED) return refuse(sandboxed({ slug }))
   const dir = existing()
   return patiently(async () => {
     const server = await serverNow(dir)
@@ -502,6 +508,17 @@ function crashFile(error: unknown): string {
   return path
 }
 
+/**
+ * A write to the subjects' folder that the sandbox refused: EROFS where it mounts the folder read-only, EACCES or EPERM
+ * where it denies the write. `null` for any other error.
+ */
+function heldBySandbox(error: unknown): Exit | null {
+  if (!SANDBOXED || !(error instanceof Error)) return null
+  const { code, path } = error as NodeJS.ErrnoException
+  if (!['EROFS', 'EACCES', 'EPERM'].includes(code ?? '') || !path?.startsWith(subjectsRoot())) return null
+  return new Exit(sandboxed({ path }), ERRORS.sandboxed)
+}
+
 function crash(error: unknown): Exit {
   const path = crashFile(error)
   const message = error instanceof Error ? error.message : String(error)
@@ -513,7 +530,7 @@ let exit: Exit
 try {
   exit = new Exit(await run(), 0)
 } catch (error) {
-  exit = error instanceof Exit ? error : crash(error)
+  exit = error instanceof Exit ? error : (heldBySandbox(error) ?? crash(error))
 }
 process.stdout.write(typeof exit.output === 'string' ? exit.output : `${JSON.stringify(exit.output)}\n`)
 process.exitCode = exit.code

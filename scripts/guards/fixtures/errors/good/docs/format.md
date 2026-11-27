@@ -18,6 +18,7 @@
 | `locked`          | 2    | another command holds it |
 | `edited`          | 2    | edited outside aplat     |
 | `io`              | 2    | a write failed           |
+| `sandboxed`       | 2    | the sandbox held it      |
 | `no-such-subject` | 3    | no such subject          |
 | `no-owner`        | 4    | planned                  |
 | `timeout`         | 124  | planned                  |

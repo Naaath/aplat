@@ -259,22 +259,29 @@ Every command but `report --markdown` prints one JSON object on stdout and nothi
 
 A command that succeeds exits 0. Every other answer is `{ error, detail, hint }`, `hint` being one sentence that names the fix, and exits with the code of its `error`. The Exit column of the command table lists the exits of the errors each command answers (`ANSWERS` in `packages/cli/src/errors.ts`), leaving out 1: any command may answer `usage` or `internal`. The table below lists every `error` the CLI answers [guard: scripts/guards/errors.ts]:
 
-| Error             | Exit | When                                                                                                 |
-| ----------------- | ---- | ---------------------------------------------------------------------------------------------------- |
-| `usage`           | 1    | the command line is wrong                                                                            |
-| `internal`        | 1    | aplat failed unexpectedly (`detail.file` holds the stack), or a program posing as the owner answered |
-| `conflict`        | 2    | another actor changed the request's footprint since `base` ("Conflicts")                             |
-| `key-reused`      | 2    | the key committed other operations, or another actor's ("Idempotency")                               |
-| `invalid`         | 2    | the request's shape, a version, an operation or an invariant ("Requests and operations")             |
-| `forbidden`       | 2    | an operation of the user's, or a change to a decided fork's context                                  |
-| `not-on-stack`    | 2    | an `undo` or a `redo` of an entry off the actor's stack (#15)                                        |
-| `nothing-to-undo` | 2    | an undo or a redo that would change nothing (#15)                                                    |
-| `cannot-undo`     | 2    | an undo or a redo that would break an invariant (#15)                                                |
-| `not-a-round`     | 2    | `report --round` names no `done`                                                                     |
-| `exists`          | 2    | `new` on a slug that already has a subject                                                           |
-| `locked`          | 2    | another command held the subject past the wait                                                       |
-| `edited`          | 2    | the log or the snapshot was edited outside aplat ("On start")                                        |
-| `io`              | 2    | the append failed and was cut back, or the owner stopped writing ("Commit protocol")                 |
-| `no-such-subject` | 3    | the slug has no subject                                                                              |
-| `no-owner`        | 4    | no owner answers: none started, or it stopped                                                        |
-| `timeout`         | 124  | `wait --timeout` ran out                                                                             |
+| Error             | Exit | When                                                                                                           |
+| ----------------- | ---- | -------------------------------------------------------------------------------------------------------------- |
+| `usage`           | 1    | the command line is wrong                                                                                      |
+| `internal`        | 1    | aplat failed unexpectedly (`detail.file` holds the stack), or a program posing as the owner answered           |
+| `conflict`        | 2    | another actor changed the request's footprint since `base` ("Conflicts")                                       |
+| `key-reused`      | 2    | the key committed other operations, or another actor's ("Idempotency")                                         |
+| `invalid`         | 2    | the request's shape, a version, an operation or an invariant ("Requests and operations")                       |
+| `forbidden`       | 2    | an operation of the user's, or a change to a decided fork's context                                            |
+| `not-on-stack`    | 2    | an `undo` or a `redo` of an entry off the actor's stack (#15)                                                  |
+| `nothing-to-undo` | 2    | an undo or a redo that would change nothing (#15)                                                              |
+| `cannot-undo`     | 2    | an undo or a redo that would break an invariant (#15)                                                          |
+| `not-a-round`     | 2    | `report --round` names no `done`                                                                               |
+| `exists`          | 2    | `new` on a slug that already has a subject                                                                     |
+| `locked`          | 2    | another command held the subject past the wait                                                                 |
+| `edited`          | 2    | the log or the snapshot was edited outside aplat ("On start")                                                  |
+| `io`              | 2    | the append failed and was cut back, or the owner stopped writing ("Commit protocol")                           |
+| `sandboxed`       | 2    | Claude Code's sandbox refused a write to the subjects' folder, or holds `open` ("Under Claude Code's sandbox") |
+| `no-such-subject` | 3    | the slug has no subject                                                                                        |
+| `no-owner`        | 4    | no owner answers: none started, or it stopped                                                                  |
+| `timeout`         | 124  | `wait --timeout` ran out                                                                                       |
+
+### Under Claude Code's sandbox
+
+Claude Code's sandbox lets a command write only its working directory and, on Linux, gives it a network of its own: a server started there answers nobody outside it. So, under the sandbox, `new` outside a repository cannot write `~/.aplat`, and `open` would print the URL of a canvas the user cannot reach. The sandbox sets `SANDBOX_RUNTIME=1` in each command it holds, and leaves it out of a command it lets out (measured on Claude Code 2.1.326; its docs name no such variable). With it set, `open` answers `sandboxed` before it starts anything, and so does any command whose write to the subjects' folder fails with `EROFS`, `EACCES` or `EPERM`.
+
+The hint names the fix, `"sandbox": {"excludedCommands": ["aplat *"]}` in the user's Claude Code settings. Claude Code matches the text of the call, so the entry names `aplat` as the skill types it: an entry with aplat's absolute path leaves `aplat new` in the sandbox. The command it lets out goes through the regular permission flow, as a sandboxed one does since Claude Code 2.1.324; `Bash(aplat *)` in `permissions.allow` spares the prompts.
