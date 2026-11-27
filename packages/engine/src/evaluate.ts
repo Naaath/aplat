@@ -1,6 +1,16 @@
 import { conflict, decidedAmong, revertConflict, targetOf, type Conflict } from './conflicts.ts'
 import { broken, type Broken } from './invariants.ts'
-import type { Actor, Change, Entry, Id, Path, Request, Revert, Subject } from './model.ts'
+import {
+  isId,
+  type Actor,
+  type Change,
+  type Entry,
+  type Id,
+  type Path,
+  type Request,
+  type Revert,
+  type Subject,
+} from './model.ts'
 import { applyOps, type OpProblem } from './operations.ts'
 import { applyPatch, read, replay, same } from './patch.ts'
 import { inverse, isRevert, revert, stacks } from './undo.ts'
@@ -26,6 +36,13 @@ function frozen(subject: Subject, actor: Actor, patch: readonly Change[]): Refus
   const fork = actor === 'user' ? null : decidedAmong(subject, touched)
   return fork ? { ok: false, error: 'forbidden', detail: { reason: 'decided', fork } } : null
 }
+
+/** The items a patch writes. */
+const changedBy = (patch: readonly Change[]) =>
+  patch.flatMap(({ path }) => {
+    const target = targetOf(path)
+    return target && isId(target) ? [target] : []
+  })
 
 // A path the patch does not name was not written, so the subject is as it was when every written path is.
 const unchanged = (before: Subject, after: Subject, patch: readonly Change[]) =>
@@ -54,7 +71,7 @@ export function evaluate(subject: Subject, log: readonly Entry[], actor: Actor, 
   if (!lone && unchanged(subject, applied.subject, applied.patch)) {
     return { ok: false, error: 'invalid', detail: { reason: 'unchanged' } }
   }
-  const breach = broken(applied.subject)
+  const breach = broken(applied.subject, changedBy(applied.patch))
   if (breach) return { ok: false, error: 'invalid', detail: breach }
   return { ok: true, patch: applied.patch, kept: [], warnings: warnings(applied.subject) }
 }
@@ -78,7 +95,7 @@ function evaluateRevert(
   if (forbidden) return forbidden
   const after = applyPatch(subject, patch)
   if (unchanged(subject, after, patch)) return { ok: false, error: 'nothing-to-undo', detail: { v } }
-  const breach = broken(after)
+  const breach = broken(after, changedBy(patch))
   if (breach) return { ok: false, error: 'cannot-undo', detail: breach }
   return { ok: true, patch, kept, warnings: warnings(after) }
 }
