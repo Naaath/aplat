@@ -45,21 +45,29 @@ export function place(subject: Subject, size: (id: Id) => Size): Record<Id, Poin
     const origin = hang && at(hang.from)
     const own = size(id)
     const bottom = Math.max(-GAP, ...[...boxes].map(([other, box]) => box.y + size(other).h))
-    const spot = origin ? { x: origin.x + hang.offset.x, y: origin.y + hang.offset.y } : { x: 0, y: bottom + GAP }
-    // The first box the spot would come within GAP of pushes it down to GAP below that box, until none does: the tags
-    // on two boxes' borders, 12 out of each, never meet.
-    for (
-      let blocker = blocking(boxes, size, spot, own);
-      blocker !== undefined;
-      blocker = blocking(boxes, size, spot, own)
-    ) {
-      spot.y = blocker.y + blocker.h + GAP
-    }
+    const spot = clearSpot(
+      boxes,
+      size,
+      origin ? { x: origin.x + hang.offset.x, y: origin.y + hang.offset.y } : { x: 0, y: bottom + GAP },
+      own,
+    )
     placed[id] = spot
     if (subject.items[id]?.kind !== 'frame') boxes.set(id, spot)
     pending.delete(id)
   }
   return placed
+}
+
+/**
+ * Where a box of size `own` goes from `spot`, clear of `boxes`: the first box it would come within GAP of pushes it
+ * down to GAP below that box, until none does, so the tags on two boxes' borders, 12 out of each, never meet.
+ */
+export function clearSpot(boxes: ReadonlyMap<Id, Point>, size: (id: Id) => Size, spot: Point, own: Size): Point {
+  const at = { ...spot }
+  for (let blocker = blocking(boxes, size, at, own); blocker; blocker = blocking(boxes, size, at, own)) {
+    at.y = blocker.y + blocker.h + GAP
+  }
+  return at
 }
 
 function blocking(

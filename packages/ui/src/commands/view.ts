@@ -1,6 +1,6 @@
 // What only the mounted canvas can do, offered to the commands and the features beside it: the canvas registers
 // itself on mount, and until then each call does nothing.
-import type { Id, Point } from '@aplat/engine'
+import type { Id, Item, Point } from '@aplat/engine'
 
 type View = {
   /** Moves the canvas to a box and gives it the focus. */
@@ -14,6 +14,8 @@ type View = {
   deselect: () => void
   /** The middle of what the canvas shows, in its own coordinates: where a box created from the toolbar goes. */
   center: () => Point
+  /** Where a new box goes from `at`: pushed down clear of the boxes drawn, as the engine places a box (`clearSpot`). */
+  clear: (at: Point, item: Item) => Point
   /** The box selected on the canvas, if one is: what the toolbar's note and danger hang on. */
   selected: () => Id | null
   /** A point of the screen, in the canvas's coordinates. */
@@ -29,6 +31,7 @@ const idle: View = {
   fitSelection: () => {},
   deselect: () => {},
   center: () => ({ x: 0, y: 0 }),
+  clear: (at) => at,
   selected: () => null,
   toCanvas: (x, y) => ({ x, y }),
   tidy: () => {},
@@ -48,6 +51,7 @@ export const view: View = {
   fitSelection: () => mounted.fitSelection(),
   deselect: () => mounted.deselect(),
   center: () => mounted.center(),
+  clear: (at, item) => mounted.clear(at, item),
   selected: () => mounted.selected(),
   toCanvas: (x, y) => mounted.toCanvas(x, y),
   tidy: () => mounted.tidy(),

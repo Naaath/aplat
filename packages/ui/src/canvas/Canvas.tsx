@@ -1,5 +1,5 @@
 // The canvas: React Flow, controlled from the sync, with aplat's keys in place of React Flow's.
-import { parseId, projection, type Id, type Op, type Point } from '@aplat/engine'
+import { clearSpot, parseId, projection, type Id, type Op, type Point } from '@aplat/engine'
 import {
   Background,
   ReactFlow,
@@ -17,6 +17,7 @@ import {
   FONTS,
   itemsOf,
   layout,
+  room,
   toEdges,
   toNodes,
   type AttachmentEdge,
@@ -33,7 +34,7 @@ import { Confirm } from './Confirm.tsx'
 import { Destination } from './Destination.tsx'
 import { attach, branchToNew, connectBranch, projected, startEdit, useGestures } from '../commands/gestures.ts'
 import { chord, commandFor } from '../commands/table.ts'
-import { mountView } from '../commands/view.ts'
+import { mountView, view } from '../commands/view.ts'
 import { SAID } from '../commands/words.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
@@ -144,6 +145,18 @@ function Board() {
     })
   }, [display, rejected, fresh, createdBy, warnings, ranking, changesNothing, log, fonts, wide])
 
+  // A box opened for writing is read at the detail level: below it a note or a danger folds into a count on its box,
+  // and its text could not take the focus. The view first comes close to the box; declared after the layout, so a box
+  // just created is already placed.
+  const editing = useGestures((state) => state.editing)
+  useEffect(() => {
+    const at = editing ? where.current.get(editing) : undefined
+    const item = editing ? syncState().display.items[editing] : undefined
+    if (!at || !item || detailAt(flow.getViewport().zoom) === 'detail') return
+    const { w, h } = room(item, measured)
+    void flow.setCenter(at.x + w / 2, at.y + h / 2, { zoom: 1, duration: 0 })
+  }, [editing, flow])
+
   // The whole subject when it fits at a legible zoom, else as much as the floor shows from its left; from its top
   // either way, so no empty band sits above it, unless that would hide the first box from the left, where the
   // reading starts.
@@ -197,6 +210,12 @@ function Board() {
     void flow.setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom, duration: motion() })
   }
 
+  // What a drawn box keeps clear around it (boxes.ts).
+  const roomOf = (id: Id) => {
+    const item = display.items[id]
+    return item ? room(item, measured) : { w: 0, h: 0 }
+  }
+
   // The box as the canvas draws it, which tidy lays out.
   const drawnSize = (id: Id) => {
     const node = flow.getNode(id)
@@ -209,7 +228,8 @@ function Board() {
     })
     if (ops.length === 0 || !(await send(ops))) return
     useGestures.setState({ said: SAID.tidied(ops.length) })
-    requestAnimationFrame(() => fit())
+    // Framed as the canvas now draws it: this render's `fit` still holds the destination where it stood before.
+    requestAnimationFrame(() => view.fit())
   }
 
   useEffect(() => {
@@ -234,6 +254,12 @@ function Board() {
           y: (box?.top ?? 0) + (box?.height ?? 0) / 2,
         })
         return { x: Math.round(at.x), y: Math.round(at.y) }
+      },
+      // A frame keeps clear of frames, any other box of the boxes a frame may hold.
+      clear: (at, item) => {
+        const frame = item.kind === 'frame'
+        const others = [...where.current].filter(([id]) => (display.items[id]?.kind === 'frame') === frame)
+        return clearSpot(new Map(others), roomOf, at, room(item, measured))
       },
       selected: () => flow.getNodes().find((node) => node.selected)?.data.id ?? null,
       tidy: () => void tidied(),

@@ -174,14 +174,7 @@ export function createBox(kind: Item['kind'], on: Id | null, at: Point | null): 
   if (link === 'stopped') return
   const id = freshId(display, kind)
   const text = NEW[kind]
-  // A box created where another already starts goes a step down and right, so two in a row never hide each other.
-  const taken = (spot: Point) =>
-    Object.values(display.items).some(
-      (one) => one.at && Math.abs(one.at.x - spot.x) < 8 && Math.abs(one.at.y - spot.y) < 8,
-    )
-  let spot = at
-  while (spot && taken(spot)) spot = { x: spot.x + 24, y: spot.y + 24 }
-  const item: Item =
+  const drafted: Item =
     kind === 'fork'
       ? {
           kind,
@@ -195,13 +188,15 @@ export function createBox(kind: Item['kind'], on: Id | null, at: Point | null): 
             { label: NEW.yes, to: null },
             { label: NEW.no, to: null },
           ],
-          at: spot,
+          at: null,
         }
       : kind === 'note' || kind === 'danger'
-        ? { kind, text, on, at: on ? null : spot }
+        ? { kind, text, on, at: null }
         : kind === 'frame'
-          ? { kind, text, at: spot, size: { w: 400, h: 260 } }
-          : { kind, text, at: spot }
+          ? { kind, text, at: null, size: { w: 400, h: 260 } }
+          : { kind, text, at: null }
+  // Clear of the boxes already drawn, so boxes created in a row never hide each other.
+  const item = at && !on ? { ...drafted, at: view.clear(at, drafted) } : drafted
   void send([{ type: 'create', id, item }])
   useGestures.setState({ editing: id, said: SAID.created(kind) })
 }
