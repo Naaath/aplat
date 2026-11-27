@@ -230,13 +230,17 @@ export class Owner {
       ...(answer.ok ? { v: answer.entry.v, replayed: answer.replayed } : { error: answer.refused.error }),
       ms: Math.round(performance.now() - started),
     }
+    this.record(line)
+    return answer
+  }
+
+  // A line of requests.jsonl, which is written, never read: a line it loses must not fail a request already committed.
+  private record(line: object): void {
     try {
       appendFileSync(files(this.dir).requests, `${JSON.stringify(line)}\n`, { mode: PRIVATE })
     } catch (error) {
-      // The request log is written, never read: a line it loses must not fail a request already committed.
       process.stderr.write(`aplat: ${files(this.dir).requests} was not written: ${messageOf(error)}\n`)
     }
-    return answer
   }
 
   private commit(actor: Actor, { key, base, head, ops }: RequestBody): Answer {
@@ -323,7 +327,8 @@ export class Owner {
 
   /**
    * Step 7: the snapshot, through a temporary file renamed over the old one. It may lag and never decides anything:
-   * a failure fails no request, so it is said on stderr and returned, and the next save catches the snapshot up.
+   * a failure fails no request, so it is said on stderr and in requests.jsonl and returned, and the next save
+   * catches the snapshot up.
    */
   save(): string | null {
     reached('before-snapshot')
@@ -340,20 +345,25 @@ export class Owner {
       renameSync(temporary, files(this.dir).snapshot)
       return null
     } catch (error) {
+      rmSync(temporary, { force: true })
       const failure = `${files(this.dir).snapshot} was not written (${messageOf(error)}); the log holds every entry, and the next save writes it`
       process.stderr.write(`aplat: ${failure}\n`)
+      this.record({ at: new Date().toISOString(), snapshot: failure })
       return failure
     }
   }
 
-  /** Writes the snapshot, then releases the lock and removes what told others a server runs, whatever the save did. */
+  /**
+   * Writes the snapshot, removes what told others a server runs, then releases the lock, whatever the save did: once
+   * the lock is free, server.json may be the next owner's.
+   */
   close(): string | null {
     if (this.lock === null) return null
     const failure = this.save()
-    unlock(this.lock)
-    this.lock = null
     rmSync(files(this.dir).server, { force: true })
     rmSync(files(this.dir).opener, { force: true })
+    unlock(this.lock)
+    this.lock = null
     return failure
   }
 }
