@@ -40,10 +40,19 @@ test('deciding the last fork shows the verdict; Close hides it until the subject
     await page.getByRole('button', { name: 'Decide “Yes”', exact: true }).click()
     await expect(verdict).toBeVisible()
     await expect(verdict).toContainText(`2 outcomes still possible, as the world decides “${W1}”`)
-    await expect(verdict.getByRole('listitem').filter({ hasText: 'API filing' })).toBeVisible()
-    await expect(verdict.getByRole('listitem').filter({ hasText: 'Batch filing' })).toBeVisible()
+    await expect(verdict.getByRole('listitem').filter({ hasText: /^API filing$/ })).toBeVisible()
+    await expect(verdict.getByRole('listitem').filter({ hasText: /^Batch filing$/ })).toBeVisible()
     await expect(verdict).toContainText(`${F2} Yes · Pre-mortem: The vendor raised its prices a year on`)
-    await expect(verdict).toContainText('1 danger still in play')
+    // The dangers still in play, each with the box it sits on; the one on a rejected box is left out.
+    await expect(verdict).toContainText('1 danger still in play:')
+    await expect(verdict.getByRole('listitem').filter({ hasText: 'The API may be rate limited' })).toHaveText(
+      'The API may be rate limited, on “API filing”',
+    )
+    await expect(verdict).not.toContainText('The portal changes each spring')
+    // Said with the decision that completes the subject, politely: the panel takes no focus.
+    await expect(page.getByRole('status').filter({ hasText: 'Everything is decided' })).toHaveText(
+      `Decided “${F2}”: Yes. 1 outcome rejected. Everything is decided: 2 outcomes still possible.`,
+    )
     await expect(verdict).toContainText('Filing in other countries: revisit when the first foreign funder signs')
 
     await verdict.getByRole('button', { name: 'Close the verdict' }).click()
@@ -51,6 +60,9 @@ test('deciding the last fork shows the verdict; Close hides it until the subject
     await page.getByRole('button', { name: `Reopen “${F1}”` }).click()
     await page.getByRole('button', { name: `Decide “No” on “${F1}”` }).click()
     await expect(verdict).toContainText('Outcome: Manual filing on the portal')
+    await expect(page.getByRole('status').filter({ hasText: 'Everything is decided' })).toContainText(
+      'Everything is decided: Manual filing on the portal.',
+    )
   } finally {
     owner.stop()
   }

@@ -56,7 +56,7 @@ test('the user decides, sees what falls grey, reopens, decides again and hands t
     await confirm.getByRole('button', { name: 'Decide “No”' }).click()
     await expect(confirm).toBeHidden()
     await expect(page.getByRole('status').filter({ hasText: 'Decided' })).toHaveText(
-      `Decided “${F1}”: No. 2 outcomes rejected.`,
+      `Decided “${F1}”: No. 2 outcomes rejected. Everything is decided: Manual filing on the portal.`,
     )
 
     // What falls recedes by shape and fill, and its text stays readable. Polled: the fill eases over 120 ms.
