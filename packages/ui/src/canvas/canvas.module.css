@@ -21,6 +21,31 @@
   outline-offset: 3px;
 }
 
+/* What the branch under the pointer would reject recedes further than what is already rejected, so the two read
+   apart; the line under the boxes says what falls. */
+.ghost {
+  opacity: 0.2;
+  transition: opacity var(--t);
+}
+.projection {
+  position: absolute;
+  left: 50%;
+  bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--canvas);
+  font-size: 13px;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+.projection:empty {
+  visibility: hidden;
+}
+
 .empty {
   position: absolute;
   inset: 0;

@@ -5,7 +5,7 @@ import { BaseEdge, getBezierPath, type EdgeProps } from '@xyflow/react'
 import { useSync } from '../sync/page.ts'
 import type { BranchEdge, BranchState } from './boxes.ts'
 import styles from './branch.module.css'
-import { decide } from './gestures.ts'
+import { decide, project, unproject } from './gestures.ts'
 
 type Pill = { fork: Id; branch: BranchIndex; label: string; question: string; state: BranchState; dim: boolean }
 
@@ -43,6 +43,10 @@ export function BranchLabel({ fork, branch, label, question, state, dim }: Pill)
       title={label}
       disabled={stopped}
       onClick={() => decide(fork, branch)}
+      onPointerEnter={() => project(fork, branch)}
+      onPointerLeave={() => unproject(fork, branch)}
+      onFocus={() => project(fork, branch)}
+      onBlur={() => unproject(fork, branch)}
     >
       {text}
     </button>

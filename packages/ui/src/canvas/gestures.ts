@@ -1,5 +1,6 @@
-// The user's decisions as the canvas takes them: an irreversible fork asks a second gesture that quotes its
-// pre-mortem, and each decision is announced with what it rejected.
+// The user's decisions as the canvas takes them: a branch hovered or focused shows what deciding it would reject,
+// an irreversible fork asks a second gesture that quotes its pre-mortem, and each decision is announced with what it
+// rejected.
 import type { BranchIndex, Id, Subject } from '@aplat/engine'
 import { create } from 'zustand'
 import { send, syncState } from '../sync/page.ts'
@@ -9,14 +10,24 @@ type Gestures = {
   confirming: { fork: Id; branch: BranchIndex } | null
   /** The last announcement, read out by the canvas's live region. */
   said: string
+  /** The branch label under the pointer or the focus: the canvas shows its projection. */
+  projecting: { fork: Id; branch: BranchIndex } | null
 }
 
-export const useGestures = create<Gestures>(() => ({ confirming: null, said: '' }))
+export const useGestures = create<Gestures>(() => ({ confirming: null, said: '', projecting: null }))
+
+export const project = (fork: Id, branch: BranchIndex) => useGestures.setState({ projecting: { fork, branch } })
+
+/** Leaving a label restores the canvas, unless the pointer or the focus already moved to another one. */
+export const unproject = (fork: Id, branch: BranchIndex) => {
+  const { projecting } = useGestures.getState()
+  if (projecting?.fork === fork && projecting.branch === branch) useGestures.setState({ projecting: null })
+}
 
 const outcomes = (subject: Subject, ids: Iterable<Id>) =>
   [...ids].filter((id) => subject.items[id]?.kind === 'outcome').length
 
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** Decides a fork; on an irreversible one, the first call asks and the second, with `confirmed`, decides. */
 export function decide(id: Id, branch: BranchIndex, confirmed = false): void {

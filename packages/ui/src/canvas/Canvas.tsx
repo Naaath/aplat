@@ -1,5 +1,5 @@
 // The canvas: React Flow, controlled from the sync, with aplat's keys in place of React Flow's.
-import { parseId, type Id, type Op, type Point } from '@aplat/engine'
+import { parseId, projection, type Id, type Op, type Point } from '@aplat/engine'
 import {
   Background,
   ReactFlow,
@@ -16,6 +16,7 @@ import { Confirm } from './Confirm.tsx'
 import { cancel, decide, useGestures } from './gestures.ts'
 import { edgeTypes, nodeTypes } from './kinds.ts'
 import { isArrow, step } from './navigate.ts'
+import { Projection } from './Projection.tsx'
 
 /** Fit view stops where the smallest text a box writes, 13 px at zoom 1, is 12 px on screen. */
 const FLOOR = 12 / 13
@@ -37,6 +38,7 @@ function Board() {
   const link = useSync((state) => state.link)
   const log = useSync((state) => state.log)
   const said = useGestures((state) => state.said)
+  const projecting = useGestures((state) => state.projecting)
   const flow = useReactFlow<BoxNode, BranchEdge | AttachmentEdge>()
   const [nodes, setNodes] = useState<BoxNode[]>([])
   const drawn = useRef(new Map<Id, Point>())
@@ -44,7 +46,21 @@ function Board() {
   const where = useRef(new Map<Id, Point>())
   const cameFrom = useRef(new Map<Id, Id>())
   const wrapper = useRef<HTMLElement>(null)
-  const edges = useMemo(() => toEdges(display, rejected), [display, rejected])
+  // What the branch under the pointer or the focus would reject recedes, with the wires in and out of it.
+  const falls = useMemo(
+    () => (projecting ? projection(display, projecting.fork, projecting.branch) : new Set<Id>()),
+    [display, projecting],
+  )
+  const edges = useMemo(() => {
+    const ghosts: ReadonlySet<string> = falls
+    const all = toEdges(display, rejected)
+    for (const edge of all) if (ghosts.has(edge.source) || ghosts.has(edge.target)) edge.className = styles.ghost
+    return all
+  }, [display, rejected, falls])
+  const boxes = useMemo(
+    () => nodes.map((node) => (falls.has(node.data.id) ? { ...node, className: styles.ghost } : node)),
+    [nodes, falls],
+  )
 
   useEffect(() => {
     // An item an entry deleted, even one it created again with the same id, is placed anew.
@@ -176,7 +192,7 @@ function Board() {
       onFocus={focused}
     >
       <ReactFlow<BoxNode, BranchEdge | AttachmentEdge>
-        nodes={nodes}
+        nodes={boxes}
         edges={edges}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
@@ -202,6 +218,7 @@ function Board() {
           {display.framing.destination && <p className={styles.destination}>{display.framing.destination}</p>}
         </div>
       )}
+      <Projection falls={falls} />
       <Confirm settled={focusBox} />
       <div className="visually-hidden" role="status" aria-live="polite">
         {said}
