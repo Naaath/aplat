@@ -269,6 +269,31 @@ test('outside any repository a subject lives under ~/.aplat', () => {
   expect(created.json.path).toBe(join(w.home, '.aplat', 'pricing'))
 })
 
+// Claude Code's sandbox sets SANDBOX_RUNTIME=1 in each command it holds; one it lets out runs without it.
+const SANDBOX = { SANDBOX_RUNTIME: '1' }
+const FREE_APLAT = '"sandbox": {"excludedCommands": ["aplat *"]}'
+
+test("under Claude Code's sandbox, new outside a repository refuses with the setting that lets aplat out", () => {
+  const w = workspace()
+  const elsewhere = join(w.root, 'elsewhere')
+  mkdirSync(elsewhere)
+  mkdirSync(w.home)
+  mkdirSync(join(w.home, '.aplat'), { mode: 0o500 })
+  const options = { cwd: elsewhere, env: { ...SANDBOX, GIT_CEILING_DIRECTORIES: w.root } }
+  const refused = w.aplat(['new', 'pricing'], options)
+  expect(refused).toMatchObject({ code: 2, json: { error: 'sandboxed' } })
+  expect(String(refused.json.hint)).toContain(FREE_APLAT)
+})
+
+test("under Claude Code's sandbox, open refuses before it starts a canvas the user cannot reach", () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  const refused = w.aplat(['open', 's'], { env: SANDBOX })
+  expect(refused).toMatchObject({ code: 2, json: { error: 'sandboxed' } })
+  expect(String(refused.json.hint)).toContain(FREE_APLAT)
+  expect(readdirSync(w.subject('s'))).not.toContain('server.json')
+})
+
 test('twenty applies at once, with no server, commit twenty entries without a gap, and show reads between them', async () => {
   const w = workspace()
   w.aplat(['new', 's', '--title', 't'])
