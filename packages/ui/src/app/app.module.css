@@ -68,20 +68,70 @@
   clip-path: inset(50%);
 }
 
-/* The framing sheet's switch, quiet beside Done. */
-.framing {
+/* The top bar's quiet buttons: history, what is hidden, the zoom, the subject as the agent reads it. */
+.quietly {
   flex: none;
-  min-height: 32px;
-  padding: 4px 12px;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  background: var(--surface);
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
   white-space: nowrap;
 }
-.framing[aria-pressed='true'] {
-  border-color: var(--accent);
+.quietly:hover:not(:disabled) {
+  background: var(--bg);
+}
+.quietly:disabled {
+  color: var(--muted);
+  cursor: default;
+  opacity: 0.5;
+}
+.quietly[aria-pressed='true'] {
   background: var(--accent-soft);
   color: var(--accent);
+}
+.zoom {
+  min-width: 56px;
+  font-family: var(--f-mono);
+  font-size: 12px;
+}
+.chip.irreversible {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.json {
+  width: min(640px, calc(100% - 32px));
+  max-height: 85vh;
+  padding: 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--pop);
+  color: var(--ink);
+}
+.json::backdrop {
+  background: rgba(10, 15, 20, 0.4);
+}
+.json header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.json pre {
+  margin: 0;
+  overflow: auto;
+  max-height: 70vh;
+  padding: 10px;
+  border-radius: 6px;
+  background: var(--bg);
+  font-family: var(--f-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 /* Done is always in view, and says what it does: it hands the round to the agent. */
 .done {
@@ -108,22 +158,38 @@
   outline-offset: 2px;
 }
 
-/* Under the top bar: the panel of forks to decide on the left, then the canvas. The panel comes after the canvas in
-   the page, so Tab goes from Done into the canvas first; on a narrow window the canvas takes the whole width. */
+/* Under the top bar, three columns. The canvas comes first in the page, so Tab goes from Done into it; on a narrower
+   window the left column goes, then the sheet. */
 .body {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 224px minmax(0, 1fr) 280px;
+  grid-template-areas: 'left stage sheet';
   min-height: 0;
 }
-.body > :last-child {
-  grid-row: 1;
-  grid-column: 1;
+.body > :nth-child(1) {
+  grid-area: stage;
 }
-@media (max-width: 900px) {
+.body > :nth-child(2) {
+  grid-area: left;
+}
+.body > :nth-child(3) {
+  grid-area: sheet;
+}
+@media (max-width: 1000px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    grid-template-areas: 'stage sheet';
+  }
+  .body > :nth-child(2) {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
   .body {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'stage';
   }
-  .body > :last-child {
+  .body > :nth-child(3) {
     display: none;
   }
 }
@@ -133,24 +199,6 @@
   position: relative;
   display: grid;
   min-height: 0;
-}
-/* The canvas's right side: the inspector or the framing sheet at the top, the verdict at the bottom, one under the
-   other, so neither ever covers the other. The sheet gives up its room first and scrolls. */
-.side {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  z-index: 7;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-  width: min(340px, calc(100% - 24px));
-  pointer-events: none;
-}
-.side > * {
-  pointer-events: auto;
 }
 .notices {
   position: absolute;
@@ -332,6 +380,14 @@
 
 /* On a narrow window Done shows its first word; its name still says it sends the round to the agent. */
 @media (max-width: 720px) {
+  .spare,
+  .zoom {
+    display: none;
+  }
+  .chips {
+    min-width: 0;
+    overflow: hidden;
+  }
   .done span {
     position: absolute;
     width: 1px;

@@ -68,6 +68,8 @@ test('Tab goes from Done to the first fork to decide and shows it, then to the n
 test('Tab after the last box leaves the canvas', async ({ page }) => {
   const owner = agent()
   try {
+    // The whole tree in view, so no cue of a box out of view comes after the last box.
+    await page.setViewportSize({ width: 2600, height: 1800 })
     await page.goto(owner.start('Tabs', TREE))
     await settled(page)
     await page.locator('.react-flow__node').last().focus()

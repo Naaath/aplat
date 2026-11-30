@@ -44,16 +44,19 @@ const who = (actor: Actor) => (actor === 'user' ? 'you' : 'the agent')
 
 export const counted = (warnings: readonly Warning[]) => plural(warnings.length, 'warning')
 
+/** A box's kind, in words. */
+export const kindOf = (item: Item) =>
+  item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]
+
 /** A box as the page names it: its kind, then its text. */
-export const boxName = (item: Item) =>
-  `${item.kind === 'fork' && item.decidedBy === 'world' ? 'World fork' : KIND[item.kind]}: ${item.text}`
+export const boxName = (item: Item) => `${kindOf(item)}: ${item.text}`
 
 const SIDE = { left: 'to the left', right: 'to the right', top: 'above', bottom: 'below' } as const
 
 const SAME = 'Both branches lead to the same thing'
 
 export const WORDS = {
-  edit: (text: string) => `Text of “${text}”`,
+  edit: (text: string) => (text ? `Text of “${text}”` : 'Text of the new box'),
   offscreen: {
     arrow: { left: '←', right: '→', top: '↑', bottom: '↓' },
     count: (n: number) => (n === 1 ? '1 box' : `${n} boxes`),
@@ -61,7 +64,11 @@ export const WORDS = {
     label: (side: keyof typeof SIDE, count: number, fresh: number) =>
       `${count === 1 ? '1 box' : `${count} boxes`} ${SIDE[side]}${fresh > 0 ? `, ${fresh} new` : ''}: show the nearest`,
   },
-  destination: { kind: 'Destination', named: (text: string) => `Destination: ${text}` },
+  destination: {
+    kind: 'Destination',
+    named: (text: string) => `Destination: ${text}`,
+    title: 'What the subject aims at: every path is measured against it. Click to change it.',
+  },
   counts: (notes: number, dangers: number) =>
     [notes && plural(notes, 'note'), dangers && plural(dangers, 'danger')].filter(Boolean).join(', '),
   canvas: 'Canvas',
@@ -88,6 +95,8 @@ export const WORDS = {
     same: SAME,
   },
   branch: {
+    empty: (label: string) => `${label} · + outcome`,
+    fill: (label: string, fork: string) => `“${label}” on “${fork}” leads nowhere: add its outcome`,
     chosen: (label: string) => `✓ ${label}`,
     world: (label: string) => `“${label}”: ${ADVICE.world}`,
     decided: (label: string, fork: string) => `“${label}”, decided, on “${fork}”`,
@@ -104,6 +113,7 @@ export const WORDS = {
     confirm: (label: string) => `Decide “${label}”`,
     cancel: 'Cancel',
   },
+  again: (label: string) => `“${label}” is already decided · click to reopen`,
   projection: (label: string, forks: number, outcomes: number, left: number) => {
     const fallen = [forks && plural(forks, 'fork'), outcomes && plural(outcomes, 'outcome')].filter(Boolean)
     const fall =
@@ -125,6 +135,7 @@ export const WORDS = {
     close: 'Close',
     closeVerdict: 'Close the verdict',
     copy: 'Copy the verdict',
+    reopenLast: 'Reopen the last',
     copied: 'The verdict is copied.',
     selected: 'The browser refused to copy: the verdict is selected, copy it with Ctrl-C.',
   },

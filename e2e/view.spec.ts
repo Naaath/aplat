@@ -88,7 +88,9 @@ test('framing a subject too wide to show whole stops where every word it keeps i
 
     // Zoomed far out by hand, the fit shortcut comes back to the same floor, not to a view of everything.
     await page.mouse.move(700, 450)
+    await page.keyboard.down('Control')
     await page.mouse.wheel(0, 4000)
+    await page.keyboard.up('Control')
     await expect.poll(() => zoom(page)).toBeLessThan(0.5)
     await page.getByRole('main', { name: 'Canvas' }).focus()
     await page.keyboard.press('Shift+Digit1')
@@ -136,7 +138,7 @@ test('long branch labels never overlap a box or each other, and read in full on 
   }
 })
 
-test('the arrow keys follow the branches without moving a box, 2 decides, and shift+2 zooms to the selection', async ({
+test('Alt and the arrow keys follow the branches without moving a box, 2 decides, and shift+2 zooms to the selection', async ({
   page,
 }) => {
   const owner = agent()
@@ -145,20 +147,20 @@ test('the arrow keys follow the branches without moving a box, 2 decides, and sh
     const first = box(page, 'Fork: Go on past step 1')
     await first.click()
     const before = await first.boundingBox()
-    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('Alt+ArrowRight')
     expect(await focused(page)).toBe('f2')
-    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Alt+ArrowDown')
     expect(await focused(page)).toBe('o1')
-    await page.keyboard.press('ArrowUp')
+    await page.keyboard.press('Alt+ArrowUp')
     expect(await focused(page)).toBe('f2')
-    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('Alt+ArrowLeft')
     expect(await focused(page)).toBe('f1')
     expect(await first.boundingBox()).toEqual(before)
 
     await page.keyboard.press('2')
     await expect(first).toHaveAccessibleName(/decided: No/)
     await expect(box(page, 'Fork: Go on past step 2')).toHaveAccessibleName(/rejected/)
-    await expect(page.getByRole('status').filter({ hasText: 'Decided' })).toHaveText(
+    await expect(page.getByRole('status').filter({ hasText: 'Decided “' })).toHaveText(
       'Decided “Go on past step 1?”: No. 8 outcomes rejected. Everything is decided: Stop at step 1.',
     )
 

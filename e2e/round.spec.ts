@@ -52,6 +52,8 @@ test('the user decides, sees what falls grey, reopens, decides again and hands t
 }) => {
   const owner = agent()
   try {
+    // Wide enough for the whole subject at 100% between the two columns, where notes are drawn.
+    await page.setViewportSize({ width: 1800, height: 900 })
     await page.goto(owner.start('Automatic filing', FILING))
     await expect(page).toHaveTitle('Automatic filing · Aplat')
     await expect(box(page, `Outcome: API filing`)).toBeVisible()
@@ -62,7 +64,7 @@ test('the user decides, sees what falls grey, reopens, decides again and hands t
     await expect(confirm).toContainText(PREMORTEM)
     await confirm.getByRole('button', { name: 'Decide “No”' }).click()
     await expect(confirm).toBeHidden()
-    await expect(page.getByRole('status').filter({ hasText: 'Decided' })).toHaveText(
+    await expect(page.getByRole('status').filter({ hasText: 'Decided “' })).toHaveText(
       `Decided “${F1}”: No. 2 outcomes rejected. Everything is decided: Manual filing on the portal.`,
     )
 
@@ -134,7 +136,7 @@ test('a refused decision says why in plain words with the hint, and the canvas k
     // The refusal stays while the user goes on; only Dismiss or another refusal replaces it.
     await decideOn(page, 'Yes', renamed).click()
     await expect(box(page, `Fork: ${renamed}`)).toHaveAccessibleName(/decided: Yes/)
-    await expect(page.getByRole('status').filter({ hasText: 'Decided' })).toContainText(`Decided “${renamed}”: Yes`)
+    await expect(page.getByRole('status').filter({ hasText: 'Decided “' })).toContainText(`Decided “${renamed}”: Yes`)
     await expect(alert).toBeVisible()
     await alert.getByRole('button', { name: 'Dismiss' }).click()
     await expect(alert).toBeHidden()

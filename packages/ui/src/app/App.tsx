@@ -1,12 +1,11 @@
-// The page: the top bar, the canvas, what the agent changed, and what went wrong. The one place that composes the
-// features.
+// The page: the top bar, then three columns, what is left to decide, the canvas and the sheet of what is selected; what
+// the agent changed, and what went wrong. The one place that composes the features.
 import { useEffect } from 'react'
 import { Canvas } from '../canvas/Canvas.tsx'
 import { Verdict } from '../canvas/Verdict.tsx'
 import { Tools } from '../controls/Toolbar.tsx'
-import { Framing } from '../panels/Framing.tsx'
-import { Inspector } from '../panels/Inspector.tsx'
-import { Ranking } from '../panels/Ranking.tsx'
+import { Left } from '../panels/Left.tsx'
+import { Sheet } from '../panels/Sheet.tsx'
 import { useSync } from '../sync/page.ts'
 import styles from './app.module.css'
 import { Changes } from './Changes.tsx'
@@ -46,14 +45,11 @@ export function App() {
         <div className={styles.stage}>
           <Canvas />
           <Tools />
-          <div className={styles.side}>
-            <Inspector />
-            <Framing />
-            <Verdict />
-          </div>
+          <Verdict />
           <Notice />
         </div>
-        <Ranking />
+        <Left />
+        <Sheet />
       </div>
       <Changes />
     </div>

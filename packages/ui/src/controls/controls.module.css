@@ -28,13 +28,22 @@
 .tool:hover:not(:disabled) {
   background: var(--bg);
 }
+.tool[aria-pressed='true'],
+.tool[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--surface);
+}
+.tool[aria-pressed='true'] kbd {
+  color: inherit;
+}
+.separator {
+  width: 1px;
+  margin: 4px 3px;
+  background: var(--line);
+}
 .tool:disabled {
   color: var(--muted);
   cursor: default;
-}
-.tool small {
-  color: var(--muted);
-  font-size: 11px;
 }
 .tool kbd {
   font-family: var(--f-mono);
@@ -68,4 +77,13 @@
 .frame {
   border: 1.5px dashed var(--frame);
   border-radius: 3px;
+}
+/* An arrow for what selects, a wire with its end for what links. */
+.select {
+  background: currentColor;
+  clip-path: polygon(15% 0, 15% 92%, 40% 68%, 58% 100%, 72% 92%, 55% 62%, 90% 58%);
+}
+.link {
+  background: currentColor;
+  clip-path: polygon(0 88%, 62% 24%, 34% 24%, 34% 0, 100% 0, 100% 76%, 76% 76%, 76% 42%, 14% 100%);
 }

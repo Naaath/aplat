@@ -1,4 +1,4 @@
-// The inspector edits the selected box from the keyboard: a fork's labels, its recommendation, who decides it,
+// The sheet edits the selected box from the keyboard: a fork's labels, its recommendation, who decides it,
 // whether it is irreversible and its pre-mortem, each kept by the owner as the user leaves the field.
 import { expect, test } from '@playwright/test'
 import { agent, fork, outcome } from './owner.ts'
@@ -33,7 +33,7 @@ test('the inspector renames a branch, recommends one, marks the fork irreversibl
         { label: 'No', to: 'o2' },
       ])
 
-    await inspector.getByRole('button', { name: 'No', exact: true }).click()
+    await inspector.getByRole('group', { name: 'Recommended' }).getByRole('button', { name: 'No', exact: true }).click()
     await expect.poll(() => f1().recommended).toBe(1)
 
     await inspector.getByLabel('Irreversible: hard to undo').check()
@@ -42,7 +42,7 @@ test('the inspector renames a branch, recommends one, marks the fork irreversibl
     await inspector.getByLabel('Pre-mortem').blur()
     await expect.poll(() => f1().premortem).toBe('A year on, the API changed under us.')
 
-    await inspector.getByRole('button', { name: 'The world (a circle)' }).click()
+    await inspector.getByRole('button', { name: 'The world' }).click()
     await expect.poll(() => f1()).toMatchObject({ decidedBy: 'world', recommended: null })
     await expect(box(page, `World fork: ${F1}`)).toBeVisible()
   } finally {
@@ -82,7 +82,8 @@ test('from the keyboard, the inspector points a branch at a box and moves a note
     await expect(alert).toContainText(`“${F2}” would lead back to a box before it`)
     await expect(alert).not.toContainText(/\bf\d\b/)
 
-    await box(page, 'Note: Checked in March.').focus()
+    await page.getByRole('tab', { name: 'Layers' }).click()
+    await page.getByRole('navigation', { name: 'Layers' }).getByRole('button', { name: 'Checked in March.' }).click()
     await inspector.getByLabel('Attached to').selectOption({ label: F1 })
     await expect.poll(() => fields(items().n1).on).toBe('f1')
   } finally {

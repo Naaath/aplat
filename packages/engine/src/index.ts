@@ -1,6 +1,6 @@
 export type { Conflict, Target } from './conflicts.ts'
 export { evaluate, type ErrorCode, type Evaluation, type Forbidden, type Invalid, type Refusal } from './evaluate.ts'
-export { live, onlyOutcome, progress, projection, rejected } from './graph.ts'
+export { live, onlyOutcome, progress, projection, rejected, top } from './graph.ts'
 export { broken, hasPremortem, type InvariantName } from './invariants.ts'
 export {
   empty,
@@ -37,6 +37,7 @@ export { isRevert, stacks } from './undo.ts'
 export { clearSpot, place } from './place.ts'
 export { ranking, type Ranked } from './ranking.ts'
 export { changesNothing } from './reduce.ts'
+export { followRecommendations, replace } from './reshape.ts'
 export {
   agentChanges,
   canClose,

@@ -25,12 +25,13 @@ function Row({
 }) {
   const stopped = useSync((state) => state.link === 'stopped')
   const notes = [reason, fork.recommended === null ? WORDS.ranking.noRecommendation : '']
+  const selected = useGestures((state) => state.selection.includes(id))
   return (
-    <li className={styles.row} aria-labelledby={`rank-${id}`}>
+    <li className={`${styles.row} ${selected ? styles.picked : ''}`} aria-labelledby={`rank-${id}`}>
       <button
         type="button"
-        className={styles.fork}
-        onClick={() => view.reach(id)}
+        className={styles.item}
+        onClick={() => view.goTo(id)}
         aria-label={WORDS.ranking.show(fork.text)}
       >
         <span className={styles.rank}>{rank}</span>
@@ -94,10 +95,10 @@ export function Ranking() {
       : []
   })
   return (
-    <nav ref={panel} className={styles.panel} aria-labelledby="ranking-title" tabIndex={-1}>
-      <h2 id="ranking-title">
+    <nav ref={panel} aria-label={WORDS.left.ranking} tabIndex={-1}>
+      <h3>
         {WORDS.ranking.title} <span className={styles.count}>{ranked.length}</span>
-      </h2>
+      </h3>
       {ranked.length === 0 ? (
         <p className={styles.quiet}>{WORDS.ranking.none}</p>
       ) : (
@@ -109,14 +110,16 @@ export function Ranking() {
       )}
       {same.size > 0 && (
         <>
-          <h3 title={WORDS.ranking.sameWhy}>{WORDS.ranking.same}</h3>
+          <h3 title={WORDS.ranking.sameWhy}>
+            {WORDS.ranking.same} <span className={styles.count}>{same.size}</span>
+          </h3>
           <ul className={styles.list}>
             {forks(same).map(({ id, fork }) => (
               <li key={id}>
                 <button
                   type="button"
-                  className={styles.fork}
-                  onClick={() => view.reach(id)}
+                  className={styles.item}
+                  onClick={() => view.goTo(id)}
                   aria-label={WORDS.ranking.show(fork.text)}
                 >
                   <span className={styles.question}>
@@ -129,6 +132,8 @@ export function Ranking() {
           </ul>
         </>
       )}
+      <h3>{WORDS.ranking.shortcuts}</h3>
+      <p className={styles.quiet}>{WORDS.ranking.keys}</p>
     </nav>
   )
 }

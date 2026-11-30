@@ -1,6 +1,6 @@
 // What only the mounted canvas can do, offered to the commands and the features beside it: the canvas registers
 // itself on mount, and until then each call does nothing.
-import type { Id, Item, Point } from '@aplat/engine'
+import type { Id, Point, Size } from '@aplat/engine'
 
 type View = {
   /** Moves the canvas to a box and gives it the focus. */
@@ -11,13 +11,19 @@ type View = {
   fit: () => void
   /** The selected boxes, or the whole subject when none is. */
   fitSelection: () => void
-  deselect: () => void
-  /** The middle of what the canvas shows, in its own coordinates: where a box created from the toolbar goes. */
+  select: (ids: readonly Id[]) => void
+  /** Every box but the frames. */
+  selectAll: () => void
+  /** Brings a box to the middle, near enough to read. */
+  goTo: (id: Id) => void
+  /** The middle of what the canvas shows, in its own coordinates: where a tool used from the keyboard puts its box. */
   center: () => Point
-  /** Where a new box goes from `at`: pushed down clear of the boxes drawn, as the engine places a box (`clearSpot`). */
-  clear: (at: Point, item: Item) => Point
-  /** The box selected on the canvas, if one is: what the toolbar's note and danger hang on. */
-  selected: () => Id | null
+  /** Where a box is drawn. */
+  at: (id: Id) => Point | null
+  /** The frame that holds these boxes and the notes and dangers on them. */
+  around: (ids: readonly Id[]) => { at: Point; size: Size } | null
+  /** Moves boxes by this much, in one request. */
+  nudge: (ids: readonly Id[], by: Point) => void
   /** A point of the screen, in the canvas's coordinates. */
   toCanvas: (x: number, y: number) => Point
   /** Lays the whole subject out again, in one request. */
@@ -29,10 +35,13 @@ const idle: View = {
   show: () => {},
   fit: () => {},
   fitSelection: () => {},
-  deselect: () => {},
+  select: () => {},
+  selectAll: () => {},
+  goTo: () => {},
   center: () => ({ x: 0, y: 0 }),
-  clear: (at) => at,
-  selected: () => null,
+  at: () => null,
+  around: () => null,
+  nudge: () => {},
   toCanvas: (x, y) => ({ x, y }),
   tidy: () => {},
 }
@@ -49,10 +58,13 @@ export const view: View = {
   show: (ids) => mounted.show(ids),
   fit: () => mounted.fit(),
   fitSelection: () => mounted.fitSelection(),
-  deselect: () => mounted.deselect(),
+  select: (ids) => mounted.select(ids),
+  selectAll: () => mounted.selectAll(),
+  goTo: (id) => mounted.goTo(id),
   center: () => mounted.center(),
-  clear: (at, item) => mounted.clear(at, item),
-  selected: () => mounted.selected(),
+  at: (id) => mounted.at(id),
+  around: (ids) => mounted.around(ids),
+  nudge: (ids, by) => mounted.nudge(ids, by),
   toCanvas: (x, y) => mounted.toCanvas(x, y),
   tidy: () => mounted.tidy(),
 }
