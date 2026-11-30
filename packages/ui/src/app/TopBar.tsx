@@ -65,7 +65,7 @@ function Json() {
   }
   return (
     <>
-      <button type="button" className={styles.quietly} onClick={show}>
+      <button type="button" className={`${styles.quietly} ${styles.spare}`} onClick={show}>
         {WORDS.top.json}
       </button>
       <dialog ref={dialog} className={styles.json} aria-label={WORDS.top.jsonTitle} onClose={() => setOpen(false)}>
@@ -119,7 +119,7 @@ export function TopBar() {
       <History />
       <button
         type="button"
-        className={styles.quietly}
+        className={`${styles.quietly} ${styles.spare}`}
         aria-pressed={hiding}
         onClick={() => useGestures.setState({ hiding: !hiding })}
       >

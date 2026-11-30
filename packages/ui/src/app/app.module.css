@@ -380,6 +380,14 @@
 
 /* On a narrow window Done shows its first word; its name still says it sends the round to the agent. */
 @media (max-width: 720px) {
+  .spare,
+  .zoom {
+    display: none;
+  }
+  .chips {
+    min-width: 0;
+    overflow: hidden;
+  }
   .done span {
     position: absolute;
     width: 1px;

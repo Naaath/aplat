@@ -170,6 +170,22 @@ test('the wheel moves the view, Ctrl and the wheel zooms, and the arrows move wh
   }
 })
 
+test('while the JSON shows, no key reaches the canvas behind it, and Escape closes it', async ({ page }) => {
+  const { owner, items } = await open(page)
+  try {
+    await page.getByRole('button', { name: 'JSON' }).click()
+    const dialog = page.getByRole('dialog', { name: 'What the agent reads back' })
+    await expect(dialog).toContainText(F1)
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('Delete')
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    expect(Object.keys(items())).toHaveLength(SUBJECT.length)
+  } finally {
+    owner.stop()
+  }
+})
+
 test('an irreversible decision takes Enter, or the same branch clicked again; a click elsewhere gives up', async ({
   page,
 }) => {

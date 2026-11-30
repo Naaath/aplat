@@ -150,7 +150,9 @@ test('before any Done there is nothing to send, and Done says so in words', asyn
   }
 })
 
-test('Tab reaches a fork, selects it, shows its Reopen, then its branches', async ({ page }) => {
+test('a fork with the focus is selected and shows its Reopen, its branches follow; Tab goes to the next one to decide', async ({
+  page,
+}) => {
   const owner = agent()
   try {
     await page.goto(owner.start('Keys', FILING))
@@ -168,8 +170,10 @@ test('Tab reaches a fork, selects it, shows its Reopen, then its branches', asyn
       await page.keyboard.press('Tab')
       return page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
     }
+    // From the fork itself, decided, Tab goes to the first fork left to decide.
+    expect(await tab()).toMatch(`Fork: ${F3}`)
     // Reopen sits on the top border, so the focus meets it before the branches.
-    expect(await tab()).toBe(`Reopen “${F2}”`)
+    await reopen.focus()
     expect(await tab()).toBe(`Decide “Yes” on “${F2}”, rejected by the decision`)
     expect(await tab()).toBe(`“No”, decided, on “${F2}”`)
   } finally {
@@ -179,12 +183,13 @@ test('Tab reaches a fork, selects it, shows its Reopen, then its branches', asyn
 
 test('on a narrow window Done still says what it does, and the counts stay in view', async ({ browser }) => {
   const owner = agent()
-  const context = await browser.newContext({ viewport: { width: 640, height: 800 } })
+  const context = await browser.newContext({ viewport: { width: 600, height: 800 } })
   try {
     const page = await context.newPage()
     await page.goto(owner.start('Narrow', FILING))
     await expect(done(page)).toBeVisible()
     await expect(page.getByText('3 open')).toBeInViewport()
+    await expect(done(page)).toBeInViewport({ ratio: 1 })
   } finally {
     await context.close()
     owner.stop()

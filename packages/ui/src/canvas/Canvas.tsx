@@ -383,6 +383,15 @@ function Board() {
       command.run(target)
       return
     }
+    // From a fork, Tab goes to the next one to decide, from a decided one to the first; after the last it goes on as any
+    // Tab does, so it never traps the focus.
+    if (event.key === 'Tab' && !event.shiftKey && id && target.self && display.items[id]?.kind === 'fork') {
+      const next = ranking[ranking.findIndex((one) => one.fork === id) + 1]
+      if (!next) return
+      event.preventDefault()
+      view.goTo(next.fork)
+      return
+    }
     if (!isArrow(event.key) || onButton) return
     // The arrows move what is selected; with Alt, they walk the branches from the box with the focus.
     if (!event.altKey) {
@@ -412,7 +421,7 @@ function Board() {
       const target = event.target instanceof HTMLElement ? event.target : null
       if (event.defaultPrevented || target?.isContentEditable || target?.closest('input, textarea, select')) return
       // While a menu or a dialog is open, it takes the keys alone, Escape included, wherever the focus went.
-      if (document.querySelector('[role="menu"], [role="dialog"], [role="alertdialog"]')) return
+      if (document.querySelector('[role="menu"], dialog[open], [role="alertdialog"]')) return
       pressed.current(event)
     }
     document.addEventListener('keydown', press)
