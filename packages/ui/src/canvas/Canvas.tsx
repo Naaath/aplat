@@ -62,6 +62,8 @@ const NEAR = OUTLINE
 /** The middle button moves the view; so does Space held with the left one, and the wheel. */
 const MIDDLE = [1]
 const SNAP: [number, number] = [8, 8]
+/** How far, in px, the pointer may stray in a click. */
+const STILL = 2
 
 const set = (id: Id, { x, y }: Point): Op => ({
   type: 'set',
@@ -348,6 +350,7 @@ function Board() {
   // anywhere in a box out of view brings it into view, since `disableKeyboardA11y` also turns off React Flow's own.
   // Under the pointer, React Flow selects: one box, one more with Shift, or the lasso's.
   const pointing = useRef(false)
+  const pressedAt = useRef<Point>({ x: 0, y: 0 })
   const focused = (event: FocusEvent) => {
     const target = event.target instanceof Element ? event.target.closest('.react-flow__node') : null
     const id = target ? parseId(target.getAttribute('data-id') ?? '') : null
@@ -460,6 +463,7 @@ function Board() {
   }
   const pressedTool = (event: PointerEvent) => {
     pointing.current = true
+    pressedAt.current = { x: event.clientX, y: event.clientY }
     if (!armed || event.button !== 0 || !onCanvas(event)) return
     event.stopPropagation()
     event.preventDefault()
@@ -545,9 +549,18 @@ function Board() {
     )
   }
 
-  const dropped: OnNodeDrag<BoxNode> = (_event, _node, dragged) => {
+  const dropped: OnNodeDrag<BoxNode> = (event, _node, dragged) => {
     const held = flow.getNodes().filter((node) => carried.current.has(node.id))
     carried.current = new Map()
+    // A click moves nothing, even a box that stands off the grid, which React Flow has just snapped.
+    const up = 'clientX' in event ? event : event.changedTouches[0]
+    const { x, y } = pressedAt.current
+    if (up && Math.abs(up.clientX - x) + Math.abs(up.clientY - y) <= STILL) {
+      setNodes((all) =>
+        all.map((node) => ({ ...node, position: where.current.get(node.data.id) ?? node.position, dragging: false })),
+      )
+      return
+    }
     const moved = [...dragged, ...held.filter((node) => !dragged.some((one) => one.id === node.id))]
     const ops = moved.flatMap((node) => {
       const before = where.current.get(node.data.id)
