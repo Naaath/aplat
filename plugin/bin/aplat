@@ -20,7 +20,11 @@ if [ "$1" = open ]; then
   }
   if [ ! -f "$page" ] || [ -n "$(newer)" ]; then
     echo "aplat: building the page, one of its sources changed" >&2
-    (cd "$root" && mise run build) >&2 || fail "the page does not build: run mise run setup, then mise run build, in $root."
+    # A pull may bring dependencies, and a build that fails may still write a page: it is removed, never served.
+    (cd "$root" && "$bun" install --frozen-lockfile && mise run build) >&2 || {
+      rm -f "$page"
+      fail "the page does not build: run mise run setup, then mise run build, in $root."
+    }
   fi
 fi
 exec "$bun" "$root/packages/cli/src/main.ts" "$@"
