@@ -10,5 +10,9 @@ export default defineConfig({
   resolve: { alias: { 'react-compiler-runtime': 'react/compiler-runtime' } },
   // The CLI serves the page from the user's own machine, over loopback: a chunk's size costs no download, so
   // the 500 kB default, set for pages fetched over a network, is the wrong rule here.
-  build: { chunkSizeWarningLimit: 2048 },
+  build: {
+    chunkSizeWarningLimit: 2048,
+    // How long the build took says how loaded the machine is, not whether the page is right: a warning fails the build.
+    rolldownOptions: { checks: { bundlerTimings: false, pluginTimings: false } },
+  },
 })
