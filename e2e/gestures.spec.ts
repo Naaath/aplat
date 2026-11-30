@@ -173,14 +173,18 @@ test('the wheel moves the view, Ctrl and the wheel zooms, and the arrows move wh
 test('a click selects a box that stands off the grid and moves nothing', async ({ page }) => {
   const { owner, items } = await open(page)
   try {
-    expect(owner.apply([{ type: 'set', path: 'f1.at', value: { x: 3, y: 43 } }]).code).toBe(0)
+    expect(owner.apply([{ type: 'set', path: 'f1.at', value: { x: 3, y: 43.5 } }]).code).toBe(0)
     const at = await settled(page).then(() => middle(page, `Fork: ${F1}`))
-    await page.mouse.click(at.x, at.y)
+    // As a hand clicks: a pixel astray.
+    await page.mouse.move(at.x, at.y)
+    await page.mouse.down()
+    await page.mouse.move(at.x + 1, at.y)
+    await page.mouse.up()
     await expect(sheet(page)).toBeVisible()
     // Saved after the click, so a move the click had sent would already be in.
     await page.keyboard.press('1')
     await expect.poll(() => fields(items().f1).chosen).toBe(0)
-    expect(fields(items().f1).at).toEqual({ x: 3, y: 43 })
+    expect(fields(items().f1).at).toEqual({ x: 3, y: 43.5 })
     expect(await middle(page, `Fork: ${F1}`)).toEqual(at)
   } finally {
     owner.stop()
