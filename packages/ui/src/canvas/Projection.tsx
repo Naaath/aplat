@@ -10,8 +10,12 @@ export function Projection({ falls }: { falls: ReadonlySet<Id> }) {
   const display = useSync((state) => state.display)
   const live = useSync((state) => state.live)
   const fork = projecting ? display.items[projecting.fork] : undefined
+  // What a gesture has just said shows over the projection of the branch still under the pointer.
+  const shown = useGestures((state) => state.shown)
   let line = ''
-  if (projecting && fork?.kind === 'fork' && fork.decidedBy === 'user' && fork.chosen !== projecting.branch) {
+  if (projecting && fork?.kind === 'fork' && fork.decidedBy === 'user' && fork.chosen === projecting.branch) {
+    line = WORDS.again(fork.branches[projecting.branch].label)
+  } else if (projecting && fork?.kind === 'fork' && fork.decidedBy === 'user' && fork.chosen !== projecting.branch) {
     const count = (kind: 'fork' | 'outcome', ids: Iterable<Id>) =>
       [...ids].filter((id) => display.items[id]?.kind === kind).length
     const left = count(
@@ -22,7 +26,7 @@ export function Projection({ falls }: { falls: ReadonlySet<Id> }) {
   }
   return (
     <p className={styles.projection} role="status">
-      {line}
+      {shown || line}
     </p>
   )
 }

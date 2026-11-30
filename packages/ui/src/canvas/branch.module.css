@@ -61,7 +61,6 @@ button.pill:hover {
   background: var(--chosen);
   color: var(--surface);
   font-weight: 700;
-  cursor: default;
 }
 .pill.recommended {
   border: 1.5px dashed var(--accent);
@@ -70,6 +69,10 @@ button.pill:hover {
 .pill.world {
   font-style: italic;
   cursor: default;
+}
+.pill.empty {
+  border-style: dashed;
+  color: var(--muted);
 }
 /* Rejected recedes by shape and fill, never by faded text: a rejected branch can still be decided. */
 .pill.rejected,

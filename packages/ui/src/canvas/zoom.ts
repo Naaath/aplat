@@ -9,7 +9,7 @@
  */
 export type Detail = 'detail' | 'outline' | 'overview'
 
-const OUTLINE = 12 / 13
+export const OUTLINE = 12 / 13
 export const OVERVIEW = 0.62
 
 export const detailAt = (zoom: number): Detail =>
@@ -17,6 +17,3 @@ export const detailAt = (zoom: number): Detail =>
 
 /** How much the words a box keeps grow, so that 13 px text reads at 12 px on screen at this zoom. */
 export const growth = (zoom: number) => Math.max(1, OUTLINE / zoom)
-
-/** Lines of `line` px that fit in a box of height `h` between its two `pad` px rows. */
-export const fitting = (h: number, pad: number, line: number) => Math.max(1, Math.floor((h - 2 * pad) / line))

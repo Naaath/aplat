@@ -20,8 +20,18 @@ export const SAID = {
     `Not connected: “${label}” leads where it led${loop ? ', since the new path would loop back' : ''}.`,
   attached: (text: string, on: string) => `“${text}” is now on “${on}”.`,
   notAttached: (text: string) => `Not moved: “${text}” stays where it was.`,
-  deleted: (text: string) => `Deleted “${text}”. Undo brings it back.`,
-  notDeleted: (text: string) => `Not deleted: “${text}” stays.`,
+  boxes: (n: number) => `${n} boxes`,
+  deleted: (what: string) => `Deleted ${what}. Undo brings it back.`,
+  notDeleted: (what: string) => `Not deleted: ${what} stays.`,
+  notChanged: (text: string) => `Not changed: “${text}” stays as it was.`,
+  keptBranch: (label: string, fork: string) => `Kept only “${label}” of “${fork}”. Undo brings the fork back.`,
+  nowOutcome: (text: string) => `“${text}” is now an outcome.`,
+  nowFork: (text: string) => `“${text}” is now a fork: write its question, Enter to keep it.`,
+  premortemFirst: 'Irreversible: write the pre-mortem first, then decide.',
+  accepted: (n: number, left: number) =>
+    `${plural(n, 'recommendation')} accepted${left > 0 ? ` · ${left} irreversible to decide yourself` : ''}`,
+  linkFrom: 'A link starts from a fork, a note or a danger.',
+  noFreeBranch: 'Both branches lead somewhere: drag the branch itself to point it elsewhere.',
   created: (kind: Item['kind']) => `New ${kind}: write its text, Enter to keep it.`,
   notWritten: (text: string) => `Not changed: “${text}” stays as it was.`,
 }
@@ -60,6 +70,19 @@ export const MENU = {
   swap: (kind: 'note' | 'danger') => (kind === 'note' ? 'Make it a danger' : 'Make it a note'),
   zoomBox: 'Zoom to this box',
   newHere: (kind: string) => `New ${kind} here`,
+  free: (kind: string) => `Free ${kind}`,
+  recommend: (label: string) => `Recommend “${label}”`,
+  irreversible: (now: boolean) => (now ? 'Mark reversible' : 'Mark irreversible'),
+  hand: (toWorld: boolean) => (toWorld ? 'The world decides (a circle)' : 'I decide (a square)'),
+  keep: (label: string) => `Keep only “${label}”`,
+  toOutcome: 'Reduce to an outcome',
+  toFork: 'Turn into a fork',
+  detach: 'Detach',
+  frameSelection: 'Frame the selection',
+  accept: 'Accept the recommendations',
+  canvas: 'Canvas',
+  selection: (n: number) => `${n} boxes`,
+  branch: (label: string) => `Branch “${label}”`,
   attach: (kind: 'note' | 'danger') => `Add a ${kind}`,
   edit: 'Edit the text',
   delete: 'Delete',
@@ -84,22 +107,33 @@ export function why({ irreversible, rejects }: Ranked, short = false): string {
 /** What a box the user creates says until they write its text. */
 export const NEW = {
   fork: 'New question?',
-  outcome: 'New outcome',
-  note: 'New note',
-  danger: 'New danger',
-  frame: 'New frame',
+  outcome: '',
+  note: '',
+  danger: '',
+  frame: 'Frame',
+  /** A new fork's two outcomes, until the user writes them or points the branch elsewhere. */
+  unwritten: 'To be written',
   yes: 'Yes',
   no: 'No',
 }
 
-/** The toolbar's tools, by what they create. */
+/** The toolbar's tools, and what the hint line says of each. */
 export const TOOLS = {
   label: 'Tools',
+  select: 'Select',
+  link: 'Link',
   fork: 'Fork',
   outcome: 'Outcome',
   note: 'Note',
   danger: 'Danger',
   frame: 'Frame',
-  pick: 'select a box',
-  needsHost: (kind: string) => `Select a fork or an outcome to add a ${kind.toLowerCase()} to`,
+}
+
+const ON_A_BOX = ' (on a box to attach it)'
+
+export const HINT = {
+  select: 'Double-click: write · drag: move · right-click: actions · middle button or Space + drag: move around',
+  link: 'Drag from one box to another to link them · Escape to cancel',
+  place: (kind: Item['kind']) =>
+    `Click the canvas to place ${kind === 'outcome' ? 'an' : 'a'} ${kind}${kind === 'note' || kind === 'danger' ? ON_A_BOX : ''} · Escape to cancel`,
 }

@@ -5,20 +5,43 @@ import { BaseEdge, getBezierPath, type EdgeProps } from '@xyflow/react'
 import { useSync } from '../sync/page.ts'
 import type { BranchEdge, BranchState } from './boxes.ts'
 import styles from './branch.module.css'
-import { decide, project, unproject } from '../commands/gestures.ts'
+import { branchToNew, decide, project, unproject } from '../commands/gestures.ts'
 import { ADVICE, WORDS } from './words.ts'
 
-type Pill = { fork: Id; branch: BranchIndex; label: string; question: string; state: BranchState; dim: boolean }
+type Pill = {
+  fork: Id
+  branch: BranchIndex
+  label: string
+  question: string
+  state: BranchState
+  dim: boolean
+  /** The branch leads nowhere yet: its label offers the outcome it lacks. */
+  empty: boolean
+}
 
 /** A branch's label: a button that decides the branch, or a plain label where the world decides. */
-export function BranchLabel({ fork, branch, label, question, state, dim }: Pill) {
+export function BranchLabel({ fork, branch, label, question, state, dim, empty }: Pill) {
   const stopped = useSync((sync) => sync.link === 'stopped')
   const className = [styles.pill, styles[state], dim ? styles.dim : ''].join(' ')
   const text = state === 'chosen' ? WORDS.branch.chosen(label) : label
   const advice = ADVICE[state]
+  if (empty) {
+    return (
+      <button
+        type="button"
+        className={`${className} ${styles.empty} nodrag nopan`}
+        data-branch={branch}
+        aria-label={WORDS.branch.fill(label, question)}
+        disabled={stopped}
+        onClick={() => branchToNew(fork, branch, null)}
+      >
+        {WORDS.branch.empty(label)}
+      </button>
+    )
+  }
   if (state === 'world') {
     return (
-      <span className={className} title={WORDS.branch.world(label)}>
+      <span data-branch={branch} className={className} title={WORDS.branch.world(label)}>
         {text}
       </span>
     )
@@ -27,6 +50,7 @@ export function BranchLabel({ fork, branch, label, question, state, dim }: Pill)
     <button
       type="button"
       className={`${className} nodrag nopan`}
+      data-branch={branch}
       aria-pressed={state === 'chosen'}
       aria-label={
         state === 'chosen' ? WORDS.branch.decided(label, question) : WORDS.branch.decide(label, question, advice)

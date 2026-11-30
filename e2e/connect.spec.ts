@@ -55,7 +55,7 @@ test('a branch dragged to an outcome leads there, one dropped on nothing gets a 
 
     const canvas = await page.getByRole('main', { name: 'Canvas' }).boundingBox()
     await wire(page, 'f1', '.react-flow__handle[data-handleid="b0"]', (canvas?.x ?? 0) + 200, (canvas?.y ?? 0) + 500)
-    await page.getByRole('textbox', { name: 'Text of “New outcome”' }).fill('Filing by hand')
+    await page.getByRole('textbox', { name: 'Text of the new box' }).fill('Filing by hand')
     await page.keyboard.press('Enter')
     await expect
       .poll(() => fields(items().f1).branches)

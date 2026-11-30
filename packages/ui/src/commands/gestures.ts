@@ -2,11 +2,15 @@
 // an irreversible fork asks a second gesture that quotes its pre-mortem, and each decision is announced with what it
 // rejected.
 import {
+  followRecommendations,
+  hasPremortem,
   parseId,
+  replace,
   stacks,
   verdict,
   type BranchIndex,
   type Entry,
+  type Fork,
   type Id,
   type Item,
   type Op,
@@ -22,6 +26,9 @@ import { view } from './view.ts'
 import { freshId } from './ids.ts'
 import { GESTURE, NEW, quote, SAID, TAKEN } from './words.ts'
 
+/** Fields of the sheet a gesture gives the focus to. */
+export const FIELD = { premortem: 'sheet-premortem', destination: 'sheet-destination' }
+
 type Gestures = {
   /**
    * The irreversible decision waiting for its second gesture; `confirm`, when an undo or a redo would make it, sends
@@ -32,10 +39,16 @@ type Gestures = {
   said: string
   /** The box whose text the user is writing on the canvas. */
   editing: Id | null
-  /** The box selected on the canvas, which the inspector shows. */
-  selected: Id | null
-  /** The framing sheet is open: the subject's title and terms, for the user to change. */
-  framing: boolean
+  /** The boxes selected on the canvas, which the sheet shows. */
+  selection: readonly Id[]
+  /** What the pointer does on the canvas: select and move, put a new box where it clicks, or link two boxes. */
+  tool: Tool
+  /** The boxes a decision rejected are not drawn. */
+  hiding: boolean
+  /** How far the canvas is zoomed, 1 at 100%. */
+  zoom: number
+  /** A line shown at the bottom of the canvas for a moment: what a gesture did, or what it needs first. */
+  shown: string
   /** The branch label under the pointer, and the one with the focus: the canvas shows the first one's projection. */
   pointer: Projecting | null
   focus: Projecting | null
@@ -43,12 +56,17 @@ type Gestures = {
 
 type Projecting = { fork: Id; branch: BranchIndex }
 
+export type Tool = 'select' | Item['kind'] | 'link'
+
 export const useGestures = create<Gestures>(() => ({
   confirming: null,
   said: '',
   editing: null,
-  selected: null,
-  framing: false,
+  selection: [],
+  tool: 'select',
+  hiding: false,
+  zoom: 1,
+  shown: '',
   pointer: null,
   focus: null,
 }))
@@ -60,6 +78,21 @@ export const project = (by: 'pointer' | 'focus', fork: Id, branch: BranchIndex) 
   useGestures.setState({ [by]: { fork, branch } })
 
 export const unproject = (by: 'pointer' | 'focus') => useGestures.setState({ [by]: null })
+
+/** The one box selected, when one is. */
+export const selectedBox = ({ selection }: Gestures): Id | null =>
+  selection.length === 1 ? (selection[0] ?? null) : null
+
+export const pickTool = (tool: Tool) => useGestures.setState({ tool })
+
+let fading: ReturnType<typeof setTimeout> | undefined
+
+/** Says a line and shows it for a moment. */
+function show(line: string): void {
+  clearTimeout(fading)
+  useGestures.setState({ said: line, shown: line })
+  fading = setTimeout(() => useGestures.setState({ shown: '' }), 2800)
+}
 
 const outcomes = (subject: Subject, ids: Iterable<Id>) =>
   [...ids].filter((id) => subject.items[id]?.kind === 'outcome').length
@@ -73,11 +106,21 @@ function decidedLine(subject: Subject): string {
   return SAID.everythingDecided(text, found.outcomes.length)
 }
 
-/** Decides a fork; on an irreversible one, the first call asks and the second, with `confirmed`, decides. */
+/**
+ * Decides a fork; deciding for the branch already chosen reopens it. On an irreversible fork, the first call asks for
+ * its pre-mortem when it has none, else for a second gesture, and `confirmed` decides.
+ */
 export function decide(id: Id, branch: BranchIndex, confirmed = false): void {
   const { display, live: before, link } = syncState()
   const fork = display.items[id]
-  if (link === 'stopped' || fork?.kind !== 'fork' || fork.decidedBy === 'world' || fork.chosen === branch) return
+  if (link === 'stopped' || fork?.kind !== 'fork' || fork.decidedBy === 'world') return
+  if (fork.chosen === branch) return reopen(id)
+  if (fork.irreversible && !hasPremortem(fork)) {
+    view.select([id])
+    show(SAID.premortemFirst)
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(FIELD.premortem)?.focus()))
+    return
+  }
   if (fork.irreversible && !confirmed) {
     useGestures.setState({ confirming: { fork: id, branch, opener: focused() } })
     return
@@ -165,54 +208,186 @@ export const cancel = () => useGestures.setState({ confirming: null })
 /** What has the focus when a gesture opens a dialog, to give it back once the dialog closes. */
 const focused = () => (document.activeElement instanceof HTMLElement ? document.activeElement : null)
 
+/** Where the two outcomes of a new fork go, beside it: one column right, level with each branch. */
+const beside = (at: Point, branch: BranchIndex): Point => ({ x: at.x + 400, y: at.y - 20 + branch * 88 })
+
+/** A fork nobody decided yet, its two branches leading to two outcomes to write, and those outcomes. */
+function newFork(subject: Subject, id: Id, text: string, at: Point): Op[] {
+  const ends = ([0, 1] as const).map((branch) => {
+    const end = freshId(subject, 'outcome', branch + 1)
+    const item: Item = { kind: 'outcome', text: NEW.unwritten, at: beside(at, branch) }
+    return { end, create: { type: 'create', id: end, item } as const }
+  })
+  const fork: Fork = {
+    kind: 'fork',
+    text,
+    decidedBy: 'user',
+    irreversible: false,
+    premortem: null,
+    recommended: null,
+    chosen: null,
+    branches: [
+      { label: NEW.yes, to: ends[0]?.end ?? null },
+      { label: NEW.no, to: ends[1]?.end ?? null },
+    ],
+    at,
+  }
+  return [...ends.map(({ create: op }) => op), { type: 'create', id, item: fork }]
+}
+
 /**
  * Creates a box, at `at` or, for a note or a danger, under the box it is `on`; then opens its text for writing. A
- * fork comes with its two branches leading nowhere yet, for the user or the agent to connect.
+ * fork comes with two outcomes to write, one per branch. The tool goes back to selecting.
  */
 export function createBox(kind: Item['kind'], on: Id | null, at: Point | null): void {
   const { display, link } = syncState()
   if (link === 'stopped') return
   const id = freshId(display, kind)
   const text = NEW[kind]
-  const drafted: Item =
+  const ops: Op[] =
     kind === 'fork'
-      ? {
-          kind,
-          text,
-          decidedBy: 'user',
-          irreversible: false,
-          premortem: null,
-          recommended: null,
-          chosen: null,
-          branches: [
-            { label: NEW.yes, to: null },
-            { label: NEW.no, to: null },
-          ],
-          at: null,
-        }
-      : kind === 'note' || kind === 'danger'
-        ? { kind, text, on, at: null }
-        : kind === 'frame'
-          ? { kind, text, at: null, size: { w: 400, h: 260 } }
-          : { kind, text, at: null }
-  // Clear of the boxes already drawn, so boxes created in a row never hide each other.
-  const item = at && !on ? { ...drafted, at: view.clear(at, drafted) } : drafted
-  void send([{ type: 'create', id, item }])
-  useGestures.setState({ editing: id, said: SAID.created(kind) })
+      ? newFork(display, id, text, at ?? view.center())
+      : [
+          {
+            type: 'create',
+            id,
+            item:
+              kind === 'note' || kind === 'danger'
+                ? { kind, text, on, at: on ? null : at }
+                : kind === 'frame'
+                  ? { kind, text, at, size: { w: 400, h: 260 } }
+                  : { kind, text, at },
+          },
+        ]
+  void send(ops)
+  useGestures.setState({ editing: id, tool: 'select', said: SAID.created(kind) })
 }
 
 /**
- * Deletes a box, and with it the notes and dangers attached to it; the branches that led to it lead nowhere. Said once
- * the owner holds it; Ctrl-Z brings it all back.
+ * Deletes boxes, and with them the notes and dangers attached to them; the branches that led to them lead nowhere.
+ * Said once the owner holds it; Ctrl-Z brings it all back.
  */
-export function deleteBox(id: Id): void {
+export function deleteBoxes(ids: readonly Id[]): void {
+  const { display, link } = syncState()
+  const items = ids.flatMap((id) => display.items[id] ?? [])
+  if (link === 'stopped' || items.length === 0) return
+  // A note hung on a deleted box goes with it: deleting it as well would name a box already gone.
+  const all = new Set(ids)
+  const ops = ids.flatMap((id): Op[] => {
+    const item = display.items[id]
+    if (!item) return []
+    const on = item.kind === 'note' || item.kind === 'danger' ? item.on : null
+    return on && all.has(on) ? [] : [{ type: 'delete', id }]
+  })
+  const what = items.length === 1 ? quote(items[0]?.text ?? '') : SAID.boxes(items.length)
+  void send(ops).then((accepted) =>
+    useGestures.setState({ said: accepted ? SAID.deleted(what) : SAID.notDeleted(what) }),
+  )
+}
+
+/** Puts `to` where `id` stood, or nothing, after `created`: one request, one undo. */
+const putInPlace = (id: Id, to: Id | null, created: Op[] = []): Promise<boolean> =>
+  send([...created, ...replace(syncState().display, id, to)])
+
+/** Keeps one branch of a fork: what it leads to takes the fork's place. */
+export function keepBranch(id: Id, branch: BranchIndex): void {
+  const { display, link } = syncState()
+  const fork = display.items[id]
+  if (link === 'stopped' || fork?.kind !== 'fork') return
+  const { to, label } = fork.branches[branch]
+  void putInPlace(id, to).then((kept) => {
+    useGestures.setState({ said: kept ? SAID.keptBranch(label, fork.text) : SAID.notChanged(fork.text) })
+    return kept && to && view.select([to])
+  })
+}
+
+/** Turns a fork into an outcome, in its place. */
+export function toOutcome(id: Id): void {
+  const { display, link } = syncState()
+  const fork = display.items[id]
+  if (link === 'stopped' || fork?.kind !== 'fork') return
+  const end = freshId(display, 'outcome')
+  const item: Item = { kind: 'outcome', text: fork.text.replace(/\s*\?+$/, ''), at: view.at(id) }
+  void putInPlace(id, end, [{ type: 'create', id: end, item }]).then((kept) => {
+    useGestures.setState({ said: kept ? SAID.nowOutcome(fork.text) : SAID.notChanged(fork.text) })
+    return kept && view.select([end])
+  })
+}
+
+/** Turns an outcome into a fork, in its place, with two outcomes to write, and opens its question for writing. */
+export function toFork(id: Id): void {
   const { display, link } = syncState()
   const item = display.items[id]
-  if (link === 'stopped' || !item) return
-  const saved = send([{ type: 'delete', id }])
-  void saved.then((accepted) =>
-    useGestures.setState({ said: accepted ? SAID.deleted(item.text) : SAID.notDeleted(item.text) }),
+  if (link === 'stopped' || item?.kind !== 'outcome') return
+  const fork = freshId(display, 'fork')
+  const text = `${item.text.replace(/\s*\?+$/, '')}?`
+  void putInPlace(id, fork, newFork(display, fork, text, view.at(id) ?? view.center())).then((kept) =>
+    useGestures.setState(
+      kept ? { editing: fork, said: SAID.nowFork(item.text) } : { said: SAID.notChanged(item.text) },
+    ),
   )
+}
+
+/** Decides every open fork the way the agent recommends, the irreversible ones aside, in one request. */
+export function acceptRecommendations(): void {
+  const { display, link } = syncState()
+  if (link === 'stopped') return
+  const { ops, left } = followRecommendations(display)
+  if (ops.length === 0) return show(SAID.accepted(0, left.length))
+  void send(ops).then((kept) => kept && show(SAID.accepted(ops.length, left.length)))
+}
+
+/** Has the agent's advice be this branch, or none. */
+export function recommend(id: Id, branch: BranchIndex | null): void {
+  void change([{ type: 'set', path: `${id}.recommended`, value: branch }])
+}
+
+/** Hands a fork to the world or back to the user. The world neither decides now nor takes advice. */
+export function handTo(id: Id, by: Fork['decidedBy']): void {
+  const fork = syncState().display.items[id]
+  if (fork?.kind !== 'fork' || fork.decidedBy === by) return
+  const set: Op = { type: 'set', path: `${id}.decidedBy`, value: by }
+  const reset: Op[] =
+    by === 'user'
+      ? []
+      : [
+          ...(fork.chosen === null ? [] : [{ type: 'reopen', fork: id } as const]),
+          { type: 'set', path: `${id}.recommended`, value: null },
+        ]
+  void change([...reset, set])
+}
+
+export function setIrreversible(id: Id, irreversible: boolean): void {
+  void change([{ type: 'set', path: `${id}.irreversible`, value: irreversible }])
+}
+
+/** Takes a note or a danger off its box. */
+export function detach(id: Id): void {
+  void change([{ type: 'set', path: `${id}.on`, value: null }])
+}
+
+/** Draws a frame around boxes, with the notes and dangers on them. */
+export function frameBoxes(ids: readonly Id[]): void {
+  const { display, link } = syncState()
+  const around = view.around(ids)
+  if (link === 'stopped' || !around) return
+  const id = freshId(display, 'frame')
+  const item: Item = { kind: 'frame', text: NEW.frame, ...around }
+  void send([{ type: 'create', id, item }])
+  useGestures.setState({ editing: id, said: SAID.created('frame') })
+}
+
+/** Links two boxes: a fork's free branch leads to the other box, a note or a danger hangs on it. */
+export function linkBoxes(from: Id, to: Id): void {
+  const { items } = syncState().display
+  const [a, b] = [items[from], items[to]]
+  if (!a || !b || from === to || a.kind === 'frame' || b.kind === 'frame') return
+  if (a.kind === 'note' || a.kind === 'danger') return attach(from, to)
+  if (b.kind === 'note' || b.kind === 'danger') return attach(to, from)
+  if (a.kind !== 'fork') return show(SAID.linkFrom)
+  const free = a.branches.findIndex((branch) => branch.to === null)
+  if (free < 0) return show(SAID.noFreeBranch)
+  connectBranch(from, free === 0 ? 0 : 1, to)
 }
 
 /** Points a fork's branch at a box, as the user drags it there. Refused when it would close a loop, as any request. */
@@ -220,8 +395,17 @@ export function connectBranch(fork: Id, branch: BranchIndex, to: Id): void {
   const { display, link } = syncState()
   const from = display.items[fork]
   const target = display.items[to]
-  if (link === 'stopped' || from?.kind !== 'fork' || !target || from.branches[branch].to === to) return
-  const saved = send([{ type: 'connect', fork, branch, to }])
+  const old = from?.kind === 'fork' ? from.branches[branch].to : null
+  if (link === 'stopped' || from?.kind !== 'fork' || !target || old === to) return
+  // An outcome nobody wrote, which no branch leads to any more, goes with the branch.
+  const leading = Object.values(display.items).flatMap((one) =>
+    one.kind === 'fork' ? one.branches.filter((leg) => leg.to === old) : [],
+  )
+  const unwritten = old !== null && leading.length === 1 && display.items[old]?.text === NEW.unwritten
+  const saved = send([
+    { type: 'connect', fork, branch, to },
+    ...(unwritten ? [{ type: 'delete', id: old } as const] : []),
+  ])
   const label = from.branches[branch].label
   void saved.then((accepted) =>
     useGestures.setState({
@@ -232,8 +416,8 @@ export function connectBranch(fork: Id, branch: BranchIndex, to: Id): void {
   )
 }
 
-/** A branch dropped on nothing: an outcome is born where it was dropped, the branch leading to it, its text open. */
-export function branchToNew(fork: Id, branch: BranchIndex, at: Point): void {
+/** A branch dropped on nothing, or left empty: an outcome is born there, the branch leading to it, its text open. */
+export function branchToNew(fork: Id, branch: BranchIndex, at: Point | null): void {
   const { display, link } = syncState()
   if (link === 'stopped' || display.items[fork]?.kind !== 'fork') return
   const id = freshId(display, 'outcome')
@@ -245,7 +429,7 @@ export function branchToNew(fork: Id, branch: BranchIndex, at: Point): void {
 }
 
 /** Attaches a note or a danger to the box it is dragged to. */
-export function attach(id: Id, on: Id): void {
+function attach(id: Id, on: Id): void {
   const { display, link } = syncState()
   const item = display.items[id]
   const target = display.items[on]
@@ -271,6 +455,12 @@ export function change(ops: Op[]): Promise<boolean> {
   return syncState().link !== 'stopped' && ops.length > 0 ? send(ops) : Promise.resolve(false)
 }
 
+/** Nothing selected, the sheet shows the subject: its destination takes the focus. */
+export function goToDestination(): void {
+  view.select([])
+  requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(FIELD.destination)?.focus()))
+}
+
 /** Opens a box's text for writing on the canvas. */
 export function startEdit(id: Id): void {
   const { display, link } = syncState()
@@ -285,6 +475,8 @@ export function finishEdit(id: Id, text: string | null): void {
   useGestures.setState({ editing: null })
   const item = syncState().display.items[id]
   const kept = text?.trim() ?? ''
+  // A box created and left without a word is not kept.
+  if (item && !item.text && !kept) return void send([{ type: 'delete', id }])
   if (!item || !kept || kept === item.text) return
   const saved = send([{ type: 'set', path: `${id}.text`, value: kept }])
   void saved.then((accepted) =>

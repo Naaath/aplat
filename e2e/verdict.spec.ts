@@ -1,7 +1,7 @@
 // The verdict: once every live fork the user decides is decided, the canvas says what that leaves.
 import { expect, test } from '@playwright/test'
 import { agent, fork, outcome } from './owner.ts'
-import { settled } from './page.ts'
+import { box, settled } from './page.ts'
 
 const F1 = 'Do we file through the funders?'
 const F2 = 'Do we sign the vendor contract now?'
@@ -94,7 +94,7 @@ test('the verdict copies as it reads, to paste into a note or a message', async 
   }
 })
 
-test('the verdict and the inspector of the fork just decided show side by side, neither over the other', async ({
+test('the verdict and the sheet of the fork just decided show side by side, neither over the other', async ({
   page,
 }) => {
   const owner = agent()
@@ -114,7 +114,8 @@ test('the verdict and the inspector of the fork just decided show side by side, 
       ]),
     )
     await settled(page)
-    await page.getByRole('button', { name: `Decide “Yes” on “${F1}”` }).click()
+    await box(page, `Fork: ${F1}`).click()
+    await page.keyboard.press('1')
     const verdict = page.getByRole('region', { name: 'Everything is decided' })
     const inspector = page.getByRole('complementary', { name: 'Selected box' })
     await expect(verdict).toBeVisible()

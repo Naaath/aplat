@@ -121,16 +121,16 @@ test('Done is off after Sent until anyone writes something new, the agent includ
   }
 })
 
-test('an irreversible fork without a pre-mortem cannot be decided: its confirmation offers only Cancel', async ({
+test('deciding an irreversible fork without a pre-mortem decides nothing: the sheet asks for the pre-mortem', async ({
   page,
 }) => {
   const owner = agent()
   try {
     await page.goto(owner.start('No pre-mortem', FILING))
     await decideOn(page, 'Yes', F3).click()
-    const confirm = page.getByRole('alertdialog')
-    await expect(confirm).toContainText('This fork has no pre-mortem yet.')
-    await expect(confirm.getByRole('button')).toHaveText([/^Cancel/])
+    await expect(page.getByText('Irreversible: write the pre-mortem first')).toHaveCount(2)
+    await expect(page.getByRole('complementary').getByLabel('Pre-mortem')).toBeFocused()
+    await expect(box(page, `Fork: ${F3}`)).not.toHaveAccessibleName(/decided/)
   } finally {
     owner.stop()
   }
@@ -199,13 +199,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const context = await browser.newContext({ colorScheme, viewport: { width: 1440, height: 900 } })
     try {
       const page = await context.newPage()
-      await page.goto(owner.start('Contrast', FILING))
+      const premortem = { type: 'set', path: 'f3.premortem', value: 'Six months on, nobody could undo it.' }
+      await page.goto(owner.start('Contrast', [...FILING, premortem]))
       await expect(box(page, `Fork: ${F2}`)).toBeVisible()
       const chip = await legibility(page.getByText(/^\d+ open$/))
       expect(contrast(chip.ink, chip.ground)).toBeGreaterThanOrEqual(4.5)
 
       await decideOn(page, 'Yes', F3).click()
-      const esc = await legibility(page.getByRole('alertdialog').locator('kbd'))
+      const esc = await legibility(page.getByRole('alertdialog').getByText('Esc', { exact: true }))
       expect(contrast(esc.ink, esc.ground)).toBeGreaterThanOrEqual(4.5)
       await page
         .getByRole('alertdialog')
@@ -235,7 +236,7 @@ test('a stopped page takes no decision, no Reopen and no Done', async ({ page })
   try {
     await page.goto(owner.start('Stopped', FILING))
     await decideOn(page, 'No', F2).click()
-    await expect(page.getByRole('status').filter({ hasText: 'Decided' })).toBeVisible()
+    await expect(page.getByRole('status').filter({ hasText: 'Decided “' })).toBeVisible()
     expect(owner.aplat(['close', 'filing']).code).toBe(0)
     await expect(page.getByRole('alert').filter({ hasText: 'aplat stopped or restarted' })).toBeVisible({
       timeout: 15_000,

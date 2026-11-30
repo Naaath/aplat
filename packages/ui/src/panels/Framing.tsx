@@ -1,8 +1,10 @@
-// The framing sheet, opened from the top bar: the subject's title and its terms, its destination, what is given, what
-// is excluded and what waits with when to revisit it, each kept as the user leaves it.
+// The sheet while no box is selected: the subject's title and its terms, its destination, what is given, what is
+// excluded and what waits with when to revisit it, each kept as the user leaves it; what acts on the whole subject; and
+// what each shape on the canvas means.
 import type { Json, Later, Op, Path } from '@aplat/engine'
 import { useState, type FocusEvent } from 'react'
-import { change, useGestures } from '../commands/gestures.ts'
+import { acceptRecommendations, change, FIELD } from '../commands/gestures.ts'
+import { view } from '../commands/view.ts'
 import { useSync } from '../sync/page.ts'
 import styles from './panels.module.css'
 import { WORDS } from './words.ts'
@@ -22,13 +24,16 @@ function Field({
   value,
   keep,
   long,
+  id,
 }: {
+  id?: string
   label: string
   value: string
   keep: (next: string) => void
   long?: boolean
 }) {
   const shared = {
+    id,
     className: styles.field,
     defaultValue: value,
     onBlur: (event: { currentTarget: { value: string } }) =>
@@ -37,7 +42,7 @@ function Field({
   return (
     <label className={styles.label}>
       {label}
-      {long ? <textarea key={value} {...shared} rows={3} /> : <input key={value} {...shared} />}
+      {long ? <textarea key={value} {...shared} rows={2} /> : <input key={value} {...shared} />}
     </label>
   )
 }
@@ -99,37 +104,80 @@ function Waiting() {
   )
 }
 
+/** The canvas's shapes and what each means. */
+function Legend() {
+  return (
+    <section className={styles.block}>
+      <h2>{W.legend}</h2>
+      <dl className={styles.legend}>
+        {W.shapes.map(([shape, meaning]) => (
+          <div key={shape}>
+            <dt className={`${styles.glyph} ${SHAPE[shape]}`} aria-hidden="true" />
+            <dd>{meaning}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+const SHAPE: Record<(typeof W.shapes)[number][0], string> = {
+  open: styles.fork ?? '',
+  decided: `${styles.fork} ${styles.decided}`,
+  world: `${styles.fork} ${styles.world}`,
+  outcome: styles.outcome ?? '',
+  note: styles.note ?? '',
+  danger: styles.danger ?? '',
+  frame: styles.frame ?? '',
+  recommended: styles.advised ?? '',
+  irreversible: styles.final ?? '',
+}
+
 export function Framing() {
-  const open = useGestures((state) => state.framing)
+  const stopped = useSync((state) => state.link === 'stopped')
   const title = useSync((state) => state.display.title)
   const framing = useSync((state) => state.display.framing)
-  if (!open) return null
   return (
-    <aside className={styles.inspector} aria-label={W.title}>
-      <h2>{W.title}</h2>
-      <Field label={W.subject} value={title} keep={(next) => next.trim() && change([set('title', next.trim())])} />
-      <Field
-        label={W.destination}
-        value={framing.destination}
-        keep={(next) => change([set('framing.destination', next.trim())])}
-        long
-      />
-      <Field
-        label={W.given}
-        value={framing.given.join('\n')}
-        keep={(next) => change([set('framing.given', lines(next))])}
-        long
-      />
-      <Field
-        label={W.excluded}
-        value={framing.excluded.join('\n')}
-        keep={(next) => change([set('framing.excluded', lines(next))])}
-        long
-      />
-      <Waiting />
-      <button type="button" className={styles.close} onClick={() => useGestures.setState({ framing: false })}>
-        {W.close}
-      </button>
+    <aside className={styles.sheet} aria-label={W.title}>
+      <section className={styles.block}>
+        <h2>{W.subject}</h2>
+        <Field label={W.name} value={title} keep={(next) => next.trim() && change([set('title', next.trim())])} />
+      </section>
+      <section className={styles.block}>
+        <h2>{W.title}</h2>
+        <Field
+          id={FIELD.destination}
+          label={W.destination}
+          value={framing.destination}
+          keep={(next) => change([set('framing.destination', next.trim())])}
+          long
+        />
+        <Field
+          label={W.given}
+          value={framing.given.join('\n')}
+          keep={(next) => change([set('framing.given', lines(next))])}
+          long
+        />
+        <Field
+          label={W.excluded}
+          value={framing.excluded.join('\n')}
+          keep={(next) => change([set('framing.excluded', lines(next))])}
+          long
+        />
+        <Waiting />
+      </section>
+      <section className={styles.block}>
+        <h2>{W.whole}</h2>
+        <div className={styles.actions}>
+          <button type="button" className={styles.primary} disabled={stopped} onClick={acceptRecommendations}>
+            {W.accept}
+          </button>
+          <button type="button" disabled={stopped} onClick={view.tidy}>
+            {W.tidy}
+          </button>
+        </div>
+      </section>
+      <Legend />
     </aside>
   )
 }

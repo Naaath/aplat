@@ -459,13 +459,15 @@
 }
 .box:hover :global(.react-flow__handle-right),
 .box:hover :global(.react-flow__handle-top),
+.box:hover :global(.react-flow__handle-bottom),
+.selected :global(.react-flow__handle-bottom),
 .selected :global(.react-flow__handle-right),
 .selected :global(.react-flow__handle-top) {
   opacity: 1;
 }
 
-/* Semantic zoom (zoom.ts): below the detail level, the words a box keeps grow by --grow to stay 12 px on screen, as
-   many lines as the box holds, the full text in its title; notes and dangers fold into a count on their box. */
+/* Semantic zoom (zoom.ts): below the detail level, the words a box keeps grow by --grow to stay 12 px on screen, the
+   full text in its title; notes and dangers fold into a count on their box. */
 .counts {
   display: none;
   gap: 4px;
@@ -496,22 +498,31 @@
   right: 8px;
   top: calc(100% - 10px * var(--grow, 1));
 }
+/* A fork or an outcome grows with its words around its middle, so none is cut before its fifth line. */
+:global([data-detail='outline']) :is(.fork, .outcome),
+:global([data-detail='overview']) :is(.fork, .outcome) {
+  position: absolute;
+  top: 50%;
+  height: auto;
+  min-height: 100%;
+  transform: translateY(-50%);
+}
 :global([data-detail='outline']) :is(.fork, .outcome) .text,
 :global([data-detail='overview']) :is(.fork, .outcome) .text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--lines);
+  -webkit-line-clamp: 4;
   overflow: hidden;
 }
 :global([data-detail='outline']) .fork,
 :global([data-detail='overview']) .fork {
-  padding-block: calc(12px * var(--grow));
+  padding-block: calc(6px * var(--grow));
   font-size: calc(14px * var(--grow));
   line-height: calc(17px * var(--grow));
 }
 :global([data-detail='outline']) .outcome,
 :global([data-detail='overview']) .outcome {
-  padding-block: calc(10px * var(--grow));
+  padding-block: calc(4px * var(--grow));
   font-size: calc(13px * var(--grow));
   line-height: calc(16px * var(--grow));
 }
@@ -519,9 +530,9 @@
 :global([data-detail='overview']) :is(.rank, .flag, .new, .next, .same, .marker > span) {
   font-size: calc(12px * var(--grow));
 }
-/* The rank says the order; the reason and the New mark are words for up close. */
-:global([data-detail='outline']) :is(.next, .new),
-:global([data-detail='overview']) :is(.next, .new) {
+/* The rank says the order and the double outline says irreversible; the words are for up close. */
+:global([data-detail='outline']) :is(.next, .new, .flag),
+:global([data-detail='overview']) :is(.next, .new, .flag) {
   display: none;
 }
 /* At the outline each branch label keeps one line, the whole label in its title; at the overview, none shows. */
@@ -535,6 +546,19 @@
   overflow: hidden;
   font-size: calc(13px * var(--grow));
   line-height: calc(16px * var(--grow));
+}
+
+/* Further out, what is pressed keeps 24 px on screen: 13/12 of --grow is 1 over the zoom. */
+:global([data-detail='outline']) {
+  --spread: calc(var(--grow) * 13 / 12);
+}
+:global([data-detail='outline']) .port > *,
+:global([data-detail='outline']) :is(.marker, .reopen) {
+  min-height: calc(24.5px * var(--spread));
+}
+/* A label cut to its line reads whole under the pointer or the focus. */
+:global([data-detail='outline']) .port > :is(:hover, :focus-visible) {
+  -webkit-line-clamp: unset;
 }
 
 /* A box's text being written: the same type in place, on the surface, the box's outline in the accent colour. */

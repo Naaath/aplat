@@ -4,7 +4,8 @@ import { hasPremortem, verdict, type Id, type Subject, type Verdict as Found } f
 import { useMemo, useState } from 'react'
 import { useSync } from '../sync/page.ts'
 import styles from './canvas.module.css'
-import { useGestures } from '../commands/gestures.ts'
+import { takeBack, useGestures } from '../commands/gestures.ts'
+import { view } from '../commands/view.ts'
 import { WORDS } from './words.ts'
 
 export function Verdict() {
@@ -110,6 +111,9 @@ function Panel({ found, display, close }: { found: Found; display: Subject; clos
       <div className={styles.verdictActions}>
         <button type="button" onClick={(event) => void copy(event.currentTarget.closest('section'))}>
           {WORDS.verdict.copy}
+        </button>
+        <button type="button" onClick={() => void takeBack('undo').then(view.show)}>
+          {WORDS.verdict.reopenLast}
         </button>
         <button type="button" aria-label={WORDS.verdict.closeVerdict} onClick={close}>
           {WORDS.verdict.close}

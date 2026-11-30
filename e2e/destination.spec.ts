@@ -20,7 +20,7 @@ test('the destination is drawn before the first fork, level with it, and the ope
       ]),
     )
     await settled(page)
-    const anchored = page.getByRole('note', { name: `Destination: ${DESTINATION}` })
+    const anchored = page.getByRole('button', { name: `Destination: ${DESTINATION}` })
     await expect(anchored).toBeInViewport()
     const [goal, first] = await Promise.all([anchored.boundingBox(), box(page, `Fork: ${F1}`).boundingBox()])
     expect(goal && first && goal.x + goal.width < first.x).toBe(true)

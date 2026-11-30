@@ -41,12 +41,19 @@ export function attached(subject: Subject, ids: ReadonlySet<Id>): Id[] {
     .map(([id]) => id)
 }
 
+/** The top: every fork or outcome no branch leads to. */
+export function top(subject: Subject): Id[] {
+  const led = new Set(itemsOf(subject).flatMap(([, item]) => targets(item)))
+  return itemsOf(subject)
+    .filter(([id, item]) => (item.kind === 'fork' || item.kind === 'outcome') && !led.has(id))
+    .map(([id]) => id)
+}
+
 /**
  * The forks and outcomes reachable from the top through branches still in play: both branches of a world fork
- * or an open fork, the chosen branch of a decided one. The top is every fork or outcome no branch leads to.
+ * or an open fork, the chosen branch of a decided one.
  */
 export function live(subject: Subject): Set<Id> {
-  const led = new Set(itemsOf(subject).flatMap(([, item]) => targets(item)))
   const found = new Set<Id>()
   const visit = (id: Id) => {
     const item = subject.items[id]
@@ -58,9 +65,7 @@ export function live(subject: Subject): Set<Id> {
       if (branch.to !== null && (open || item.chosen === index)) visit(branch.to)
     })
   }
-  itemsOf(subject)
-    .filter(([id, item]) => (item.kind === 'fork' || item.kind === 'outcome') && !led.has(id))
-    .forEach(([id]) => visit(id))
+  top(subject).forEach(visit)
   return found
 }
 

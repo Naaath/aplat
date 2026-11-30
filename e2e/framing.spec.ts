@@ -1,4 +1,4 @@
-// The framing sheet: the subject's title and its terms, changed by the user and kept by the owner.
+// The sheet while nothing is selected: the subject's title and its terms, changed by the user and kept by the owner.
 import { expect, test } from '@playwright/test'
 import { agent, fork, outcome } from './owner.ts'
 import { settled } from './page.ts'
@@ -18,9 +18,8 @@ test('the framing sheet renames the subject, sets its destination, what is given
       ]),
     )
     await settled(page)
-    await page.getByRole('button', { name: 'Framing' }).click()
     const sheet = page.getByRole('complementary', { name: 'Framing' })
-    await sheet.getByLabel('Subject', { exact: true }).fill('Automatic filing')
+    await sheet.getByLabel('Title', { exact: true }).fill('Automatic filing')
     await sheet.getByLabel('Destination: what the subject aims at').fill('The file reaches the funder untouched')
     await sheet.getByLabel('Given, one per line').fill('E-signature is in place\nThree funders')
     await sheet.getByRole('button', { name: 'Add what waits' }).click()
@@ -33,8 +32,7 @@ test('the framing sheet renames the subject, sets its destination, what is given
     expect(fields(subject().framing).later).toEqual([])
     await waits.fill('Funders without an API')
     await sheet.getByLabel('Revisit when').fill('we meet one')
-    await sheet.getByRole('button', { name: 'Close' }).click()
-    await expect(sheet).toBeHidden()
+    await sheet.getByLabel('Revisit when').blur()
     await expect(page).toHaveTitle('Automatic filing · Aplat')
     await expect
       .poll(() => fields(subject().framing))
@@ -43,7 +41,11 @@ test('the framing sheet renames the subject, sets its destination, what is given
         given: ['E-signature is in place', 'Three funders'],
         later: [{ text: 'Funders without an API', revisitWhen: 'we meet one' }],
       })
-    await expect(page.getByRole('note', { name: 'Destination: The file reaches the funder untouched' })).toBeVisible()
+    await page.locator('.react-flow__node-fork').click()
+    await page.getByRole('button', { name: /^[0-9]+ %$/ }).click()
+    await settled(page)
+    await page.getByRole('button', { name: 'Destination: The file reaches the funder untouched' }).click()
+    await expect(sheet.getByLabel('Destination: what the subject aims at')).toBeFocused()
   } finally {
     owner.stop()
   }
