@@ -50,7 +50,7 @@ Claude Code's sandbox keeps aplat from writing `~/.aplat` and from serving the c
 { "sandbox": { "excludedCommands": ["aplat *"] } }
 ```
 
-Like any command outside the sandbox, aplat then asks for permission; add `"permissions": { "allow": ["Bash(aplat *)"] }` to stop the prompts. A local marketplace loads the plugin in place, so a pull in the clone (then `mise run build`) reaches the next session, or the current one after `/reload-plugins`.
+Like any command outside the sandbox, aplat then asks for permission; add `"permissions": { "allow": ["Bash(aplat *)"] }` to stop the prompts. A local marketplace loads the plugin in place, so a pull in the clone reaches the next session (`aplat open` builds the page again when a source changed), or the current one after `/reload-plugins`.
 
 ## Develop
 
