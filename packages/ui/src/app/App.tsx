@@ -6,6 +6,7 @@ import { Verdict } from '../canvas/Verdict.tsx'
 import { Tools } from '../controls/Toolbar.tsx'
 import { Left } from '../panels/Left.tsx'
 import { Sheet } from '../panels/Sheet.tsx'
+import { useLocale } from '../sync/locale.ts'
 import { useSync } from '../sync/page.ts'
 import styles from './app.module.css'
 import { Changes } from './Changes.tsx'
@@ -14,12 +15,14 @@ import { TopBar } from './TopBar.tsx'
 import { WORDS } from './words.ts'
 
 export function App() {
+  const lang = useLocale((state) => state.locale)
   const link = useSync((state) => state.link)
   const hint = useSync((state) => state.refusal?.hint)
   const title = useSync((state) => state.display.title)
   useEffect(() => {
     document.title = WORDS.page(title)
-  }, [title])
+    document.documentElement.lang = lang
+  }, [title, lang])
   // Leaving the page while a gesture is unsent loses it: the browser asks first.
   const unsent = useSync((state) => state.unsaved.length > 0 || state.pending.some((one) => one.v === null))
   useEffect(() => {
@@ -38,7 +41,7 @@ export function App() {
     )
   }
   return (
-    <div className={`${styles.app} ${link === 'stopped' ? styles.halted : ''}`}>
+    <div key={lang} className={`${styles.app} ${link === 'stopped' ? styles.halted : ''}`}>
       <TopBar />
       {link === 'stopped' && <Stopped />}
       <div className={styles.body}>

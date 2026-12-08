@@ -53,6 +53,7 @@ const OPTIONS = {
   timeout: { type: 'string' },
   port: { type: 'string' },
   dir: { type: 'string' },
+  lang: { type: 'string' },
   markdown: { type: 'boolean' },
   adr: { type: 'boolean' },
   version: { type: 'boolean' },
@@ -532,6 +533,8 @@ function run(): unknown {
       return wait()
     case 'report': {
       if (values.markdown && values.adr) return usage('choose either --markdown or --adr, not both')
+      const lang = values.lang ?? 'en'
+      if (lang !== 'en' && lang !== 'fr') return usage('--lang <en|fr> must be en or fr')
       const { subject, log } = loaded(existing())
       const round = integer('round')
       const answer = report(log, round)
@@ -545,8 +548,8 @@ function run(): unknown {
             : 'No round is closed yet: wait for the user to click Done.',
         })
       }
-      if (values.markdown) throw new Exit(markdown(answer.report, subject), 0)
-      if (values.adr) throw new Exit(adr(replay(log.slice(0, round)), round), 0)
+      if (values.markdown) throw new Exit(markdown(answer.report, subject, lang), 0)
+      if (values.adr) throw new Exit(adr(replay(log.slice(0, round)), round, lang), 0)
       return answer.report
     }
     case 'close':
