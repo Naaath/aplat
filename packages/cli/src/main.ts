@@ -22,7 +22,7 @@ import { answered, exists, files, headOf, invariantBroken, lastDone, load, Owner
 const USAGE = [
   'aplat <command> <slug> [options]',
   ...Object.entries(COMMANDS).map(([name, [args, what]]) => `  ${`${name} ${args}`.padEnd(51)}${what}`),
-  'Options: --session <name> (default: CLAUDE_CODE_SESSION_ID, else "default")',
+  'Options: --session <name> (default: APLAT_SESSION, CLAUDE_CODE_SESSION_ID, CODEX_SESSION_ID, else "default")',
 ].join('\n')
 
 class Exit extends Error {
@@ -48,6 +48,7 @@ const OPTIONS = {
   round: { type: 'string' },
   after: { type: 'string' },
   timeout: { type: 'string' },
+  port: { type: 'string' },
   markdown: { type: 'boolean' },
   version: { type: 'boolean' },
 } as const
@@ -81,9 +82,18 @@ function integer(name: 'base' | 'round' | 'after'): number {
 }
 
 function session(): string {
-  const name = values.session ?? (process.env.CLAUDE_CODE_SESSION_ID || 'default')
+  const name =
+    values.session ??
+    (process.env.APLAT_SESSION || process.env.CLAUDE_CODE_SESSION_ID || process.env.CODEX_SESSION_ID || 'default')
   if (!SESSION.test(name)) return usage(`the session ${JSON.stringify(name)} is not letters, digits, ., _ or -`)
   return name
+}
+
+function requestedPort(): number {
+  const raw = values.port ?? process.env.APLAT_PORT
+  if (raw === undefined || raw === '') return 0
+  if (!/^\d+$/.test(raw) || Number(raw) > 65535) return usage('--port <p> is a port number, 0 to 65535')
+  return Number(raw)
 }
 
 function subjectDir(): string {
@@ -353,8 +363,9 @@ function browse(dir: string, url: string): void {
 }
 
 /** Starts `aplat serve` in the background and reads its first line: `{ url, port }`, or why it could not start. */
-async function startServer(): Promise<unknown> {
-  const child = spawn(process.execPath, [import.meta.path, 'serve', slug], {
+async function startServer(port: number): Promise<unknown> {
+  const args = [import.meta.path, 'serve', slug, ...(port > 0 ? ['--port', String(port)] : [])]
+  const child = spawn(process.execPath, args, {
     detached: true,
     stdio: ['ignore', 'pipe', 'ignore'],
   })
@@ -377,12 +388,13 @@ const Opened = z.strictObject({ url: z.string(), port: z.number() })
 async function open(): Promise<unknown> {
   // The sandbox gives the command a network of its own: a server started there answers nobody else.
   if (SANDBOXED) return refuse(sandboxed({ slug }))
+  const port = requestedPort()
   const dir = existing()
   return patiently(async () => {
     const server = await serverNow(dir)
     if (server) return { url: urlOf(server), port: server.port }
     if (server === undefined) return undefined
-    const started = await startServer()
+    const started = await startServer(port)
     const opened = Opened.safeParse(started)
     if (opened.success) {
       browse(dir, opened.data.url)
@@ -406,6 +418,7 @@ function background(): unknown {
     owner: started.owner,
     tokens,
     page: pageDir(),
+    port: requestedPort(),
     closed: () => process.exit(0),
     crashed: (error) => crashFile(error),
   })

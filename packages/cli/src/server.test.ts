@@ -1,6 +1,6 @@
 // The owner's server in this process, over real HTTP: docs/format.md, "The server".
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { serve } from './server.ts'
 import { files, Owner } from './store.ts'
@@ -49,7 +49,7 @@ function started({ idleTimeout }: { idleTimeout?: number } = {}) {
   const send = (token: string, base: number, ops: unknown[], session?: string) =>
     post(token, { key: `k${(keys += 1)}`, base, head: 0, ops }, session)
   const lines = () => readFileSync(files(dir).log, 'utf8').split('\n').filter(Boolean)
-  return { dir, origin, as, post, send, lines, stopped: stopped.promise }
+  return { dir, page, origin, as, post, send, lines, stopped: stopped.promise }
 }
 
 test('serves the page to anyone who names this server, and every other route only with a token', async () => {
@@ -58,6 +58,16 @@ test('serves the page to anyone who names this server, and every other route onl
   expect(page.status).toBe(200)
   expect(await page.text()).toContain('<title>aplat</title>')
   expect((await fetch(`${s.origin}/nothing.js`)).status).toBe(404)
+  // A sibling folder whose path shares the page folder's prefix stays out of reach.
+  const sibling = `${s.page}-sibling`
+  mkdirSync(sibling, { recursive: true })
+  try {
+    writeFileSync(join(sibling, 'secret.txt'), 'nope')
+    const siblingName = sibling.slice(sibling.lastIndexOf('/') + 1)
+    expect((await fetch(`${s.origin}/../${siblingName}/secret.txt`)).status).toBe(404)
+  } finally {
+    rmSync(sibling, { recursive: true, force: true })
+  }
   const refusals: Promise<{ path?: string; status: number; body: unknown }>[] = []
   for (const [method, path] of [
     ['GET', '/subject'],

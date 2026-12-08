@@ -206,13 +206,40 @@ const user = (v: number, operations: unknown[], patch: unknown[]) =>
     kept: [],
   })
 
-test('the session comes from --session, else CLAUDE_CODE_SESSION_ID, else default', () => {
+test('the session comes from --session, else APLAT_SESSION, CLAUDE_CODE_SESSION_ID, CODEX_SESSION_ID, else default', () => {
   const w = workspace()
   w.aplat(['new', 's'])
   expect(w.aplat(['apply', 's', '-', '--base', '0'], { stdin: ops(0) }).json.actor).toBe('agent:a')
   expect(w.aplat(['apply', 's', '-', '--base', '1', '--session', 'x'], { stdin: ops(1) }).json.actor).toBe('agent:x')
-  const unnamed = w.aplat(['apply', 's', '-', '--base', '2'], { stdin: ops(2), env: { CLAUDE_CODE_SESSION_ID: '' } })
+  const fromAplat = w.aplat(['apply', 's', '-', '--base', '2'], {
+    stdin: ops(2),
+    env: { APLAT_SESSION: 'agy', CLAUDE_CODE_SESSION_ID: 'ignored' },
+  })
+  expect(fromAplat.json.actor).toBe('agent:agy')
+  const fromCodex = w.aplat(['apply', 's', '-', '--base', '3'], {
+    stdin: ops(3),
+    env: { CLAUDE_CODE_SESSION_ID: '', CODEX_SESSION_ID: 'cdx' },
+  })
+  expect(fromCodex.json.actor).toBe('agent:cdx')
+  const unnamed = w.aplat(['apply', 's', '-', '--base', '4'], { stdin: ops(4), env: { CLAUDE_CODE_SESSION_ID: '' } })
   expect(unnamed.json.actor).toBe('agent:default')
+})
+
+test('open honours --port and APLAT_PORT and refuses an invalid port', () => {
+  const w = workspace()
+  w.aplat(['new', 's'])
+  expect(w.aplat(['open', 's', '--port', '99999'])).toMatchObject({ code: 1, json: { error: 'usage' } })
+  expect(w.aplat(['open', 's', '--port', 'abc'])).toMatchObject({ code: 1, json: { error: 'usage' } })
+  // Pick a free ephemeral port, release it, then ask `open` to bind it.
+  const probe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('') })
+  const freePort = probe.port
+  void probe.stop(true)
+  const opened = w.aplat(['open', 's'], { env: { APLAT_PORT: String(freePort) } })
+  try {
+    expect(opened).toMatchObject({ code: 0, json: { port: freePort } })
+  } finally {
+    w.aplat(['close', 's'])
+  }
 })
 
 test('report answers what the user did in a round, as JSON or as Markdown', () => {

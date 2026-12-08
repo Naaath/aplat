@@ -1,5 +1,5 @@
 // Test support: a throwaway git repository and home, and the real `aplat` command run in them.
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -23,7 +23,7 @@ export function cleanup(): void {
 }
 
 export function temporary(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'aplat-test-'))
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'aplat-test-')))
   made.push(dir)
   return dir
 }
@@ -39,7 +39,11 @@ export type Run = {
 // The test's environment, without what would change the command's behaviour.
 function environment(home: string, extra: Record<string, string>): Record<string, string> {
   const inherited = Object.entries(process.env).flatMap(([key, value]) =>
-    value === undefined || key.startsWith('APLAT_') || key.startsWith('GIT_') || key === 'CLAUDE_CODE_SESSION_ID'
+    value === undefined ||
+    key.startsWith('APLAT_') ||
+    key.startsWith('GIT_') ||
+    key === 'CLAUDE_CODE_SESSION_ID' ||
+    key === 'CODEX_SESSION_ID'
       ? []
       : [[key, value]],
   )

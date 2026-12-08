@@ -1,8 +1,11 @@
 // The context menu: a right click on a box or on the canvas offers the commands that apply there, from the same table
 // as the keys, and each one acts as its key does.
 import { expect, test } from '@playwright/test'
+import process from 'node:process'
 import { agent, fork, outcome } from './owner.ts'
 import { box, settled } from './page.ts'
+
+const MOD = process.platform === 'darwin' ? '⌘' : 'Ctrl'
 
 const F1 = 'Does every funder have an API?'
 const NOTE = 'Two funders out of five publish an API.'
@@ -38,8 +41,8 @@ test('a right click on a fork offers its decisions with their keys, and one deci
       'DeleteDelete',
       'Zoom to this boxShift+2',
       'Show the whole subjectShift+1',
-      'UndoCtrl+Z',
-      'RedoCtrl+Shift+Z',
+      `Undo${MOD}+Z`,
+      `Redo${MOD}+Shift+Z`,
     ])
     await menu.getByRole('menuitem', { name: 'Decide “No”' }).click()
     await expect(box(page, `Fork: ${F1}`)).toHaveAccessibleName(/decided: No/)
@@ -62,8 +65,8 @@ test('a right click on a fork offers its decisions with their keys, and one deci
       'Accept the recommendations',
       'Tidy the canvasShift+T',
       'Show the whole subjectShift+1',
-      'UndoCtrl+Z',
-      'RedoCtrl+Shift+Z',
+      `Undo${MOD}+Z`,
+      `Redo${MOD}+Shift+Z`,
     ])
   } finally {
     owner.stop()
