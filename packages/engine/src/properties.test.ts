@@ -416,7 +416,12 @@ test('DecisionsLandOnTheDangersTheUserSaw: a decision lands only with the notes 
 
 const frozenForAgents = ({ actor, before, answer }: Turn) => {
   if (actor === 'user' || !answer.ok) return
-  const touched = answer.patch.map((change) => change.path.split('.')[0] ?? '')
+  const touched = answer.patch.flatMap((change) => {
+    if (/\.(at|size)$/.test(change.path)) return []
+    const hit = [change.path.split('.')[0] ?? '']
+    if (change.path.endsWith('.on') && typeof change.to === 'string') hit.push(change.to)
+    return hit
+  })
   for (const [f, item] of forksIn(before)) {
     if (item.chosen === null) continue
     const frozen = new Set<string>([...context(before, f), ...attachedTo(before, context(before, f))])

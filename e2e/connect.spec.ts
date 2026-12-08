@@ -64,6 +64,17 @@ test('a branch dragged to an outcome leads there, one dropped on nothing gets a 
         { label: 'No', to: 'o2' },
       ])
     await expect(box(page, 'Outcome: Filing by hand')).toBeVisible()
+
+    // Dropping a branch on nothing then pressing Escape deletes the blank outcome and restores its prior target (#135).
+    await wire(page, 'f1', '.react-flow__handle[data-handleid="b0"]', (canvas?.x ?? 0) + 260, (canvas?.y ?? 0) + 560)
+    await expect(page.getByRole('textbox', { name: 'Text of the new box' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect
+      .poll(() => fields(items().f1).branches)
+      .toEqual([
+        { label: 'Yes', to: 'o3' },
+        { label: 'No', to: 'o2' },
+      ])
   } finally {
     owner.stop()
   }
