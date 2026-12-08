@@ -1,51 +1,34 @@
 # Aplat
 
-Lay a subject flat and decide it. Aplat draws a subject as a binary decision graph on a canvas: each fork is a question with two branches, outcomes sit at the end of the paths, notes and dangers sit next to what they annotate. A subject is any decision with branches that lead to different places: a purchase, a move, a hire, a product bet. You see everything at once, decide branch by branch, and whatever is rejected greys out.
+Lay a subject flat on a canvas and decide it. Aplat turns any multi-branch decision — an architecture bet, a hire, a purchase, a product trade-off — into a live binary decision graph. Your AI agent drafts the forks, outcomes, sourced notes and dangers; you decide branch by branch on an interactive canvas, watching rejected paths grey out in real time, then hand the structured result back to the agent or export a commit-ready ADR.
 
-Private for now.
+Works with **any** coding agent that supports the open Agent Skills standard (Antigravity, Codex, Claude Code, OpenCode, Cursor) — and runs standalone with `aplat demo` without configuring any LLM.
 
-## Why build it
+## Quick start
 
-Issue mapping (IBIS, gIBIS, Compendium) already drew a question as a graph of positions to weigh. Outside facilitated meetings it failed on the cost of formalizing: people found the extra steps heavy, disagreed on what was an issue and what an argument, and kept the structure going only with a trained facilitator ([Shipman and Marshall, "Formality Considered Harmful", 1999](docs/sources.md)). In aplat the agent is that facilitator. It drafts every fork, outcome, note and danger; you decide, annotate and correct, and never type structure. The cost that sank issue mapping is the part the agent now pays.
+### Install the standalone binary (macOS & Linux)
 
-## Status
+```sh
+curl -fsSL https://raw.githubusercontent.com/Naaath/aplat/main/install.sh | sh
+```
 
-The prototype is validated: a Figma-like canvas in three columns. It lives in the obelisk repository at `worktree-prototype-mets-a-plat-compendium:claude/skills/mets-a-plat/prototype-toile.html` (branch:file). It established:
+This installs a single self-contained `aplat` binary (with the web UI and `SKILL.md` embedded — no Bun, Node, or `mise` required) into `~/.local/bin/aplat` and runs `aplat install-skill` to register the skill in `~/.agents/skills/aplat` (and `~/.claude/skills/aplat` if present).
 
-- squares for forks you decide, circles for forks the world decides (Raiffa's decision analysis);
-- a graph, not a tree: several branches can lead to one outcome, and a fork whose branches lead to the same place is flagged (Bryant's binary decision diagrams);
-- hovering a branch greys out what would fall;
-- the suggested order: irreversible first, then what eliminates the most outcomes;
-- a brake on irreversible decisions: a pre-mortem is required, then a confirmation;
-- text that stays readable when zoomed out;
-- the destination anchored on the canvas, and a verdict once everything is decided.
-
-## Stack
-
-- **Engine** (`packages/engine/`, `@aplat/engine`): pure TypeScript. Types, the subject file format, and the computations (what is live, the projection, the ranking, what changes nothing, the verdict).
-- **UI** (`packages/ui/`, `@aplat/ui`): React, React Flow (`@xyflow/react`), built by Vite into a static page.
-- **CLI** (`packages/cli/`, `@aplat/cli`): `aplat new`, `open`, `apply`, `wait`, `report`. While a subject is open, its server is the only process that writes it; the page and the agent send it operations.
-- **Toolchain**: Bun workspaces. Bun installs, tests (`bun test`), type-checks (`bun check`) and formats (`bun fmt`). oxlint lints, type-aware. knip finds dead code. Playwright plays the flows with a real mouse. mise is the single entry point.
-
-## Use it from any agent
-
-The `aplat` command and its skill (`plugin/skills/aplat/SKILL.md`, following the open Agent Skills format) work with any coding agent: Antigravity, Codex, Claude Code, OpenCode, Cursor.
-
-Try the interactive canvas in 5 seconds without configuring an agent:
+Try the canvas immediately without an agent:
 
 ```sh
 aplat demo
 ```
 
-Install from a local clone (either as a standalone binary with the UI embedded, or via symlinks):
+### Build or install from a local clone
 
 ```sh
 mise run setup && mise run build:binary   # compiles dist/aplat with UI + skill embedded
 cp dist/aplat ~/.local/bin/aplat
-aplat install-skill                       # installs into ~/.agents/skills/aplat (+ ~/.claude/skills/aplat if present)
+aplat install-skill
 ```
 
-Or link the checkout directly while developing (`aplat open` rebuilds the page automatically when a source changed):
+Or symlink the checkout directly while developing (`aplat open` and `aplat demo` rebuild the UI automatically when a source changes):
 
 ```sh
 mise run setup && mise run build
@@ -53,43 +36,40 @@ ln -s /path/to/aplat/plugin/bin/aplat ~/.local/bin/aplat
 ln -s /path/to/aplat/plugin/skills/aplat ~/.agents/skills/aplat
 ```
 
-Make sure `~/.local/bin` is on your `PATH`. For Claude Code, you can also install it as a local plugin instead of symlinking:
+For Claude Code, you can also install it as a local plugin instead of symlinking:
 
 ```
 /plugin marketplace add /path/to/aplat
 /plugin install aplat@aplat
 ```
 
-Ask your agent to lay a subject flat, or invoke `/aplat <subject>`, from any folder: inside a git repository or not. Set `APLAT_PORT` (or pass `--port <p>` to `aplat open`) when you need a fixed local port (for example, over an SSH tunnel).
+Ask your agent to lay a subject flat, or invoke `/aplat <subject>`, from any folder (inside a git repository or not). Set `APLAT_PORT` (or pass `--port <p>` to `aplat open` / `aplat demo`) when you need a fixed local port, such as over an SSH tunnel.
 
-Claude Code's sandbox keeps aplat from writing `~/.aplat` and from serving the canvas to your browser; aplat then answers `sandboxed`. Let it out in your Claude Code settings (`~/.claude/settings.json`):
+> **Claude Code sandbox note:** Claude Code's sandbox blocks writing `~/.aplat` and reaching the local server; `aplat` answers `sandboxed`. Add `{ "sandbox": { "excludedCommands": ["aplat *"] } }` (and optionally `"permissions": { "allow": ["Bash(aplat *)"] }`) to `~/.claude/settings.json`.
 
-```json
-{ "sandbox": { "excludedCommands": ["aplat *"] } }
-```
+## Why build it
 
-Like any command outside the sandbox, aplat then asks for permission; add `"permissions": { "allow": ["Bash(aplat *)"] }` to stop the prompts. Because both the symlinks and a local marketplace load the checkout in place, a `git pull` reaches the next session (`aplat open` rebuilds the page automatically when a source changed).
+Issue mapping (IBIS, gIBIS, Compendium) already drew a question as a graph of positions to weigh, but failed outside facilitated meetings because formalizing was too expensive ([Shipman and Marshall, "Formality Considered Harmful", 1999](docs/sources.md)). In aplat, the agent pays the formalization cost: it drafts every fork, outcome, note and danger, while you stay in control of every decision.
 
-## Develop
+### Decision semantics (V2)
 
-```sh
-mise run setup   # once per checkout
-mise run dev     # Vite dev server
-mise run check   # the CI gates, in parallel
-mise run e2e     # Playwright flows
-```
+- **User forks vs. world forks** (Raiffa, 1968): squares are forks you decide; circles are uncertainties the world decides, with an optional `probe` (_Value of Information_) describing how to test or find out before committing.
+- **Graph, not tree** (Bryant, 1986): branches can share outcomes, and any fork whose branches lead to equivalent futures is flagged as _changes nothing_.
+- **Leverage-first, Last-Responsible-Moment ranking** ([ADR 0002](docs/adr/0002-v2-decision-semantics.md)): forks are ordered by pruning leverage (`rejects` descending) first, then reversible two-way doors ahead of irreversible one-way doors on ties.
+- **One-way door safeguards**: irreversible forks require a `premortem` (Klein, 2007) and surface `opposite` (_consider the opposite_, Lord, Lepper & Preston, 1984) and `tripwire` (_kill criteria_, Heath WRAP / Annie Duke) before confirmation.
+- **Anti-sycophancy by design**: recommendations require a sourced note and dangers on both branches; when only values separate the branches, the agent leaves `recommended: null`, names the values at stake, and hands the decision back.
+- **Commit-ready ADR export**: `aplat report <slug> --round <v> --adr` exports a Nygard-style Architecture Decision Record of the live graph with its Mermaid flowchart.
 
-`mise tasks` lists everything.
+## Architecture
 
-## Decided
+- **Engine** (`packages/engine/`, `@aplat/engine`): pure TypeScript, zero external dependencies. The domain model, patch replay, optimistic concurrency control, per-actor selective undo, ranking, projection, warnings, and verdict.
+- **UI** (`packages/ui/`, `@aplat/ui`): React + React Flow (`@xyflow/react`), built by Vite into static assets embedded in the binary.
+- **CLI & local server** (`packages/cli/`, `@aplat/cli`): `new`, `show`, `validate`, `open`, `apply`, `wait`, `report`, `close`, `demo`, `install-skill`, `schema`, `--version`. One owner per open subject via kernel `flock(2)` and an append-only JSONL log ([ADR 0001](docs/adr/0001-one-owner-and-a-log.md)).
+- **Specs & formal models**: [subject format](docs/format.md), [sources](docs/sources.md), [ADRs](docs/adr/README.md), and TLA+ models in `formal/` (`mise run tla`).
 
-- How two actors share a subject, and why: [ADR 0001](docs/adr/0001-one-owner-and-a-log.md). One owner per open subject, the log as the record, conflicts refused instead of overwritten, per-actor undo.
-- The files, operations, server and CLI: [the subject format](docs/format.md). Inside a git repository, a subject lives in `aplat/` under the repository's git common directory, shared by every worktree and never committed; outside one, in `~/.aplat/`.
-- The sources the design stands on, and what aplat took from each: [sources](docs/sources.md).
+## Multi-model evals
 
-## Evals
-
-`plugin/evals/` includes 12 paired sycophancy cases and 6 structural bait cases. Run them through any agent CLI and compare flip rates across models:
+`plugin/evals/` includes 12 paired sycophancy cases and 6 structural bait cases. Run them through any agent CLI and compare pass rates and sycophancy flip rates across models:
 
 ```sh
 mise run evals:run -- --runner codex --case 'laptop-*' --runs 1
@@ -98,8 +78,18 @@ mise run evals:run -- --runner command --cmd 'your-agent-cli' --label my-model -
 mise run evals:compare plugin/evals/results/<run-a> plugin/evals/results/<run-b>
 ```
 
-## Next
+## Develop
 
-- Publish prebuilt macOS & Linux binaries on GitHub Releases + Homebrew tap.
-- `aplat review <slug>` decision-journal loop (revisit decided forks and tripwires over time) and actionable `observe` on world forks.
-- Publish the multi-model sycophancy flip-rate benchmark results.
+```sh
+mise run setup         # dependencies, Playwright Chromium, git hooks
+mise run dev           # Vite dev server
+mise run check         # lint, fmt:check, typecheck, knip, guards, tests, build
+mise run e2e           # Playwright E2E flows
+mise run build:binary  # standalone dist/aplat binary
+```
+
+Run `mise tasks` for the full list.
+
+## License
+
+[MIT](LICENSE)
