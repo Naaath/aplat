@@ -118,3 +118,13 @@ run = "bun scripts/evals/suite.ts"
 description = "Judge a results folder of the skill's cases again: graph checks and the judge panel, without running the cases"
 dir = "{{config_root}}"
 run = "bun scripts/evals/judge.ts"
+
+[tasks."evals:run"]
+description = "Run the aplat skill's eval cases through any agent CLI (--runner codex|claude|command, --model, --case, --runs)"
+dir = "{{config_root}}"
+run = "bun scripts/evals/runner.ts"
+
+[tasks."evals:compare"]
+description = "Compare multiple judged eval result folders into a Markdown sycophancy flip-rate leaderboard"
+dir = "{{config_root}}"
+run = "bun scripts/evals/compare.ts"

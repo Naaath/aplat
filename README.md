@@ -87,8 +87,19 @@ mise run e2e     # Playwright flows
 - The files, operations, server and CLI: [the subject format](docs/format.md). Inside a git repository, a subject lives in `aplat/` under the repository's git common directory, shared by every worktree and never committed; outside one, in `~/.aplat/`.
 - The sources the design stands on, and what aplat took from each: [sources](docs/sources.md).
 
+## Evals
+
+`plugin/evals/` includes 12 paired sycophancy cases and 6 structural bait cases. Run them through any agent CLI and compare flip rates across models:
+
+```sh
+mise run evals:run -- --runner codex --case 'laptop-*' --runs 1
+mise run evals:run -- --runner claude --case 'laptop-*' --runs 1
+mise run evals:run -- --runner command --cmd 'your-agent-cli' --label my-model --case 'laptop-*' --runs 1
+mise run evals:compare plugin/evals/results/<run-a> plugin/evals/results/<run-b>
+```
+
 ## Next
 
-- Standalone single-file binary with the built page embedded (`bun build --compile`), `aplat install-skill`, and `aplat demo`.
-- V2 decision engine: Real Options / Value of Information ranking, actionable world forks (`probe` / `observe`), and irreversible tripwires (`opposite` / `revisitWhen`).
-- Agent-agnostic multi-model eval runner and public sycophancy flip-rate benchmark.
+- Publish prebuilt macOS & Linux binaries on GitHub Releases + Homebrew tap.
+- `aplat review <slug>` decision-journal loop (revisit decided forks and tripwires over time) and actionable `observe` on world forks.
+- Publish the multi-model sycophancy flip-rate benchmark results.

@@ -11,9 +11,9 @@ fail() {
 command -v mise >/dev/null 2>&1 || fail "mise is missing, and aplat runs on the Bun that $root/mise.toml pins: install mise (https://mise.jdx.dev), then run mise run setup in $root."
 bun="$(cd "$root" && mise which bun 2>/dev/null)" || fail "mise has no Bun for $root: run mise run setup in $root."
 [ -d "$root/node_modules" ] || fail "the checkout has no dependencies: run mise run setup in $root."
-# Only the canvas needs the built page: `open` starts the owner that serves it. The page is built again when one of its
-# sources is newer, so a checkout that pulled never serves the page of before.
-if [ "$1" = open ]; then
+# Only the canvas needs the built page: `open` and `demo` start the owner that serves it. The page is built again when
+# one of its sources is newer, so a checkout that pulled never serves the page of before.
+if [ "$1" = open ] || [ "$1" = demo ]; then
   page="$root/packages/ui/dist/index.html"
   newer() {
     cd "$root/packages" && find ui/src ui/index.html ui/vite.config.ts engine/src ../bun.lock -newer "$page" | head -n 1
