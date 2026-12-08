@@ -13,8 +13,8 @@ type Options = {
   slug: string
   owner: Owner
   tokens: Tokens
-  /** The folder of the built page, served at `/`. */
-  page: string
+  /** The folder of the built page on disk, or an embedded pathname -> file map in a compiled binary. */
+  page: string | ReadonlyMap<string, string>
   /** Runs once `POST /close` has answered and every connection is closed. */
   closed: () => void
   /** Runs when a route throws, and names the file that keeps the stack. */
@@ -177,16 +177,22 @@ export function serve({ slug, owner, tokens, page, closed, crashed, idleTimeout,
     return json(failure ? { closed: true, snapshot: failure } : { closed: true })
   }
 
-  const pageRoot = normalize(page)
-  const pagePrefix = pageRoot.endsWith(sep) ? pageRoot : `${pageRoot}${sep}`
+  const pageRoot = typeof page === 'string' ? normalize(page) : null
+  const pagePrefix = pageRoot === null ? null : pageRoot.endsWith(sep) ? pageRoot : `${pageRoot}${sep}`
 
   const asset = async (request: Request): Promise<Response> => {
     const refused = foreign(request)
     if (refused) return refused
     const { pathname } = new URL(request.url)
-    const file = Bun.file(normalize(join(pageRoot, pathname === '/' ? 'index.html' : pathname)))
-    if (request.method === 'GET' && file.name?.startsWith(pagePrefix) && (await file.exists())) {
-      return new Response(file)
+    if (request.method === 'GET') {
+      if (typeof page !== 'string') {
+        const key = pathname === '/' ? '/index.html' : pathname
+        const target = page.get(key)
+        if (target !== undefined) return new Response(Bun.file(target))
+      } else if (pageRoot !== null && pagePrefix !== null) {
+        const file = Bun.file(normalize(join(pageRoot, pathname === '/' ? 'index.html' : pathname)))
+        if (file.name?.startsWith(pagePrefix) && (await file.exists())) return new Response(file)
+      }
     }
     const hint = pathname === '/' ? 'The page is not built: run mise run build.' : 'No such route.'
     return json({ error: 'usage', detail: { path: pathname }, hint }, 'missing')

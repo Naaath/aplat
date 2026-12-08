@@ -54,6 +54,8 @@ export const ANSWERS: Record<string, readonly ErrorCode[]> = {
   open: ['no-such-subject', 'locked', 'edited', 'sandboxed'],
   wait: ['no-such-subject', 'edited', 'locked', 'no-owner', 'timeout', 'sandboxed'],
   close: ['no-such-subject', 'locked', 'no-owner', 'sandboxed'],
+  demo: ['locked', 'edited', 'io', 'sandboxed'],
+  'install-skill': [],
 }
 
 /**

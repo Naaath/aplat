@@ -242,6 +242,33 @@ test('open honours --port and APLAT_PORT and refuses an invalid port', () => {
   }
 })
 
+test('demo creates a valid sample subject and opens it, and is idempotent', () => {
+  const w = workspace()
+  const first = w.aplat(['demo'])
+  try {
+    expect(first).toMatchObject({ code: 0, json: { slug: 'demo', port: expect.any(Number), url: expect.any(String) } })
+    expect(w.aplat(['validate', 'demo']).code).toBe(0)
+    const second = w.aplat(['demo'])
+    expect(second).toMatchObject({ code: 0, json: { slug: 'demo', port: first.json.port } })
+  } finally {
+    w.aplat(['close', 'demo'])
+  }
+})
+
+test('install-skill writes SKILL.md to --dir and to default agent roots without clobbering symlinks', () => {
+  const w = workspace()
+  const custom = join(w.root, 'custom-skills')
+  const explicit = w.aplat(['install-skill', '--dir', custom])
+  expect(explicit).toMatchObject({ code: 0, json: { installed: [join(custom, 'aplat', 'SKILL.md')], skipped: [] } })
+  expect(readFileSync(join(custom, 'aplat', 'SKILL.md'), 'utf8')).toContain('name: aplat')
+
+  const defaults = w.aplat(['install-skill'])
+  expect(defaults).toMatchObject({
+    code: 0,
+    json: { installed: [join(w.home, '.agents', 'skills', 'aplat', 'SKILL.md')], skipped: [] },
+  })
+})
+
 test('report answers what the user did in a round, as JSON or as Markdown', () => {
   const w = workspace()
   w.aplat(['new', 's', '--title', 'Filing'])

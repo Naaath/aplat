@@ -37,6 +37,12 @@ printf '%s\n' "$out"
 ! printf '%s\n' "$out" | grep -v -E '^(vite v[0-9.]+ building |✓ built in )' | grep -q .
 """
 
+[tasks."build:binary"]
+description = "Compile a standalone single-file aplat binary (dist/aplat) with the UI and skill embedded"
+depends = ["build"]
+dir = "{{config_root}}"
+run = "bun scripts/build-binary.ts"
+
 [tasks.test]
 description = "bun test on a path; the whole suite without one"
 dir = "{{config_root}}"

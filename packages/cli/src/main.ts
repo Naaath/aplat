@@ -11,8 +11,11 @@ import { parseArgs } from 'node:util'
 import { z } from 'zod'
 import { canonical, sha256 } from './canonical.ts'
 import { COMMANDS, isCommand, VERSION } from './commands.ts'
+import { DEMO_OPS, DEMO_SLUG, DEMO_TITLE } from './demo.ts'
+import { embedded } from './embedded.ts'
 import { ERRORS, isErrorCode, malformed, type Refused, sandboxed } from './errors.ts'
 import { tryLock, unlock } from './flock.ts'
+import { installSkill } from './install-skill.ts'
 import { SLUG, subjectsRoot } from './location.ts'
 import { markdown } from './markdown.ts'
 import { deepIssue, Ops, SESSION, Stored, tooDeep } from './schema.ts'
@@ -49,6 +52,7 @@ const OPTIONS = {
   after: { type: 'string' },
   timeout: { type: 'string' },
   port: { type: 'string' },
+  dir: { type: 'string' },
   markdown: { type: 'boolean' },
   version: { type: 'boolean' },
 } as const
@@ -341,9 +345,9 @@ function create(): Promise<unknown> {
   )
 }
 
-// The page aplat serves: the UI package's build. Resolved by the owner only, so the other commands also run as a
-// compiled binary, which holds no packages (the plugin's eval cases run it so).
-const pageDir = () => join(dirname(Bun.resolveSync('@aplat/ui/package.json', import.meta.dir)), 'dist')
+// The page aplat serves: embedded assets in a compiled binary, else the UI package's build on disk.
+const pageAssets = (): string | ReadonlyMap<string, string> =>
+  embedded()?.page ?? join(dirname(Bun.resolveSync('@aplat/ui/package.json', import.meta.dir)), 'dist')
 
 /**
  * Opens the page in the browser, where there is one to open. `APLAT_NO_BROWSER=1` keeps it closed. Any local user
@@ -363,8 +367,14 @@ function browse(dir: string, url: string): void {
 }
 
 /** Starts `aplat serve` in the background and reads its first line: `{ url, port }`, or why it could not start. */
-async function startServer(port: number): Promise<unknown> {
-  const args = [import.meta.path, 'serve', slug, ...(port > 0 ? ['--port', String(port)] : [])]
+async function startServer(targetSlug: string, port: number): Promise<unknown> {
+  const compiled = import.meta.path.startsWith('/$bunfs/')
+  const args = [
+    ...(compiled ? [] : [import.meta.path]),
+    'serve',
+    targetSlug,
+    ...(port > 0 ? ['--port', String(port)] : []),
+  ]
   const child = spawn(process.execPath, args, {
     detached: true,
     stdio: ['ignore', 'pipe', 'ignore'],
@@ -385,26 +395,61 @@ async function startServer(port: number): Promise<unknown> {
 
 const Opened = z.strictObject({ url: z.string(), port: z.number() })
 
-async function open(): Promise<unknown> {
+async function openSubject(targetSlug: string, dir: string): Promise<{ url: string; port: number }> {
   // The sandbox gives the command a network of its own: a server started there answers nobody else.
-  if (SANDBOXED) return refuse(sandboxed({ slug }))
+  if (SANDBOXED) return refuse(sandboxed({ slug: targetSlug }))
   const port = requestedPort()
-  const dir = existing()
-  return patiently(async () => {
+  const opened = await patiently(async () => {
     const server = await serverNow(dir)
     if (server) return { url: urlOf(server), port: server.port }
     if (server === undefined) return undefined
-    const started = await startServer(port)
-    const opened = Opened.safeParse(started)
-    if (opened.success) {
-      browse(dir, opened.data.url)
-      return opened.data
+    const started = await startServer(targetSlug, port)
+    const parsed = Opened.safeParse(started)
+    if (parsed.success) {
+      browse(dir, parsed.data.url)
+      return parsed.data
     }
     const refused = refusalIn(started)
     if (!refused) throw new Error(`aplat serve printed ${JSON.stringify(started)}`)
     // Another `aplat open` won the lock: try again to find its server.
     return refused.error === 'locked' ? undefined : refuse(refused)
   })
+  return Opened.parse(opened)
+}
+
+function open(): Promise<unknown> {
+  if (SANDBOXED) return refuse(sandboxed({ slug }))
+  requestedPort()
+  return openSubject(slug, existing())
+}
+
+async function demo(): Promise<unknown> {
+  if (SANDBOXED) return refuse(sandboxed({ slug: DEMO_SLUG }))
+  requestedPort()
+  const dir = join(subjectsRoot(), DEMO_SLUG)
+  if (!exists(dir)) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    try {
+      writeFileSync(files(dir).log, '', { flag: 'wx', mode: PRIVATE })
+      await owned(
+        dir,
+        (owner) => {
+          const titleBody = { base: 0, head: 0, ops: [{ type: 'set', path: 'title', value: DEMO_TITLE }] }
+          const first = owner.handle('agent:demo', { key: defaultKey('demo', titleBody), ...titleBody })
+          if (!first.ok) return refuse(first.refused)
+          const opsBody = { base: 1, head: 1, ops: DEMO_OPS }
+          const second = owner.handle('agent:demo', { key: defaultKey('demo', opsBody), ...opsBody })
+          if (!second.ok) return refuse(second.refused)
+          return null
+        },
+        () => Promise.resolve(null),
+      )
+    } catch {
+      // Another process created `demo` concurrently; open it below.
+    }
+  }
+  const opened = await openSubject(DEMO_SLUG, dir)
+  return { slug: DEMO_SLUG, ...opened }
 }
 
 /** The owner in the background, as `aplat serve`: `aplat open` runs it and reads its first line. Internal. */
@@ -417,7 +462,7 @@ function background(): unknown {
     slug,
     owner: started.owner,
     tokens,
-    page: pageDir(),
+    page: pageAssets(),
     port: requestedPort(),
     closed: () => process.exit(0),
     crashed: (error) => crashFile(error),
@@ -502,6 +547,10 @@ function run(): unknown {
     }
     case 'close':
       return close()
+    case 'demo':
+      return demo()
+    case 'install-skill':
+      return installSkill(values.dir)
     case 'serve':
       return background()
     case 'schema':

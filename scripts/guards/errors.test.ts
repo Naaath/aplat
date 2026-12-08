@@ -39,7 +39,7 @@ test('accepts tables and statuses equal to the CLI', () => {
 
 test('flags the statuses of "The server" when they differ from STATUSES, with its fix', () => {
   expect(found(/^the statuses/)).toEqual([
-    '35 the statuses of "The server" are 400 invalid, 401 forbidden, 403 forbidden, 404 usage, 409 *, 500 internal, 503 no-owner; STATUSES gives 400 invalid, 401 forbidden, 403 forbidden, 404 usage, 409 *, 413 invalid, 500 internal, 503 no-owner',
+    '37 the statuses of "The server" are 400 invalid, 401 forbidden, 403 forbidden, 404 usage, 409 *, 500 internal, 503 no-owner; STATUSES gives 400 invalid, 401 forbidden, 403 forbidden, 404 usage, 409 *, 413 invalid, 500 internal, 503 no-owner',
   ])
 })
 
