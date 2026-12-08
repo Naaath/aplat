@@ -284,12 +284,23 @@ describe('the decision context', () => {
     expect(s.send('agent:a', [{ type: 'set', path: path('n1.on'), value: 'o9' }])).toEqual<unknown>(decided('f1'))
   })
 
-  test('an agent may not move a box of a decided context', () => {
+  test('an agent may not move an existing note or danger into a decided context (#83)', () => {
+    const s = session(FILING)
+    s.send('user', [{ type: 'decide', fork: id('f2'), branch: 0 }])
+    expect(s.send('agent:a', [{ type: 'set', path: path('d1.on'), value: 'o4' }])).toEqual<unknown>(decided('f2'))
+    expect(s.send('agent:a', [{ type: 'set', path: path('n1.on'), value: 'o4' }])).toEqual<unknown>(decided('f2'))
+  })
+
+  test('a note attached to a danger on a decided fork is frozen too (#8)', () => {
+    const s = session(FILING, [create('n9', note('d1', 'Source of danger'))])
+    s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])
+    expect(s.send('agent:a', [{ type: 'set', path: path('n9.text'), value: 'Edited' }])).toEqual<unknown>(decided('f1'))
+  })
+
+  test('an agent may reposition a box of a decided context for tidy (#8)', () => {
     const s = session(FILING)
     s.send('user', [{ type: 'decide', fork: id('f1'), branch: 0 }])
-    expect(s.send('agent:a', [{ type: 'set', path: path('o4.at'), value: { x: 580, y: 0 } }])).toEqual<unknown>(
-      decided('f1'),
-    )
+    expect(s.send('agent:a', [{ type: 'set', path: path('o4.at'), value: { x: 580, y: 0 } }]).ok).toBe(true)
   })
 
   test('an agent that changes a decided context and puts it back in one request is refused as forbidden', () => {

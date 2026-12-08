@@ -419,11 +419,17 @@ export function connectBranch(fork: Id, branch: BranchIndex, to: Id): void {
   )
 }
 
+/** Where a branch pointed before `branchToNew` replaced it with a blank outcome, restored if editing is abandoned (#135). */
+const priorTarget = new Map<Id, { fork: Id; branch: BranchIndex; to: Id }>()
+
 /** A branch dropped on nothing, or left empty: an outcome is born there, the branch leading to it, its text open. */
 export function branchToNew(fork: Id, branch: BranchIndex, at: Point | null): void {
   const { display, link } = syncState()
-  if (link === 'stopped' || display.items[fork]?.kind !== 'fork') return
+  const from = display.items[fork]
+  if (link === 'stopped' || from?.kind !== 'fork') return
   const id = freshId(display, 'outcome')
+  const previous = from.branches[branch].to
+  if (previous !== null) priorTarget.set(id, { fork, branch, to: previous })
   void send([
     { type: 'create', id, item: { kind: 'outcome', text: NEW.outcome, at } },
     { type: 'connect', fork, branch, to: id },
@@ -476,10 +482,19 @@ export function startEdit(id: Id): void {
  */
 export function finishEdit(id: Id, text: string | null): void {
   useGestures.setState({ editing: null })
-  const item = syncState().display.items[id]
+  const prior = priorTarget.get(id)
+  priorTarget.delete(id)
+  const display = syncState().display
+  const item = display.items[id]
   const kept = text?.trim() ?? ''
-  // A box created and left without a word is not kept.
-  if (item && !item.text && !kept) return void send([{ type: 'delete', id }])
+  // A box created and left without a word is not kept; if a branch was re-pointed to it, restore the prior target.
+  if (item && !item.text && !kept) {
+    const restore: Op[] =
+      prior && display.items[prior.to]
+        ? [{ type: 'connect', fork: prior.fork, branch: prior.branch, to: prior.to }]
+        : []
+    return void send([{ type: 'delete', id }, ...restore])
+  }
   if (!item || !kept || kept === item.text) return
   const saved = send([{ type: 'set', path: `${id}.text`, value: kept }])
   void saved.then((accepted) =>

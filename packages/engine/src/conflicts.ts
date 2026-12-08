@@ -1,4 +1,4 @@
-import { attached, cascade, forksOf, parents, reach } from './graph.ts'
+import { attachedAll, cascade, forksOf, parents, reach } from './graph.ts'
 import {
   isId,
   isTop,
@@ -26,8 +26,8 @@ export function targetOf(path: Path): Target | null {
   return isId(id) ? id : null
 }
 
-// Positions carry no meaning, so they never cause a conflict.
-const isPosition = (path: Path) => /\.(at|size)$/.test(path)
+// Positions carry no meaning, so they never cause a conflict or violate a frozen decision context (#8).
+export const isPosition = (path: Path) => /\.(at|size)$/.test(path)
 
 /** The items an operation's meaning depends on, on one subject: docs/format.md, "Conflicts". */
 function footprint(subject: Subject, op: Op): Target[] {
@@ -56,7 +56,7 @@ function footprint(subject: Subject, op: Op): Target[] {
     case 'decide': {
       if (!exists(op.fork)) return []
       const context = reach(subject, op.fork)
-      return [...context, ...attached(subject, context)]
+      return [...context, ...attachedAll(subject, context)]
     }
     case 'reopen':
       return [op.fork].filter(exists)
@@ -138,12 +138,12 @@ export function revertConflict(
   )
 }
 
-/** The first decided fork whose decision context, or a note or a danger attached to it, holds one of `ids`. */
+/** The first decided fork whose decision context, or a note or a danger attached to it (transitively), holds one of `ids`. */
 export function decidedAmong(subject: Subject, ids: ReadonlySet<string>): Id | null {
   for (const [fork, item] of forksOf(subject)) {
     if (item.chosen === null) continue
     const context = reach(subject, fork)
-    if ([...context, ...attached(subject, context)].some((id) => ids.has(id))) return fork
+    if ([...context, ...attachedAll(subject, context)].some((id) => ids.has(id))) return fork
   }
   return null
 }

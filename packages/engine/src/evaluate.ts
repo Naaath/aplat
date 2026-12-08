@@ -1,4 +1,4 @@
-import { conflict, decidedAmong, revertConflict, targetOf, type Conflict } from './conflicts.ts'
+import { conflict, decidedAmong, isPosition, revertConflict, targetOf, type Conflict } from './conflicts.ts'
 import { broken, type Broken } from './invariants.ts'
 import {
   isId,
@@ -31,9 +31,18 @@ export type Evaluation = { ok: true; patch: Change[]; kept: Path[]; warnings: Wa
 const USER_ONLY = new Set(['decide', 'reopen', 'done'])
 
 // Judged on the subject before the request, so an agent may create a note there and then write its text.
+// Positions (`at`, `size`) are exempt (#8 tidy), while moving an existing note/danger into a decided context via `.on`
+// is forbidden (#83).
 function frozen(subject: Subject, actor: Actor, patch: readonly Change[]): Refusal | null {
-  const touched = new Set(patch.flatMap(({ path }) => targetOf(path) ?? []))
-  const fork = actor === 'user' ? null : decidedAmong(subject, touched)
+  if (actor === 'user') return null
+  const touched = new Set<string>()
+  for (const { path, to } of patch) {
+    if (isPosition(path)) continue
+    const target = targetOf(path)
+    if (target !== null) touched.add(target)
+    if (path.endsWith('.on') && typeof to === 'string' && isId(to)) touched.add(to)
+  }
+  const fork = decidedAmong(subject, touched)
   return fork ? { ok: false, error: 'forbidden', detail: { reason: 'decided', fork } } : null
 }
 

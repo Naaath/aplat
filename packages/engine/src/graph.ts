@@ -41,6 +41,24 @@ export function attached(subject: Subject, ids: ReadonlySet<Id>): Id[] {
     .map(([id]) => id)
 }
 
+/** The notes and dangers attached to one of `ids`, transitively (notes on notes included). */
+export function attachedAll(subject: Subject, ids: ReadonlySet<Id>): Id[] {
+  const seen = new Set(ids)
+  const found: Id[] = []
+  let added = true
+  while (added) {
+    added = false
+    for (const [id, item] of itemsOf(subject)) {
+      if ((item.kind === 'note' || item.kind === 'danger') && item.on !== null && seen.has(item.on) && !seen.has(id)) {
+        seen.add(id)
+        found.push(id)
+        added = true
+      }
+    }
+  }
+  return found
+}
+
 /** The top: every fork or outcome no branch leads to. */
 export function top(subject: Subject): Id[] {
   const led = new Set(itemsOf(subject).flatMap(([, item]) => targets(item)))

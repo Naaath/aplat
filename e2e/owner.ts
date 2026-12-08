@@ -1,12 +1,39 @@
 // A real owner for the flows: a throwaway git repository and home, the real `aplat` run in them as an agent runs
 // it, and the page opened at the URL `aplat open` prints.
 import { spawn, spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 
 const MAIN = resolve(import.meta.dirname, '../packages/cli/src/main.ts')
+const activeRoots = new Set<string>()
+
+/** Kills any `aplat serve` owners still listed under `root` and removes `root` (#121). */
+export function reapRoot(root: string): void {
+  const aplatDir = join(root, 'repo', '.git', 'aplat')
+  if (existsSync(aplatDir)) {
+    for (const entry of readdirSync(aplatDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const serverFile = join(aplatDir, entry.name, 'server.json')
+      if (!existsSync(serverFile)) continue
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(serverFile, 'utf8'))
+        if (typeof parsed === 'object' && parsed !== null && 'pid' in parsed && typeof parsed.pid === 'number') {
+          process.kill(parsed.pid, 'SIGTERM')
+        }
+      } catch {
+        // Already exited or unreadable.
+      }
+    }
+  }
+  rmSync(root, { recursive: true, force: true })
+}
+
+process.once('exit', () => {
+  for (const root of activeRoots) reapRoot(root)
+  activeRoots.clear()
+})
 
 type Run = { code: number | null; json: Record<string, unknown> }
 
@@ -40,7 +67,9 @@ export const outcome = (text: string) => ({ kind: 'outcome', text })
 
 /** The agent's side of a subject: `aplat` in its own repository, the owner started by `open`. */
 export function agent(slug = 'filing') {
-  const root = mkdtempSync(join(tmpdir(), 'aplat-e2e-'))
+  const base = process.env.APLAT_E2E_RUN_ROOT || tmpdir()
+  const root = mkdtempSync(join(base, 'aplat-e2e-'))
+  activeRoots.add(root)
   const repo = join(root, 'repo')
   const inherited = Object.entries(process.env).filter(([key]) => !key.startsWith('APLAT_') && !key.startsWith('GIT_'))
   const env = {
@@ -78,7 +107,8 @@ export function agent(slug = 'filing') {
     },
     stop() {
       aplat(['close', slug])
-      rmSync(root, { recursive: true, force: true })
+      activeRoots.delete(root)
+      reapRoot(root)
     },
   }
 }
