@@ -4,6 +4,8 @@ Lay a subject flat on a canvas and decide it. Aplat turns any multi-branch decis
 
 Works with **any** coding agent that supports the open Agent Skills standard (Antigravity, Codex, Claude Code, OpenCode, Cursor) — and runs standalone with `aplat demo` without configuring any LLM.
 
+![Aplat interactive decision canvas demo](docs/demo.gif)
+
 ## Quick start
 
 ### Install the standalone binary (macOS & Linux)
