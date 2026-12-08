@@ -31,14 +31,13 @@ test('each open fork shows its rank, the first why it is next, and a fork that c
       ]),
     )
     await settled(page)
-    await expect(box(page, `Fork: ${F3}`)).toHaveAccessibleName(/, rank 1, next: irreversible/)
-    // Its Irreversible flag already says why: the reason on its border is only "Next".
-    await expect(box(page, `Fork: ${F3}`).getByText('Next', { exact: true })).toHaveAttribute(
+    await expect(box(page, `Fork: ${F1}`)).toHaveAccessibleName(/, rank 1, next: rejects 1 outcome whichever branch/)
+    await expect(box(page, `Fork: ${F1}`).getByText('Next: rejects 1+ outcome')).toHaveAttribute(
       'title',
-      'Next: irreversible',
+      'Next: rejects 1 outcome whichever branch',
     )
-    await expect(box(page, `Fork: ${F1}`)).toHaveAccessibleName(/, rank 2\b/)
-    await expect(box(page, `Fork: ${F1}`).getByText('2', { exact: true })).toBeVisible()
+    await expect(box(page, `Fork: ${F3}`)).toHaveAccessibleName(/, rank 2\b/)
+    await expect(box(page, `Fork: ${F3}`).getByText('2', { exact: true })).toBeVisible()
     await expect(box(page, `Fork: ${F2}`)).toHaveAccessibleName(/, rank 3\b/)
     const same = box(page, `Fork: ${F4}`)
     await expect(same).toHaveAccessibleName(/, changes nothing: both branches lead to the same thing/)
@@ -47,10 +46,6 @@ test('each open fork shows its rank, the first why it is next, and a fork that c
     await page.getByRole('button', { name: `Decide “No” on “${F3}”` }).click()
     await page.getByRole('button', { name: 'Decide “No”', exact: true }).click()
     await expect(box(page, `Fork: ${F1}`)).toHaveAccessibleName(/, rank 1, next: rejects 1 outcome whichever branch/)
-    await expect(box(page, `Fork: ${F1}`).getByText('Next: rejects 1+ outcome')).toHaveAttribute(
-      'title',
-      'Next: rejects 1 outcome whichever branch',
-    )
     await expect(box(page, `Fork: ${F3}`)).not.toHaveAccessibleName(/rank/)
   } finally {
     owner.stop()

@@ -33,7 +33,7 @@ test('a fork counts the outcomes its kinder branch rejects', () => {
   ])
 })
 
-test('an irreversible fork comes first even when it rejects fewer outcomes', () => {
+test('higher pruning leverage comes first, and reversible forks precede irreversible ones on ties', () => {
   const s = session([
     create('o1', outcome('API filing')),
     create('o2', outcome('Batch filing')),
@@ -44,9 +44,9 @@ test('an irreversible fork comes first even when it rejects fewer outcomes', () 
     create('f1', fork('Does the filing leave without a manual step?', 'f2', 'f3')),
   ])
   expect(ranking(s.subject)).toEqual([
-    { fork: id('f2'), irreversible: true, rejects: 1 },
     { fork: id('f1'), irreversible: false, rejects: 2 },
     { fork: id('f3'), irreversible: false, rejects: 1 },
+    { fork: id('f2'), irreversible: true, rejects: 1 },
   ])
 })
 

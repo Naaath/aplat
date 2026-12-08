@@ -12,7 +12,16 @@ const SUBJECT = [
   { type: 'create', id: 'o2', item: outcome('Batch filing') },
   { type: 'create', id: 'o3', item: outcome('Manual filing on the portal') },
   { type: 'create', id: 'f2', item: fork(F2, 'o1', 'o2', { recommended: 0 }) },
-  { type: 'create', id: 'f3', item: fork(F3, 'o3', 'o2', { irreversible: true, premortem: 'Prices rose a year on' }) },
+  {
+    type: 'create',
+    id: 'f3',
+    item: fork(F3, 'o3', 'o2', {
+      irreversible: true,
+      premortem: 'Prices rose a year on',
+      opposite: 'Signing now wins if vendor seats sell out',
+      tripwire: 'Revisit if renewal jumps more than 20%',
+    }),
+  },
   { type: 'create', id: 'f1', item: fork(F1, 'f2', 'f3') },
 ]
 
@@ -26,17 +35,20 @@ test('the list ranks the open forks with why, and a row decides its fork, an irr
     const list = page.getByRole('navigation', { name: /To decide/ })
     const rows = list.getByRole('listitem')
     await expect(rows).toHaveCount(3)
-    await expect(rows.nth(0)).toContainText(F3)
-    await expect(rows.nth(0)).toContainText('irreversible')
-    await expect(rows.nth(1)).toContainText(F1)
+    await expect(rows.nth(0)).toContainText(F1)
+    await expect(rows.nth(1)).toContainText(F2)
+    await expect(rows.nth(2)).toContainText(F3)
+    await expect(rows.nth(2)).toContainText('irreversible')
 
-    await rows.nth(0).getByRole('group').getByRole('button', { name: 'Yes', exact: true }).click()
+    await rows.nth(2).getByRole('group').getByRole('button', { name: 'Yes', exact: true }).click()
     const confirm = page.getByRole('alertdialog')
     await expect(confirm).toContainText('Prices rose a year on')
+    await expect(confirm).toContainText('Signing now wins if vendor seats sell out')
+    await expect(confirm).toContainText('Revisit if renewal jumps more than 20%')
     await confirm.getByRole('button', { name: /Cancel/ }).click()
     await expect(box(page, `Fork: ${F3}`)).not.toHaveAccessibleName(/decided/)
 
-    await rows.nth(1).getByRole('group').getByRole('button', { name: 'Yes', exact: true }).click()
+    await rows.nth(0).getByRole('group').getByRole('button', { name: 'Yes', exact: true }).click()
     await expect(box(page, `Fork: ${F1}`)).toHaveAccessibleName(/decided: Yes/)
     await expect(rows).toHaveCount(1)
     await expect(rows.nth(0)).toContainText(F2)
@@ -59,11 +71,11 @@ test('the keyboard stays in the list: a row decided gives the focus to the next 
     await page.goto(owner.start('Panel', SUBJECT))
     await settled(page)
     const rows = page.getByRole('navigation', { name: /To decide/ }).getByRole('listitem')
-    await expect(rows.nth(0)).toContainText(F3)
+    await expect(rows.nth(2)).toContainText(F3)
     // An irreversible row says it once.
-    await expect(rows.nth(0).locator('small')).toHaveText('irreversible · no recommendation')
+    await expect(rows.nth(2).locator('small')).toHaveText('irreversible · no recommendation')
 
-    const yes = rows.nth(0).getByRole('group').getByRole('button', { name: 'Yes', exact: true })
+    const yes = rows.nth(2).getByRole('group').getByRole('button', { name: 'Yes', exact: true })
     await yes.focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('alertdialog')).toBeVisible()
@@ -71,9 +83,9 @@ test('the keyboard stays in the list: a row decided gives the focus to the next 
     await expect(page.getByRole('alertdialog')).toBeHidden()
     await expect(yes).toBeFocused()
 
-    // Deciding the second row leaves one: the focus goes to the row now in its place, the last.
-    const second = rows.nth(1).getByRole('group').getByRole('button', { name: 'Yes', exact: true })
-    await second.focus()
+    // Deciding the first row leaves one: the focus goes to the row now in its place, the last.
+    const first = rows.nth(0).getByRole('group').getByRole('button', { name: 'Yes', exact: true })
+    await first.focus()
     await page.keyboard.press('Enter')
     await expect(rows).toHaveCount(1)
     await expect(rows.nth(0).getByRole('button', { name: /^Show/ })).toBeFocused()

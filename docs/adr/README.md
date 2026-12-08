@@ -22,3 +22,4 @@ An ADR records one such decision, so the next reader knows why it holds and what
 ## Index
 
 - [0001. One owner per open subject, and the log is the record](0001-one-owner-and-a-log.md)
+- [0002. V2 decision semantics: leverage-first ranking, safeguards, probes and ADR export](0002-v2-decision-semantics.md)

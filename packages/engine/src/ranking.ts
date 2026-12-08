@@ -54,8 +54,8 @@ function outcomesRejected(subject: Subject, now: Set<Id>): (id: Id, fork: Fork, 
 }
 
 /**
- * The open live forks the user decides, those that change nothing aside: irreversible first, then the fork that
- * rejects the most outcomes whichever branch is picked, then left to right on the canvas.
+ * The open live forks the user decides, those that change nothing aside: highest pruning leverage (`rejects`) first,
+ * then reversible before irreversible on ties (Last Responsible Moment, ADR 0002), then left to right on the canvas.
  */
 export function ranking(subject: Subject): Ranked[] {
   const now = live(subject)
@@ -74,8 +74,8 @@ export function ranking(subject: Subject): Ranked[] {
     }))
     .toSorted(
       (a, b) =>
-        Number(b.fork.irreversible) - Number(a.fork.irreversible) ||
         b.ranked.rejects - a.ranked.rejects ||
+        Number(a.fork.irreversible) - Number(b.fork.irreversible) ||
         leftToRight(a.fork, b.fork),
     )
     .map(({ ranked }) => ranked)

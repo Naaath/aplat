@@ -26,6 +26,9 @@ const FIELDS = [
   'decidedBy',
   'irreversible',
   'premortem',
+  'opposite',
+  'tripwire',
+  'probe',
   'recommended',
   'chosen',
   'branches.0.label',
@@ -75,6 +78,9 @@ export type Fork = {
   decidedBy: 'user' | 'world'
   irreversible: boolean
   premortem: string | null
+  opposite: string | null
+  tripwire: string | null
+  probe: string | null
   recommended: BranchIndex | null
   chosen: BranchIndex | null
   branches: [Branch, Branch]

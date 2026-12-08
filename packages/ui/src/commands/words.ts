@@ -94,14 +94,16 @@ export const MENU = {
 }
 
 /**
- * Why the first fork of the ranking comes first. `short` fits the box's border: "2+", since either branch rejects 2;
- * and nothing for an irreversible fork, whose Irreversible flag already says it.
+ * Why a fork ranks where it does: highest pruning leverage (`rejects`) first, with reversible forks ahead of
+ * irreversible ones on ties (ADR 0002).
  */
 export function why({ irreversible, rejects }: Ranked, short = false): string {
-  if (irreversible) return short ? '' : 'irreversible'
-  if (rejects === 0) return 'first from the left'
+  if (rejects === 0) return irreversible ? (short ? '' : 'irreversible') : 'first from the left'
   const outcomes = `outcome${rejects === 1 ? '' : 's'}`
-  return short ? `rejects ${rejects}+ ${outcomes}` : `rejects ${rejects} ${outcomes} whichever branch`
+  if (short) return `rejects ${rejects}+ ${outcomes}`
+  return irreversible
+    ? `rejects ${rejects} ${outcomes} whichever branch · irreversible`
+    : `rejects ${rejects} ${outcomes} whichever branch`
 }
 
 /** What a box the user creates says until they write its text. */
