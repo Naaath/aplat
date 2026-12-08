@@ -1,0 +1,47 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (e.g. v0.2.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@90f833d396d0cc3674b631d2d225e306476c303a # v5.2.10
+        with:
+          cache_save: false
+      - run: bun install --frozen-lockfile
+      - run: mise run build
+      - name: Compile standalone binaries
+        run: |
+          mkdir -p dist/release
+          bun scripts/build-binary.ts --target bun-darwin-arm64 --outfile dist/release/aplat-darwin-arm64
+          bun scripts/build-binary.ts --target bun-darwin-x64   --outfile dist/release/aplat-darwin-x64
+          bun scripts/build-binary.ts --target bun-linux-x64    --outfile dist/release/aplat-linux-x64
+          bun scripts/build-binary.ts --target bun-linux-arm64  --outfile dist/release/aplat-linux-arm64
+          (cd dist/release && sha256sum aplat-* > checksums.txt)
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/release/* --clobber
+          else
+            gh release create "$TAG" dist/release/* --title "$TAG" --generate-notes
+          fi
