@@ -29,10 +29,26 @@ The prototype is validated: a Figma-like canvas in three columns. It lives in th
 
 ## Use it from any agent
 
-The `aplat` command and its skill (`plugin/skills/aplat/SKILL.md`, following the open Agent Skills format) work with any coding agent: Antigravity, Codex, Claude Code, OpenCode, Cursor. Install from a local clone:
+The `aplat` command and its skill (`plugin/skills/aplat/SKILL.md`, following the open Agent Skills format) work with any coding agent: Antigravity, Codex, Claude Code, OpenCode, Cursor.
+
+Try the interactive canvas in 5 seconds without configuring an agent:
 
 ```sh
-mise run setup && mise run build   # in the clone, once
+aplat demo
+```
+
+Install from a local clone (either as a standalone binary with the UI embedded, or via symlinks):
+
+```sh
+mise run setup && mise run build:binary   # compiles dist/aplat with UI + skill embedded
+cp dist/aplat ~/.local/bin/aplat
+aplat install-skill                       # installs into ~/.agents/skills/aplat (+ ~/.claude/skills/aplat if present)
+```
+
+Or link the checkout directly while developing (`aplat open` rebuilds the page automatically when a source changed):
+
+```sh
+mise run setup && mise run build
 ln -s /path/to/aplat/plugin/bin/aplat ~/.local/bin/aplat
 ln -s /path/to/aplat/plugin/skills/aplat ~/.agents/skills/aplat
 ```

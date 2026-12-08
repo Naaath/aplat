@@ -1,4 +1,4 @@
-import { COMMANDS, ERRORS, VERSION } from '@aplat/cli'
+import { COMMANDS, ERRORS, HUMAN_ONLY, VERSION } from '@aplat/cli'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Violation } from './guard.ts'
@@ -130,7 +130,7 @@ export function check(root: string): Violation[] {
         ),
       ),
     ...[...cli]
-      .filter((command) => !skill.some((use) => use.command === command))
+      .filter((command) => !HUMAN_ONLY.has(command) && !skill.some((use) => use.command === command))
       .map((command) =>
         violation(
           `${SKILL}/SKILL.md`,
