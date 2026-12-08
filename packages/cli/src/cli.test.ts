@@ -298,6 +298,15 @@ test('report answers what the user did in a round, as JSON or as Markdown', () =
   expect(doc.out).toContain('- Does the filing leave without a manual step? (f1): **No**')
   expect(doc.out).toContain('- Outcome (o3): Manual filing on the portal')
   expect(doc.out).not.toContain('- Outcome (o4): API filing')
+  const docFr = w.aplat(['report', 's', '--round', '4', '--adr', '--lang', 'fr'])
+  expect(docFr.code).toBe(0)
+  expect(docFr.out).toContain('Statut : Accepté (tour 4)')
+  expect(docFr.out).toContain('## Décision')
+  expect(docFr.out).toContain('- Issue (o3): Manual filing on the portal')
+  expect(w.aplat(['report', 's', '--round', '4', '--adr', '--lang', 'de'])).toMatchObject({
+    code: 1,
+    json: { error: 'usage' },
+  })
 })
 
 test('the Markdown report draws the subject as a Mermaid flowchart, rejected boxes grey', () => {

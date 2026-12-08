@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import { useShallow } from 'zustand/shallow'
 import { takeBack, useGestures } from '../commands/gestures.ts'
 import { view } from '../commands/view.ts'
+import { setLocale, useLocale } from '../sync/locale.ts'
 import { send, useSync } from '../sync/page.ts'
 import type { SyncState } from '../sync/store.ts'
 import styles from './app.module.css'
@@ -19,11 +20,7 @@ function round({ pending, log }: SyncState): 'sending' | 'sent' | 'empty' | 'ope
 }
 
 /** Why Done is off, shown beside it and read as its description. */
-const WHY: Record<Exclude<ReturnType<typeof round>, 'open'>, string> = {
-  sending: WORDS.top.sending,
-  sent: WORDS.top.sent,
-  empty: WORDS.top.empty,
-}
+const whyDone = (turn: Exclude<ReturnType<typeof round>, 'open'>): string => WORDS.top[turn]
 
 /** The history: whether there is something to undo, to redo. */
 function History() {
@@ -107,6 +104,7 @@ function Chips() {
 }
 
 export function TopBar() {
+  const lang = useLocale((state) => state.locale)
   const title = useSync((state) => state.display.title)
   const turn = useSync(round)
   const stopped = useSync((state) => state.link === 'stopped')
@@ -129,12 +127,20 @@ export function TopBar() {
         {WORDS.top.zoom(zoom)}
       </button>
       <Json />
+      <button
+        type="button"
+        className={`${styles.quietly} ${styles.spare}`}
+        aria-label={WORDS.top.langLabel}
+        onClick={() => setLocale(lang === 'fr' ? 'en' : 'fr')}
+      >
+        {lang === 'fr' ? 'FR' : 'EN'}
+      </button>
       <span
         id="done-why"
         className={`${styles.status} ${turn === 'sent' && !stopped ? styles.sent : ''}`}
         role="status"
       >
-        {stopped ? WORDS.top.stopped : turn === 'open' ? '' : WHY[turn]}
+        {stopped ? WORDS.top.stopped : turn === 'open' ? '' : whyDone(turn)}
       </span>
       <button
         type="button"

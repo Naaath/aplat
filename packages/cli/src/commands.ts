@@ -12,7 +12,7 @@ export const COMMANDS = {
   open: ['<slug> [--port <p>]', 'start the owner and open the page'],
   apply: ['<slug> <ops.json | -> --base <v> [--key <k>]', 'apply operations, from a file or stdin'],
   wait: ['<slug> --after <cursor> [--timeout <s>]', "wait for the user's next Done"],
-  report: ['<slug> --round <v> [--markdown | --adr]', 'what the user did in a round'],
+  report: ['<slug> --round <v> [--markdown | --adr] [--lang <en|fr>]', 'what the user did in a round'],
   close: ['<slug>', 'stop the owner'],
   demo: ['[--port <p>]', 'open an interactive sample subject'],
   'install-skill': ['[--dir <path>]', 'install the aplat skill for your agents'],
