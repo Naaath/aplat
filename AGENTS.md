@@ -40,6 +40,7 @@ Before a PR, `mise run check` and `mise run e2e` are green.
 - [docs/adr/README.md](docs/adr/README.md): making a decision that is hard to undo.
 - [docs/sources.md](docs/sources.md): choosing a library or a pattern, or questioning a design choice.
 - [.claude/skills/subject-protocol/SKILL.md](.claude/skills/subject-protocol/SKILL.md): changing `docs/format.md` or ADR 0001, or code that writes the log, starts the owner, undoes, redoes, or computes conflicts.
+- [.agents/skills/pr/SKILL.md](.agents/skills/pr/SKILL.md): opening or updating a pull request.
 
 ## Rules
 
@@ -58,4 +59,5 @@ A rule a tool enforces cites it; `[convention]` marks the rules review holds.
 - No import cycle, and a `switch` on a union covers every member [guard: .oxlintrc.json].
 - No suppression comment and no warning: fix the code, or delete the rule [guard: scripts/guards/suppressions.ts] [guard: mise.toml].
 - Every path and heading anchor a doc cites exists, and this file stays under 200 lines [guard: scripts/guards/docs.ts].
+- PR titles and commit subjects follow `type(scope): summary` with a lowercase scope (`feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `ci`, `chore`); check with `PR_TITLE='...' mise run pr-title` [guard: scripts/ci/pr-title.ts].
 - Name things with the words of the glossary. [convention]
