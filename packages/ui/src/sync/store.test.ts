@@ -19,6 +19,9 @@ const FORK: Fork = {
   decidedBy: 'user',
   irreversible: false,
   premortem: null,
+  opposite: null,
+  tripwire: null,
+  probe: null,
   recommended: null,
   chosen: null,
   branches: [

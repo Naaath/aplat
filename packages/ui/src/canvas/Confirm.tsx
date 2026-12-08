@@ -15,6 +15,8 @@ export function Confirm({ settled }: { settled: (fork: Id) => void }) {
   if (!confirming || fork?.kind !== 'fork') return null
   const label = fork.branches[confirming.branch].label
   const premortem = hasPremortem(fork) ? (fork.premortem ?? '').trim() : ''
+  const opposite = (fork.opposite ?? '').trim()
+  const tripwire = (fork.tripwire ?? '').trim()
   const { opener } = confirming
   const decideIt = () => {
     if (confirming.confirm) confirming.confirm()
@@ -57,15 +59,27 @@ export function Confirm({ settled }: { settled: (fork: Id) => void }) {
             </p>
           </AlertDialog.Title>
           <AlertDialog.Description asChild>
-            <p>
-              {premortem ? (
-                <>
-                  <strong>{WORDS.confirm.premortem}</strong> {premortem}
-                </>
-              ) : (
-                WORDS.confirm.noPremortem
+            <div>
+              <p>
+                {premortem ? (
+                  <>
+                    <strong>{WORDS.confirm.premortem}</strong> {premortem}
+                  </>
+                ) : (
+                  WORDS.confirm.noPremortem
+                )}
+              </p>
+              {opposite && (
+                <p>
+                  <strong>{WORDS.confirm.opposite}</strong> {opposite}
+                </p>
               )}
-            </p>
+              {tripwire && (
+                <p>
+                  <strong>{WORDS.confirm.tripwire}</strong> {tripwire}
+                </p>
+              )}
+            </div>
           </AlertDialog.Description>
           <div className={styles.actions}>
             {premortem && (

@@ -1,5 +1,16 @@
-// `aplat report --markdown`: the round's report as a page a project may commit.
-import { rejected, type Fork, type Json, type Outcome, type Report, type Subject } from '@aplat/engine'
+// `aplat report --markdown` and `--adr`: the round's report or a commit-ready ADR.
+import {
+  live,
+  parseId,
+  rejected,
+  type Danger,
+  type Fork,
+  type Id,
+  type Json,
+  type Outcome,
+  type Report,
+  type Subject,
+} from '@aplat/engine'
 
 const show = (value: Json | undefined) => (value === undefined ? '' : `\`${JSON.stringify(value)}\``)
 const section = (title: string, lines: string[]) => [`## ${title}`, '', ...(lines.length ? lines : ['None.']), '']
@@ -68,6 +79,70 @@ export function markdown(report: Report, subject: Subject): string {
       'Removed',
       report.removed.map(({ id, cascade }) => `- ${id}${cascade.length ? `, with ${cascade.join(', ')}` : ''}`),
     ),
+    ...section('Graph', graph(subject)),
+  ].join('\n')
+}
+
+/**
+ * `aplat report --adr`: a Nygard-style Architecture Decision Record built from the live graph at `round`.
+ * Includes every live decision across rounds, safeguards (pre-mortem, opposite, tripwire), open world forks
+ * with probes, live outcomes and dangers, deferred items, and the Mermaid graph.
+ */
+export function adr(subject: Subject, round: number): string {
+  const now = live(subject)
+  const off = rejected(subject)
+  const entries = Object.entries(subject.items).flatMap(([raw, item]): [Id, Subject['items'][Id]][] => {
+    const id = parseId(raw)
+    return id ? [[id, item]] : []
+  })
+  const liveForks = entries.flatMap(([id, item]): [Id, Fork][] =>
+    now.has(id) && item.kind === 'fork' ? [[id, item]] : [],
+  )
+  const decided = liveForks.filter(([, fork]) => fork.decidedBy === 'user' && fork.chosen !== null)
+  const openUser = liveForks.filter(([, fork]) => fork.decidedBy === 'user' && fork.chosen === null)
+  const world = liveForks.filter(([, fork]) => fork.decidedBy === 'world')
+  const outcomes = entries.flatMap(([id, item]): [Id, Outcome][] =>
+    now.has(id) && item.kind === 'outcome' ? [[id, item]] : [],
+  )
+  const dangers = entries.flatMap(([id, item]): [Id, Danger][] =>
+    item.kind === 'danger' && !off.has(id) ? [[id, item]] : [],
+  )
+  const status = openUser.length === 0 && decided.length > 0 ? 'Accepted' : 'Proposed'
+  const contextLines = [
+    ...(subject.framing.destination ? [`**Destination:** ${subject.framing.destination}`] : []),
+    ...subject.framing.given.map((item) => `- Given: ${item}`),
+    ...subject.framing.excluded.map((item) => `- Excluded: ${item}`),
+  ]
+  const decisionLines = decided.map(([id, fork]) => {
+    const label = fork.chosen === null ? '' : fork.branches[fork.chosen].label
+    const extras = [
+      fork.irreversible ? 'irreversible' : '',
+      fork.premortem?.trim() ? `pre-mortem: ${fork.premortem.trim()}` : '',
+      fork.opposite?.trim() ? `opposite: ${fork.opposite.trim()}` : '',
+      fork.tripwire?.trim() ? `tripwire: ${fork.tripwire.trim()}` : '',
+    ].filter(Boolean)
+    return `- ${fork.text} (${id}): **${label}**${extras.length ? ` — ${extras.join(' · ')}` : ''}`
+  })
+  const openLines = [
+    ...openUser.map(([id, fork]) => `- Open decision (${id}): ${fork.text}`),
+    ...world.map(
+      ([id, fork]) => `- World fork (${id}): ${fork.text}${fork.probe?.trim() ? ` — probe: ${fork.probe.trim()}` : ''}`,
+    ),
+  ]
+  const consequenceLines = [
+    ...outcomes.map(([id, item]) => `- Outcome (${id}): ${item.text}`),
+    ...dangers.map(([id, item]) => `- Danger (${id}): ${item.text}`),
+    ...subject.framing.later.map((item) => `- Deferred: ${item.text} (revisit when ${item.revisitWhen})`),
+  ]
+  return [
+    `# ${subject.title || 'Untitled subject'}`,
+    '',
+    `Status: ${status} (round ${round})`,
+    '',
+    ...section('Context', contextLines),
+    ...section('Decision', decisionLines),
+    ...(openLines.length ? section('Open uncertainties', openLines) : []),
+    ...section('Consequences', consequenceLines),
     ...section('Graph', graph(subject)),
   ].join('\n')
 }

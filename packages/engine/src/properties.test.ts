@@ -48,6 +48,9 @@ const aFork = fc
     decidedBy: fc.constantFrom<Fork['decidedBy']>('user', 'user', 'world'),
     irreversible: fc.boolean(),
     premortem: fc.option(aText, { nil: null }),
+    opposite: fc.option(aText, { nil: null }),
+    tripwire: fc.option(aText, { nil: null }),
+    probe: fc.option(aText, { nil: null }),
     recommended: fc.option(aBranch, { nil: null }),
   })
   .map(({ yes, no, ...fields }) => fork('Leave alone?', yes, no, fields))
@@ -74,6 +77,15 @@ const aSet: fc.Arbitrary<Op> = fc
     fc
       .tuple(fc.constantFrom(...forks), fc.option(aText, { nil: null }))
       .map(([f, value]) => [`${f}.premortem`, value] as const),
+    fc
+      .tuple(fc.constantFrom(...forks), fc.option(aText, { nil: null }))
+      .map(([f, value]) => [`${f}.opposite`, value] as const),
+    fc
+      .tuple(fc.constantFrom(...forks), fc.option(aText, { nil: null }))
+      .map(([f, value]) => [`${f}.tripwire`, value] as const),
+    fc
+      .tuple(fc.constantFrom(...forks), fc.option(aText, { nil: null }))
+      .map(([f, value]) => [`${f}.probe`, value] as const),
     fc
       .tuple(fc.constantFrom(...forks), fc.option(aBranch, { nil: null }))
       .map(([f, value]) => [`${f}.recommended`, value] as const),

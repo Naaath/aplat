@@ -43,7 +43,12 @@ export function Report() {
             <li key={id}>
               {fork.text} <strong>{fork.branches[chosen].label}</strong>
               {fork.irreversible && (
-                <small>{W.irreversible(hasPremortem(fork) ? (fork.premortem ?? '').trim() : '')}</small>
+                <small>
+                  {W.irreversible(
+                    hasPremortem(fork) ? (fork.premortem ?? '').trim() : '',
+                    (fork.tripwire ?? '').trim(),
+                  )}
+                </small>
               )}
             </li>
           ))}

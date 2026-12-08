@@ -6,7 +6,10 @@ export const WORDS = {
   report: {
     decided: 'Decided',
     nothingYet: 'Nothing yet.',
-    irreversible: (premortem: string) => `irreversible${premortem ? ` · revisit if: ${premortem}` : ''}`,
+    irreversible: (premortem: string, tripwire = '') =>
+      ['irreversible', premortem ? `pre-mortem: ${premortem}` : '', tripwire ? `revisit if: ${tripwire}` : '']
+        .filter(Boolean)
+        .join(' · '),
     open: 'Left open',
     nothingLeft: 'Nothing left.',
     advice: (label: string) => (label ? `recommended: ${label}` : 'no recommendation'),
@@ -88,6 +91,9 @@ export const WORDS = {
     irreversibleTitle: 'Irreversible',
     irreversible: 'Irreversible: hard to undo',
     premortem: 'Pre-mortem',
+    opposite: 'What would make the other branch right?',
+    tripwire: 'Tripwire: revisit or abandon if…',
+    probe: 'Probe: how to test before deciding',
     attached: (kind: 'note' | 'danger') => (kind === 'note' ? 'Notes' : 'Dangers'),
     add: (kind: 'note' | 'danger') => `Add a ${kind}`,
   },

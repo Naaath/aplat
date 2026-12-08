@@ -25,6 +25,7 @@ export const DEMO_OPS: Json = [
       decidedBy: 'world',
       irreversible: false,
       premortem: null,
+      probe: 'Run a 15-minute load replay of last month peak traffic against a staging pooler.',
       recommended: null,
       chosen: null,
       branches: [
@@ -43,6 +44,8 @@ export const DEMO_OPS: Json = [
       irreversible: true,
       premortem:
         'Six months on, a failed upgrade or full disk paged the team at 3 AM, because nobody had rehearsed failovers.',
+      opposite: 'Self-hosting would win if we hired a dedicated SRE or hit custom kernel tuning needs.',
+      tripwire: 'Revisit if managed database spend exceeds 8% of monthly revenue or p99 latency crosses 120 ms.',
       recommended: 0,
       chosen: null,
       branches: [

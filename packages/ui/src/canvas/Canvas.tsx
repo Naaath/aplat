@@ -386,10 +386,19 @@ function Board() {
       command.run(target)
       return
     }
-    // From a fork, Tab goes to the next one to decide, from a decided one to the first; after the last it goes on as any
-    // Tab does, so it never traps the focus.
-    if (event.key === 'Tab' && !event.shiftKey && id && target.self && display.items[id]?.kind === 'fork') {
-      const next = ranking[ranking.findIndex((one) => one.fork === id) + 1]
+    // From a fork, Tab goes to the next one to decide, from a decided one to the first; after the last (or from a
+    // world / changes-nothing fork) it goes on as any Tab does, so it never traps the focus.
+    const item = id ? display.items[id] : undefined
+    if (
+      event.key === 'Tab' &&
+      !event.shiftKey &&
+      id &&
+      target.self &&
+      item?.kind === 'fork' &&
+      item.decidedBy === 'user'
+    ) {
+      const index = ranking.findIndex((one) => one.fork === id)
+      const next = index >= 0 ? ranking[index + 1] : item.chosen !== null ? ranking[0] : undefined
       if (!next) return
       event.preventDefault()
       view.goTo(next.fork)

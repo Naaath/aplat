@@ -171,7 +171,7 @@ test('a fork with the focus is selected and shows its Reopen, its branches follo
       return page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
     }
     // From the fork itself, decided, Tab goes to the first fork left to decide.
-    expect(await tab()).toMatch(`Fork: ${F3}`)
+    expect(await tab()).toMatch(`Fork: ${F1}`)
     // Reopen sits on the top border, so the focus meets it before the branches.
     await reopen.focus()
     expect(await tab()).toBe(`Decide “Yes” on “${F2}”, rejected by the decision`)
@@ -308,12 +308,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
         ]),
       )
       await settled(page)
+      const f1 = box(page, `Fork: ${F1}`)
       const f2 = box(page, `Fork: ${F2}`)
       const f3 = box(page, `Fork: ${F3}`)
       const recommended = await read(decideOn(page, 'Yes', F2), 'color')
       await decideOn(page, 'No', F2).click()
       const states = [
-        { name: 'rank', hue: OKABE_ITO.orange, at: f3.getByText('1', { exact: true }), by: 'backgroundColor' },
+        { name: 'rank', hue: OKABE_ITO.orange, at: f1.getByText('1', { exact: true }), by: 'backgroundColor' },
         {
           name: 'chosen',
           hue: OKABE_ITO.green,

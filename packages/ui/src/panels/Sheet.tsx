@@ -140,7 +140,12 @@ function ForkFields({ id, fork }: { id: Id; fork: Fork }) {
             { key: 'world', text: W.world, hint: W.circle, on: world, pick: () => handTo(id, 'world') },
           ]}
         />
-        {world && <p className={styles.hint}>{W.worldDecides}</p>}
+        {world && (
+          <>
+            <p className={styles.hint}>{W.worldDecides}</p>
+            <Field label={W.probe} value={fork.probe ?? ''} path={`${id}.probe`} long clears />
+          </>
+        )}
       </section>
       {!world && (
         <section className={styles.block}>
@@ -228,14 +233,18 @@ function ForkFields({ id, fork }: { id: Id; fork: Fork }) {
           {W.irreversible}
         </label>
         {fork.irreversible && (
-          <Field
-            id={FIELD.premortem}
-            label={W.premortem}
-            value={fork.premortem ?? ''}
-            path={`${id}.premortem`}
-            long
-            clears
-          />
+          <>
+            <Field
+              id={FIELD.premortem}
+              label={W.premortem}
+              value={fork.premortem ?? ''}
+              path={`${id}.premortem`}
+              long
+              clears
+            />
+            <Field label={W.opposite} value={fork.opposite ?? ''} path={`${id}.opposite`} long clears />
+            <Field label={W.tripwire} value={fork.tripwire ?? ''} path={`${id}.tripwire`} long clears />
+          </>
         )}
       </section>
     </>

@@ -224,6 +224,9 @@ function newFork(subject: Subject, id: Id, text: string, at: Point): Op[] {
     decidedBy: 'user',
     irreversible: false,
     premortem: null,
+    opposite: null,
+    tripwire: null,
+    probe: null,
     recommended: null,
     chosen: null,
     branches: [

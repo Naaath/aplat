@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // The `aplat` command: docs/format.md, "The CLI". Every command prints one JSON object, `report --markdown` aside.
-import { closes, report, type Actor, type Json } from '@aplat/engine'
+import { closes, replay, report, type Actor, type Json } from '@aplat/engine'
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -17,7 +17,7 @@ import { ERRORS, isErrorCode, malformed, type Refused, sandboxed } from './error
 import { tryLock, unlock } from './flock.ts'
 import { installSkill } from './install-skill.ts'
 import { SLUG, subjectsRoot } from './location.ts'
-import { markdown } from './markdown.ts'
+import { adr, markdown } from './markdown.ts'
 import { deepIssue, Ops, SESSION, Stored, tooDeep } from './schema.ts'
 import { serve } from './server.ts'
 import { answered, exists, files, headOf, invariantBroken, lastDone, load, Owner, PRIVATE } from './store.ts'
@@ -54,6 +54,7 @@ const OPTIONS = {
   port: { type: 'string' },
   dir: { type: 'string' },
   markdown: { type: 'boolean' },
+  adr: { type: 'boolean' },
   version: { type: 'boolean' },
 } as const
 
@@ -530,8 +531,10 @@ function run(): unknown {
     case 'wait':
       return wait()
     case 'report': {
+      if (values.markdown && values.adr) return usage('choose either --markdown or --adr, not both')
       const { subject, log } = loaded(existing())
-      const answer = report(log, integer('round'))
+      const round = integer('round')
+      const answer = report(log, round)
       if (!answer.ok) {
         const last = lastDone(log)
         return refuse({
@@ -543,6 +546,7 @@ function run(): unknown {
         })
       }
       if (values.markdown) throw new Exit(markdown(answer.report, subject), 0)
+      if (values.adr) throw new Exit(adr(replay(log.slice(0, round)), round), 0)
       return answer.report
     }
     case 'close':

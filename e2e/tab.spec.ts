@@ -3,13 +3,21 @@ import { expect, test, type Page } from '@playwright/test'
 import { agent, fork, outcome } from './owner.ts'
 import { settled } from './page.ts'
 
-// A full binary tree of 15 forks, f1 the root, fi -> f2i, f2i+1; f8..f15 lead to 16 outcomes. f9, drawn lowest in
-// its column, out of view at load, is irreversible: ranked first.
+// A full binary tree of 15 forks, f1..f7 world forks, f8..f15 user forks. f9 has extra outcomes under each branch so
+// it rejects the most outcomes (rank 1) while sitting low in its column, out of view at load.
 const TREE: unknown[] = []
-for (let o = 1; o <= 16; o++) TREE.push({ type: 'create', id: `o${o}`, item: outcome(`Outcome ${o}`) })
+for (let o = 1; o <= 18; o++) TREE.push({ type: 'create', id: `o${o}`, item: outcome(`Outcome ${o}`) })
+TREE.push({ type: 'create', id: 'f16', item: fork('Question 16?', 'o3', 'o17', { decidedBy: 'world' }) })
+TREE.push({ type: 'create', id: 'f17', item: fork('Question 17?', 'o4', 'o18', { decidedBy: 'world' }) })
 for (let i = 15; i >= 1; i--) {
-  const [yes, no] = i >= 8 ? [`o${2 * (i - 8) + 1}`, `o${2 * (i - 8) + 2}`] : [`f${2 * i}`, `f${2 * i + 1}`]
-  const fields = i === 9 ? { irreversible: true, premortem: 'We could not take it back' } : {}
+  const [yes, no] =
+    i === 9 ? ['f16', 'f17'] : i >= 8 ? [`o${2 * (i - 8) + 1}`, `o${2 * (i - 8) + 2}`] : [`f${2 * i}`, `f${2 * i + 1}`]
+  const fields =
+    i < 8
+      ? { decidedBy: 'world' as const }
+      : i === 9
+        ? { irreversible: true, premortem: 'We could not take it back' }
+        : {}
   TREE.push({ type: 'create', id: `f${i}`, item: fork(`Question ${i}?`, yes, no, fields) })
 }
 
@@ -69,7 +77,7 @@ test('Tab after the last box leaves the canvas', async ({ page }) => {
   const owner = agent()
   try {
     // The whole tree in view, so no cue of a box out of view comes after the last box.
-    await page.setViewportSize({ width: 2600, height: 1800 })
+    await page.setViewportSize({ width: 3200, height: 1800 })
     await page.goto(owner.start('Tabs', TREE))
     await settled(page)
     await page.locator('.react-flow__node').last().focus()

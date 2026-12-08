@@ -39,6 +39,9 @@ export function fork(text: string, yes: string | null, no: string | null, fields
     decidedBy: 'user',
     irreversible: false,
     premortem: null,
+    opposite: null,
+    tripwire: null,
+    probe: null,
     recommended: null,
     chosen: null,
     branches: [

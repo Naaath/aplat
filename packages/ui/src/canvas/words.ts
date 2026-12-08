@@ -109,6 +109,8 @@ export const WORDS = {
     irreversible: 'Irreversible.',
     decide: (label: string, fork: string) => ` Decide “${label}” on “${fork}”`,
     premortem: 'Pre-mortem:',
+    opposite: 'Consider the opposite:',
+    tripwire: 'Revisit if:',
     noPremortem: 'This fork has no pre-mortem yet. Ask the agent to write one, then decide.',
     confirm: (label: string) => `Decide “${label}”`,
     cancel: 'Cancel',
