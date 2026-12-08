@@ -1,7 +1,7 @@
 // The owner's server: docs/format.md, "The server". It answers one request at a time: `Owner.handle` is
 // synchronous, so nothing runs between a request's conflict check and its append.
 import { closes, type Actor, type Json } from '@aplat/engine'
-import { join, normalize } from 'node:path'
+import { join, normalize, sep } from 'node:path'
 import { isRecord } from './canonical.ts'
 import { malformed, STATUSES, type Refused } from './errors.ts'
 import { SESSION, type Stored } from './schema.ts'
@@ -21,6 +21,8 @@ type Options = {
   crashed: (error: unknown) => string
   /** Seconds a connection may stay idle, Bun's default if left out; the routes held open never time out. */
   idleTimeout?: number
+  /** Port to listen on; 0 (the default) lets the OS pick one. */
+  port?: number
 }
 
 /** The largest request body the server reads ("The server"). */
@@ -50,7 +52,7 @@ function kindOf({ error, detail }: Refused): keyof typeof STATUSES {
 const after = (url: URL) => Number(url.searchParams.get('after') ?? 0) || 0
 const ignore = () => {}
 
-export function serve({ slug, owner, tokens, page, closed, crashed, idleTimeout }: Options) {
+export function serve({ slug, owner, tokens, page, closed, crashed, idleTimeout, port: requestedPort = 0 }: Options) {
   const listeners = new Set<(entry: Stored) => void>()
   // What ends a held route when the owner closes: a stream, or a `/done` still waiting.
   const enders = new Set<() => void>()
@@ -175,19 +177,24 @@ export function serve({ slug, owner, tokens, page, closed, crashed, idleTimeout 
     return json(failure ? { closed: true, snapshot: failure } : { closed: true })
   }
 
+  const pageRoot = normalize(page)
+  const pagePrefix = pageRoot.endsWith(sep) ? pageRoot : `${pageRoot}${sep}`
+
   const asset = async (request: Request): Promise<Response> => {
     const refused = foreign(request)
     if (refused) return refused
     const { pathname } = new URL(request.url)
-    const file = Bun.file(normalize(join(page, pathname === '/' ? 'index.html' : pathname)))
-    if (request.method === 'GET' && file.name?.startsWith(page) && (await file.exists())) return new Response(file)
+    const file = Bun.file(normalize(join(pageRoot, pathname === '/' ? 'index.html' : pathname)))
+    if (request.method === 'GET' && file.name?.startsWith(pagePrefix) && (await file.exists())) {
+      return new Response(file)
+    }
     const hint = pathname === '/' ? 'The page is not built: run mise run build.' : 'No such route.'
     return json({ error: 'usage', detail: { path: pathname }, hint }, 'missing')
   }
 
   const server = Bun.serve({
     hostname: '127.0.0.1',
-    port: 0,
+    port: requestedPort,
     idleTimeout,
     routes: {
       '/subject': {

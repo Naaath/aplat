@@ -4,6 +4,7 @@ description: Lays a subject flat as a binary decision graph on a canvas, waits w
 argument-hint: '<subject>'
 allowed-tools:
   - Bash(aplat *)
+  - Write(*.aplat.json)
   - Edit(*.aplat.json)
 ---
 
@@ -15,7 +16,7 @@ This skill needs aplat 0.1.0 or later. Run `aplat --version` first; if the comma
 
 Draw a subject only when its branches lead to different places. A question with one sensible answer, or whose options all end in the same place, gets an answer in the chat.
 
-Every `aplat` command prints one JSON object. Your actor is `agent:<session>`, which the CLI reads from `CLAUDE_CODE_SESSION_ID` by itself: pass no `--session`.
+Every `aplat` command prints one JSON object. Your actor is `agent:<session>`, which the CLI reads from `APLAT_SESSION` or your agent runtime's session variable (`CLAUDE_CODE_SESSION_ID`, `CODEX_SESSION_ID`). If your runtime sets none, pass `--session <id>` with a stable identifier for this conversation so parallel agents do not share an undo stack.
 
 ## 1. Frame
 
@@ -52,13 +53,13 @@ A request is a JSON array of operations, applied in order, all or none:
 
 Every field of a fork is required: `kind`, `text`, `decidedBy` (`user` or `world`), `irreversible`, `premortem` (text or `null`), `recommended` (0, 1 or `null`; always `null` on a world fork), `chosen` (`null`), `branches` (exactly two `{ label, to }`, `to` an id or `null`). An outcome is `{ kind, text }`; a note or a danger is `{ kind, text, on }`. `framing.given` and `framing.excluded` are arrays of text; `framing.later` is an array of `{ text, revisitWhen }`. The invariants are checked after the last operation, so the order of the creates does not matter. `aplat schema` prints the exhaustive JSON Schema.
 
-Send the whole draft in one request. Write it with the Write tool to `<slug>.aplat.json` in the current directory, overwriting it each time, then run:
+Send the whole draft in one request. Write it to `<slug>.aplat.json` in the current directory with your file-writing tool, overwriting it each time, then run:
 
 ```bash
 aplat apply <slug> <slug>.aplat.json --base <version>
 ```
 
-Never put the operations in the Bash command itself (a heredoc, `echo`): Claude Code refuses a command that holds JSON braces and quotes. The content of the file for a subject laid flat in one request:
+Never put the operations inline in the shell command (a heredoc or `echo`): keeping the JSON in a file avoids shell-quoting issues and leaves a trace you can reread. The content of the file for a subject laid flat in one request:
 
 ```json
 [
@@ -142,14 +143,14 @@ A refusal is `{ error, detail, hint }`: do what the `hint` says. The ones you wi
 | `timeout`         | `wait --timeout` saw no Done in time: wait again, in the background and without `--timeout`                                                                                                               |
 | `io`              | a write to the log failed: give the user the `hint` (disk space, permissions), then send the same request again                                                                                           |
 | `edited`          | the subject's files were changed outside aplat: stop and give the user the `detail` and the `hint`                                                                                                        |
-| `sandboxed`       | Claude Code's sandbox holds aplat: give the user the `hint`'s settings line word for word, and once they have added it, run the same command again                                                        |
+| `sandboxed`       | the agent's sandbox holds aplat: give the user the `hint` word for word, and once they have allowed `aplat`, run the same command again                                                                   |
 | `internal`        | give the user `detail.file`, which holds the stack                                                                                                                                                        |
 
 ## 4. Hand over
 
 1. `aplat open <slug>` starts the canvas, opens the browser and answers `{ url }`.
 2. In one message, give the user the URL, the decisions you made yourself, each open fork of theirs you left without a recommendation ("no recommendation", and why: on a fork only values separate, the values at stake), and how to read the canvas: squares are theirs to decide, circles are the world's; hovering a branch greys out what would fall; an irreversible fork asks for a confirmation; click **Done** to hand the round back.
-3. Start `aplat wait <slug> --after <cursor>` as a Bash command with `run_in_background: true`, then end your turn. The cursor is `lastDone` (0 for a new subject). A foreground call stops after ten minutes; a background command waits as long as the user takes and wakes you when it exits.
+3. Start `aplat wait <slug> --after <cursor>` in the background (without blocking your turn), then end your turn. The cursor is `lastDone` (0 for a new subject). A foreground call can time out; a background command waits as long as the user takes and wakes you when it exits.
 
 ## 5. Read back
 

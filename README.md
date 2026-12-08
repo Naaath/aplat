@@ -27,22 +27,24 @@ The prototype is validated: a Figma-like canvas in three columns. It lives in th
 - **CLI** (`packages/cli/`, `@aplat/cli`): `aplat new`, `open`, `apply`, `wait`, `report`. While a subject is open, its server is the only process that writes it; the page and the agent send it operations.
 - **Toolchain**: Bun workspaces. Bun installs, tests (`bun test`), type-checks (`bun check`) and formats (`bun fmt`). oxlint lints, type-aware. knip finds dead code. Playwright plays the flows with a real mouse. mise is the single entry point.
 
-## Use it from Claude Code
+## Use it from any agent
 
-The aplat skill and the `aplat` command ship as a Claude Code plugin from this repository (`plugin/`). Install it from a local clone: the plugin runs the clone's CLI with Bun, so the clone needs its dependencies and its built page.
+The `aplat` command and its skill (`plugin/skills/aplat/SKILL.md`, following the open Agent Skills format) work with any coding agent: Antigravity, Codex, Claude Code, OpenCode, Cursor. Install from a local clone:
 
 ```sh
 mise run setup && mise run build   # in the clone, once
+ln -s /path/to/aplat/plugin/bin/aplat ~/.local/bin/aplat
+ln -s /path/to/aplat/plugin/skills/aplat ~/.agents/skills/aplat
 ```
 
-Then, in Claude Code:
+Make sure `~/.local/bin` is on your `PATH`. For Claude Code, you can also install it as a local plugin instead of symlinking:
 
 ```
 /plugin marketplace add /path/to/aplat
 /plugin install aplat@aplat
 ```
 
-Ask Claude to lay a subject flat, or type `/aplat:aplat <subject>`, from any folder: inside a git repository or not.
+Ask your agent to lay a subject flat, or invoke `/aplat <subject>`, from any folder: inside a git repository or not. Set `APLAT_PORT` (or pass `--port <p>` to `aplat open`) when you need a fixed local port (for example, over an SSH tunnel).
 
 Claude Code's sandbox keeps aplat from writing `~/.aplat` and from serving the canvas to your browser; aplat then answers `sandboxed`. Let it out in your Claude Code settings (`~/.claude/settings.json`):
 
@@ -50,7 +52,7 @@ Claude Code's sandbox keeps aplat from writing `~/.aplat` and from serving the c
 { "sandbox": { "excludedCommands": ["aplat *"] } }
 ```
 
-Like any command outside the sandbox, aplat then asks for permission; add `"permissions": { "allow": ["Bash(aplat *)"] }` to stop the prompts. A local marketplace loads the plugin in place, so a pull in the clone reaches the next session (`aplat open` builds the page again when a source changed), or the current one after `/reload-plugins`.
+Like any command outside the sandbox, aplat then asks for permission; add `"permissions": { "allow": ["Bash(aplat *)"] }` to stop the prompts. Because both the symlinks and a local marketplace load the checkout in place, a `git pull` reaches the next session (`aplat open` rebuilds the page automatically when a source changed).
 
 ## Develop
 
@@ -71,5 +73,6 @@ mise run e2e     # Playwright flows
 
 ## Next
 
-- A thin version end to end: a minimal engine, the CLI and its server, a canvas showing forks and outcomes with a "Done" button, and the skill that drives them. Proven by one real session from `/aplat` to the report.
-- Then the full engine and the full canvas from the prototype, access from the VPS, and replacing mets-a-plat in obelisk.
+- Standalone single-file binary with the built page embedded (`bun build --compile`), `aplat install-skill`, and `aplat demo`.
+- V2 decision engine: Real Options / Value of Information ranking, actionable world forks (`probe` / `observe`), and irreversible tripwires (`opposite` / `revisitWhen`).
+- Agent-agnostic multi-model eval runner and public sycophancy flip-rate benchmark.

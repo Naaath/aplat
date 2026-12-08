@@ -5,7 +5,7 @@ import { useViewportStore } from '@xyflow/react'
 import { useSync } from '../sync/page.ts'
 import type { BoxNode } from './boxes.ts'
 import styles from './canvas.module.css'
-import { beyond } from './offscreen.ts'
+import { beyond } from './beyond.ts'
 import { WORDS } from './words.ts'
 
 export function Offscreen({ nodes, reach }: { nodes: readonly BoxNode[]; reach: (id: Id) => void }) {

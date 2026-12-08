@@ -9,7 +9,7 @@ export const COMMANDS = {
   new: ['<slug> [--title <t>]', 'create a subject'],
   show: ['<slug>', 'the subject, its version and the last done'],
   validate: ['<slug>', 'check the log, the snapshot and the invariants'],
-  open: ['<slug>', 'start the owner and open the page'],
+  open: ['<slug> [--port <p>]', 'start the owner and open the page'],
   apply: ['<slug> <ops.json | -> --base <v> [--key <k>]', 'apply operations, from a file or stdin'],
   wait: ['<slug> --after <cursor> [--timeout <s>]', "wait for the user's next Done"],
   report: ['<slug> --round <v> [--markdown]', 'what the user did in a round'],
